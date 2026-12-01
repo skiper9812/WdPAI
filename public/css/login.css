@@ -336,9 +336,76 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
   width: 100%;
   background-color: var(--bg-soft);
   border-radius: 8px;
+  border: 1px solid transparent;
+  transition: border-color 0.2s ease;
+}
+
+.logowanie-dark .pole-danych:focus-within {
+  border-color: var(--text-light-blue);
 }
 
 .logowanie-dark .pole-danych .ikona-mask { color: var(--text-muted); }
+
+.logowanie-dark .login-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: normal;
+}
+
+.logowanie-dark .login-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.logowanie-dark .login-input:-webkit-autofill,
+.logowanie-dark .login-input:-webkit-autofill:hover,
+.logowanie-dark .login-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-soft) inset;
+  box-shadow: 0 0 0 1000px var(--bg-soft) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.logowanie-dark .login-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  cursor: pointer;
+}
+
+.logowanie-dark .login-select:invalid {
+  color: var(--text-muted);
+}
+
+.logowanie-dark .login-select option {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.logowanie-dark .pole-danych .ikona-4 {
+  pointer-events: none;
+}
+
+.logowanie-dark .login-error {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: rgba(220, 38, 38, 0.14);
+  border: 1px solid var(--accent-crimson);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+}
 
 .logowanie-dark .p {
   flex: 1;

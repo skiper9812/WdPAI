@@ -1,3 +1,11 @@
+<?php
+$assetUrl = static function (string $path): string {
+    $fullPath = dirname(__DIR__) . $path;
+    $version = is_file($fullPath) ? (string) filemtime($fullPath) : '1';
+
+    return htmlspecialchars($path . '?v=' . $version, ENT_QUOTES, 'UTF-8');
+};
+?>
 <!DOCTYPE html>
 <html lang="pl">
 
@@ -8,12 +16,12 @@
     <?php if (!empty($metaDescription)): ?>
         <meta name="description" content="<?= htmlspecialchars($metaDescription, ENT_QUOTES, 'UTF-8') ?>" />
     <?php endif; ?>
-    <link rel="stylesheet" href="/css/tokens.css">
-    <link rel="stylesheet" href="/css/globals.css">
+    <link rel="stylesheet" href="<?= $assetUrl('/css/tokens.css') ?>">
+    <link rel="stylesheet" href="<?= $assetUrl('/css/globals.css') ?>">
     <?php foreach ($stylesheets ?? [] as $stylesheet): ?>
-        <link rel="stylesheet" href="<?= htmlspecialchars($stylesheet, ENT_QUOTES, 'UTF-8') ?>">
+        <link rel="stylesheet" href="<?= $assetUrl($stylesheet) ?>">
     <?php endforeach; ?>
-    <script src="/scripts/theme.js"></script>
+    <script src="<?= $assetUrl('/scripts/theme.js') ?>"></script>
 </head>
 
 <body>

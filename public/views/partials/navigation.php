@@ -34,9 +34,13 @@
             </button>
 
             <div class="nav-user desktop-only">
+                <?php
+                    $userName = $currentUser['full_name'] ?? 'Piotr Kątniak';
+                    $userLocation = $currentUser['location_label'] ?? 'Pokój 330 • DS-4 Balon';
+                ?>
                 <div class="nav-user-info">
-                    <span class="nav-user-name">Piotr Kątniak</span>
-                    <span class="nav-user-room">Pokój 330 • DS-4 Balon</span>
+                    <span class="nav-user-name"><?= htmlspecialchars($userName, ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="nav-user-room"><?= htmlspecialchars($userLocation, ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
                 <div class="nav-avatar">
                     <span class="ikona-mask ikona-user"></span>

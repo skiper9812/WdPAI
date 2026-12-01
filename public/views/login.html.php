@@ -21,34 +21,18 @@
 
       <section class="domy-studenckie-w">
         <h3 class="kampus">DOMY STUDENCKIE W<br />KAMPUSIE</h3>
-        <article class="dom-studencki">
-          <header class="dom-naglowek">
-            <h4 class="nazwa-akademika">DS-1<br />Rumcajs</h4>
-            <span class="etykieta-statusu status">Czyżyny</span>
-          </header>
-          <p class="text-wrapper">Siłownia • Sala bilardowa • Sala telewizyjna</p>
-        </article>
-        <article class="dom-studencki">
-          <header class="dom-naglowek">
-            <h4 class="nazwa-akademika">DS-2<br />Leon</h4>
-            <span class="etykieta-statusu status">Czyżyny</span>
-          </header>
-          <p class="text-wrapper">Siłownia • Sala bilardowa • Sala telewizyjna</p>
-        </article>
-        <article class="dom-studencki">
-          <header class="dom-naglowek">
-            <h4 class="nazwa-akademika">DS-3<br />Bartek</h4>
-            <span class="etykieta-statusu status">Czyżyny</span>
-          </header>
-          <p class="text-wrapper">Strefa chillout • Sala gier planszowych i konsol</p>
-        </article>
-        <article class="dom-studencki">
-          <header class="dom-naglowek">
-            <h4 class="nazwa-akademika">DS-4<br />Balon</h4>
-            <span class="etykieta-statusu status">Czyżyny</span>
-          </header>
-          <p class="text-wrapper">Nowoczesna pralnia automatyczna • Ping-pong • Sala wielofunkcyjna</p>
-        </article>
+        <?php foreach ($dormitories ?? [] as $dorm): ?>
+          <article class="dom-studencki">
+            <header class="dom-naglowek">
+              <h4 class="nazwa-akademika">
+                <?= htmlspecialchars($dorm->code(), ENT_QUOTES, 'UTF-8') ?><br />
+                <?= htmlspecialchars($dorm->name(), ENT_QUOTES, 'UTF-8') ?>
+              </h4>
+              <span class="etykieta-statusu status"><?= htmlspecialchars($dorm->campus(), ENT_QUOTES, 'UTF-8') ?></span>
+            </header>
+            <p class="text-wrapper"><?= htmlspecialchars($dorm->description(), ENT_QUOTES, 'UTF-8') ?></p>
+          </article>
+        <?php endforeach; ?>
       </section>
 
       <button id="theme-toggle" class="przelacznik-motywu" type="button" aria-label="Zmień motyw">
@@ -94,42 +78,88 @@
           <span class="separator"></span>
         </div>
 
-        <form class="dane-kwaterunkowe-2" action="/" method="get">
+        <?php if (!empty($error)): ?>
+          <div class="login-error" role="alert">
+            <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
+          </div>
+        <?php endif; ?>
+
+        <form class="dane-kwaterunkowe-2" action="/login" method="post" novalidate>
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '', ENT_QUOTES, 'UTF-8') ?>" />
+
           <div class="pole-logowania">
             <div class="etykieta-wiersz">
-              <span class="tre-2">Wybierz Twój Dom Studencki</span>
+              <label for="dormitory_id" class="tre-2">Wybierz Twój Dom Studencki</label>
               <span class="tre-3">Wymagane</span>
             </div>
-            <div class="pole-danych" tabindex="0" role="combobox" aria-expanded="false">
+            <div class="pole-danych">
               <span class="ikona-3 ikona-mask ikona-house"></span>
-              <span class="p">DS-1 Bydgoska (ul. Bydgoska 19)</span>
-              <span class="ikona-4 ikona-mask ikona-dropdown"></span>
+              <select id="dormitory_id" name="dormitory_id" class="login-input login-select" required>
+                <option value="" disabled <?= empty($oldInput['dormitory_id']) ? 'selected' : '' ?>>Wybierz dom studencki...</option>
+                <?php foreach ($dormitories ?? [] as $dorm): ?>
+                  <?php $selected = (string) ($oldInput['dormitory_id'] ?? '') === (string) $dorm->id(); ?>
+                  <option value="<?= htmlspecialchars((string) $dorm->id(), ENT_QUOTES, 'UTF-8') ?>" <?= $selected ? 'selected' : '' ?>>
+                    <?= htmlspecialchars($dorm->displayLabel(), ENT_QUOTES, 'UTF-8') ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+              <span class="ikona-4 ikona-mask ikona-dropdown" aria-hidden="true"></span>
             </div>
           </div>
 
           <div class="pole-logowania">
-            <label class="tre-2">Numer albumu / PESEL / Identyfikator kwaterunkowy</label>
+            <label for="identifier" class="tre-2">Numer albumu / PESEL / Identyfikator kwaterunkowy</label>
             <div class="pole-danych">
               <span class="ikona-5 ikona-mask ikona-id"></span>
-              <span class="tre-4">np. 123456 lub numer umowy</span>
+              <input
+                id="identifier"
+                name="identifier"
+                type="text"
+                class="login-input"
+                placeholder="np. 123456 lub numer umowy"
+                value="<?= htmlspecialchars((string) ($oldInput['identifier'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                autocomplete="username"
+                required
+              />
             </div>
           </div>
 
           <div class="pole-logowania haso-i-odzyskiwanie">
             <div class="etykieta-wiersz">
-              <label class="tre-2">Hasło dostępu</label>
+              <label for="password" class="tre-2">Hasło dostępu</label>
               <a href="#" class="tre-5 tre-5-desktop">Nie pamiętasz hasła?</a>
             </div>
             <div class="pole-danych">
               <span class="ikona-6 ikona-mask ikona-lock"></span>
-              <span class="tre-4">Wprowadź hasło</span>
-              <span class="ikona-7 ikona-mask ikona-eye" role="button" aria-label="Pokaż hasło"></span>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                class="login-input"
+                placeholder="Wprowadź hasło"
+                autocomplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                id="toggle-password"
+                class="ikona-7 ikona-mask ikona-eye"
+                aria-label="Pokaż hasło"
+                aria-pressed="false"
+              ></button>
             </div>
             <a href="#" class="tre-5 odzyskaj-haso nie-pami-tasz-has-a">Nie pamiętasz hasła?</a>
           </div>
 
           <label class="zapamitaj-urzdzenie">
-            <input type="checkbox" name="remember" class="pole-wyboru-input" hidden />
+            <input
+              type="checkbox"
+              name="remember"
+              value="1"
+              class="pole-wyboru-input"
+              <?= !empty($oldInput['remember']) ? 'checked' : '' ?>
+              hidden
+            />
             <span class="pole-wyboru"></span>
             <span class="tre-6">Zapamiętaj na tym urządzeniu (zgodnie z RODO PK)</span>
           </label>
@@ -167,3 +197,21 @@
     </section>
   </main>
 </div>
+
+<script>
+  (function () {
+    const toggleBtn = document.getElementById('toggle-password');
+    const passwordInput = document.getElementById('password');
+    if (toggleBtn && passwordInput) {
+      toggleBtn.addEventListener('click', function () {
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+        toggleBtn.setAttribute('aria-pressed', String(isPassword));
+        toggleBtn.setAttribute('aria-label', isPassword ? 'Ukryj hasło' : 'Pokaż hasło');
+      });
+    }
+    <?php if ($debugPayload !== null): ?>
+    console.log('Login POST received data:', <?= json_encode($debugPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+    <?php endif; ?>
+  })();
+</script>

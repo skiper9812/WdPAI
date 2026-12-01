@@ -11,6 +11,7 @@ final class DashboardController extends AppController
         $this->render('main', [
             'pageTitle' => 'Portal Mieszkańca PK - Pulpit Główny',
             'stylesheets' => ['/css/main.css'],
+            'currentUser' => $_SESSION['user'] ?? null,
         ]);
     }
 }
