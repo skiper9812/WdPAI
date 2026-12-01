@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Model\User;
 use PDO;
 
 final class UserRepository extends Repository
 {
-    public function findByDormitoryAndIdentifier(int $dormitoryId, string $identifier): ?array
+    public function findByDormitoryAndIdentifier(int $dormitoryId, string $identifier): ?User
     {
         $statement = $this->connection->prepare(
             'SELECT
@@ -33,12 +34,12 @@ final class UserRepository extends Repository
         $statement->bindValue(':identifier', $identifier, PDO::PARAM_STR);
         $statement->execute();
 
-        $user = $statement->fetch();
+        $row = $statement->fetch();
 
-        return $user === false ? null : $user;
+        return $row === false ? null : $this->mapUser($row);
     }
 
-    public function findById(int $id): ?array
+    public function findById(int $id): ?User
     {
         $statement = $this->connection->prepare(
             'SELECT
@@ -46,6 +47,7 @@ final class UserRepository extends Repository
                 users.dormitory_id,
                 users.identifier,
                 users.email,
+                users.password_hash,
                 users.full_name,
                 users.room_number,
                 users.role,
@@ -60,8 +62,25 @@ final class UserRepository extends Repository
         $statement->bindValue(':id', $id, PDO::PARAM_INT);
         $statement->execute();
 
-        $user = $statement->fetch();
+        $row = $statement->fetch();
 
-        return $user === false ? null : $user;
+        return $row === false ? null : $this->mapUser($row);
+    }
+
+    private function mapUser(array $row): User
+    {
+        return new User(
+            id: (int) $row['id'],
+            dormitoryId: (int) $row['dormitory_id'],
+            identifier: (string) $row['identifier'],
+            email: $row['email'] !== null ? (string) $row['email'] : null,
+            passwordHash: (string) $row['password_hash'],
+            fullName: (string) $row['full_name'],
+            roomNumber: $row['room_number'] !== null ? (string) $row['room_number'] : null,
+            role: (string) $row['role'],
+            dormitoryCode: (string) $row['dormitory_code'],
+            dormitoryName: (string) $row['dormitory_name'],
+            dormitoryCampus: (string) $row['dormitory_campus'],
+        );
     }
 }
