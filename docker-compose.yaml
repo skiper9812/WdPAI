@@ -25,7 +25,7 @@ services:
     networks:
       - pg-network
     volumes:
-      - ./docker/db:/docker-entrypoint-initdb.d
+      - ./docker/db/init:/docker-entrypoint-initdb.d
   
   php:
     build:
@@ -33,6 +33,12 @@ services:
       dockerfile: docker/php/Dockerfile
     volumes:
       - .:/app
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
     # Run composer install every time the container starts so vendor/ is always present,
     # even though the bind mount overwrites the directory built into the image.
     command: sh -c "composer install --no-dev --optimize-autoloader && php-fpm"
