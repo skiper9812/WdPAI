@@ -16,10 +16,32 @@ abstract class AppController
         return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
     }
 
-    protected function redirect(string $path, int $statusCode = 302): never
+    protected function redirect(string $path, int $statusCode = 303): never
     {
         header('Location: ' . $path, true, $statusCode);
         exit;
+    }
+
+    protected function requireLogin(): void
+    {
+        if (empty($_SESSION['user']['id'])) {
+            $this->redirect('/login');
+        }
+    }
+
+    protected function csrfToken(): string
+    {
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+
+        return (string) $_SESSION['csrf_token'];
+    }
+
+    protected function isCsrfTokenValid(string $token): bool
+    {
+        return isset($_SESSION['csrf_token'])
+            && hash_equals((string) $_SESSION['csrf_token'], $token);
     }
 
     protected function render(string $template, array $variables = []): void
