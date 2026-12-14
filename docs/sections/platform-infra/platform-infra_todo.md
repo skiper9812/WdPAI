@@ -1,0 +1,97 @@
+# platform-infra todo
+
+Section: `platform-infra` (`INFRA`) · Archive: `history.md` *(created when completed tasks are archived)*.
+
+## Current state
+Task in progress: INFRA-01 · Branch: chore/infra-01-ai-workflow · Next step: INFRA-01.3 (Phase 3 `.agents/skills/` and `.agents/subagents/`)
+
+## Steps
+
+### INFRA-01 Antigravity AI workflow foundation
+- [x] INFRA-01.1 Phase 1: root `AGENTS.md`, `.env.example`, `.gitignore`, `.geminiignore`, and `.agents/hooks/` (`session-start.mjs`, `guard-secrets.mjs`, `guard-commands.mjs`)
+  - Files: `AGENTS.md`, `.env.example`, `.gitignore`, `.geminiignore`, `.agents/hooks.json`, `.agents/hooks/*.mjs`
+  - Done when: hooks active and verified on startup/tool guardrails
+  - Depends on: none
+- [x] INFRA-01.2 Phase 2: core documentation, contracts, and initial 3 section folders (`platform-infra`, `auth-rbac`, `ui-shell`)
+  - Files: `docs/product/prd.md`, `docs/product/evaluation-criteria.md`, `docs/architecture.md`, `docs/decisions.md`, `docs/project-status.md`, `docs/workflow-templates.md`, `docs/database/schema.md`, `docs/contracts/http-contract.md`, `docs/sections/{platform-infra,auth-rbac,ui-shell}/*`
+  - Done when: all 19 Phase 2 docs exist, match verified live code, and `session-start.mjs` parses all 3 section todos cleanly
+  - Depends on: INFRA-01.1
+- [ ] INFRA-01.3 Phase 3: reusable `.agents/skills/` and reviewer `.agents/subagents/` playbooks
+  - Files: `.agents/skills/*/SKILL.md`, `.agents/subagents/*.md`
+  - Done when: skills and read-only reviewer playbooks cover PHP DoD, security audit, contract check, and UI/WCAG review
+  - Depends on: INFRA-01.2
+
+### INFRA-02 Docker, PostgreSQL persistence, and PHP/Nginx hardening
+- [ ] INFRA-02.1 Mount `pg-data` volume on `db`, pass `APP_ENV` and `MAIL_*` env vars to `php`, replace deprecated `links` with `depends_on`, and add `.dockerignore`
+  - Files: `docker-compose.yaml`, `.dockerignore`
+  - Done when: `docker compose config` passes and `pg-data:/var/lib/postgresql/data` is mounted on `db`
+  - Depends on: INFRA-01.2
+- [ ] INFRA-02.2 Replace leftover `mealplanner.ini` with hardened `portal.ini` (reasonable `memory_limit`, `upload_max_filesize`, `post_max_size`, `expose_php=Off`, env-aware `display_errors`), add Nginx security headers & upload PHP-execution block, and remove hardcoded fallback DB creds in `src/Database.php`
+  - Files: `docker/php/Dockerfile`, `docker/nginx/nginx.conf`, `src/Database.php`
+  - Done when: `docker compose up -d --build` succeeds, `php -l src/Database.php` passes, and missing DB env fails fast without hardcoded password
+  - Depends on: INFRA-02.1
+
+### INFRA-03 Composition Root (DI), extended Router, and Lab 2 cleanup
+- [ ] INFRA-03.1 Remove Lab 2 leftover routes/controllers (`DefaultController::index`, `ProjectController`, `/projects*`) and translate Polish comment in `src/Routing.php`
+  - Files: `public/index.php`, `src/Routing.php`, `src/controllers/DefaultController.php`, `src/controllers/ProjectController.php`
+  - Done when: `/projects` returns `404`, `php -l` passes on touched files
+  - Depends on: INFRA-02.2
+- [ ] INFRA-03.2 Add DI Composition Root (`src/Container.php`) and extend `src/Routing.php` with `PATCH`/`DELETE`, regex & query support, `405 Method Not Allowed`, route access metadata, and JSON/SSR exception handling
+  - Files: `src/Container.php`, `src/Routing.php`, `src/controllers/AppController.php`, `public/index.php`
+  - Done when: controllers receive injected dependencies (zero `new Repository()` inside actions), `404`/`405` and JSON `/api/*` errors work cleanly
+  - Depends on: INFRA-03.1
+
+### INFRA-04 Incremental SQL migrations & clean `.sql` dump pipeline
+- [ ] INFRA-04.1 Create `database/migrations/`, `bin/migrate.php` (`schema_migrations`), `database/seed.sql`, and clean-import `database/dump.sql`
+  - Files: `database/migrations/*.sql`, `database/seed.sql`, `database/dump.sql`, `bin/migrate.php`
+  - Done when: `docker compose exec -T php php bin/migrate.php` is idempotent and `database/dump.sql` imports cleanly into an empty database
+  - Depends on: INFRA-02.1
+
+### INFRA-05 Centralized PL/EN internationalization
+- [ ] INFRA-05.1 Add `lang/pl.php`, `lang/en.php`, `src/Service/Translator.php`, and `POST /locale` route
+  - Files: `lang/pl.php`, `lang/en.php`, `src/Service/Translator.php`, `src/controllers/LocaleController.php`, `public/index.php`
+  - Done when: switching locale updates session and translates views, validation messages, and `/api/*` error messages
+  - Depends on: INFRA-03.2
+
+### INFRA-06 SMTP `MailService` (Mailpit) & idempotent CRON job
+- [ ] INFRA-06.1 Implement `src/Service/MailService.php` over SMTP (`mailpit:1025` in dev) with env config and graceful error logging
+  - Files: `src/Service/MailService.php`, `src/Container.php`
+  - Done when: test e-mail appears in Mailpit (`http://localhost:8025`) with valid UTF-8 Polish/English text
+  - Depends on: INFRA-02.1, INFRA-03.2
+- [ ] INFRA-06.2 Implement `bin/cron-reservations.php` (expire overdue reservations + send upcoming reservation/duty reminders) and schedule it in Docker Compose
+  - Files: `bin/cron-reservations.php`, `docker-compose.yaml`, `database/migrations/*_cron_runs.sql`
+  - Done when: manual run expires overdue bookings, delivers Mailpit reminders, logs in `cron_runs`, and immediate rerun sends zero duplicates
+  - Depends on: INFRA-06.1, `RES` & `SCH` tables
+
+### INFRA-07 Safe photo upload infrastructure
+- [ ] INFRA-07.1 Implement `src/Service/UploadService.php` (size, `finfo` MIME, allowlisted extensions, random filenames) + dedicated `uploads-data` volume
+  - Files: `src/Service/UploadService.php`, `docker-compose.yaml`, `docker/nginx/nginx.conf`
+  - Done when: valid JPEG/PNG/WebP saves with random filename outside `src/`; spoofed PHP/text files and oversized files are rejected
+  - Depends on: INFRA-02.2, INFRA-03.2
+
+### INFRA-08 PHPUnit test harness (Phase 4, ADR-007)
+- [ ] INFRA-08.1 Add `phpunit/phpunit` to `composer.json` `require-dev`, configure `phpunit.xml`, update local `docker-compose.yaml` to install dev deps, and add core unit tests
+  - Files: `composer.json`, `composer.lock`, `phpunit.xml`, `docker-compose.yaml`, `tests/`
+  - Done when: `docker compose exec -T php vendor/bin/phpunit` passes with isolated unit tests for core services/policies
+  - Depends on: INFRA-03.2
+
+### INFRA-09 Production deployment & 14-section `README.md`
+- [ ] INFRA-09.1 Add `compose.production.yaml` and `Caddyfile` (automatic HTTPS, `--no-dev`, `display_errors=0`) and verify live deployment
+  - Files: `compose.production.yaml`, `Caddyfile`
+  - Done when: production stack validates cleanly and deployed public URL responds over HTTPS
+  - Depends on: INFRA-08.1
+- [ ] INFRA-09.2 Complete full 14-section `README.md` (with synced Mermaid ERD, WCAG report, Security Bingo evidence table, 5+5 screenshots, CRON/mail, deploy URL)
+  - Files: `README.md`
+  - Done when: clean clone following `README.md` alone passes all 36 evaluation criteria checks
+  - Depends on: INFRA-09.1, `UI-06`, `AUTH-06`
+
+## Open questions
+- [ ] Confirm SMTP transport implementation for `MailService`: install `phpmailer/phpmailer` via Composer (explicitly named in Criterion 33) vs custom PHP socket SMTP client (Owner decision needed before `INFRA-06.1`).
+- [ ] Confirm CRON scheduling topology in Docker Compose: separate lightweight `cron` service using the built `php` image running `crond -f` vs host/VPS crontab calling `docker compose exec -T php php bin/cron-reservations.php` (Owner decision needed before `INFRA-06.2`).
+- [ ] Confirm public deployment target (VPS provider + domain for `Caddyfile` automatic HTTPS) before `INFRA-09.1`.
+
+## Handoff log
+### 2026-12-14 · INFRA-01.2
+- Done: Created Phase 2 core documentation, contracts, and initial 3 section folders (`platform-infra`, `auth-rbac`, `ui-shell`) verified against live files in `public/`, `src/`, `docker/`, and official WdPAI 26/27 criteria/Lab 1–15/Security Bingo `A1–E5`.
+- Next conversation needs to know: Start Phase 3 (`INFRA-01.3`: `.agents/skills/` and `.agents/subagents/`) or branch off `main` after merging `chore/infra-01-ai-workflow` to begin `INFRA-02` Docker/DB hardening.
+- Fragile / not covered: Documentation-only phase; no PHP or Docker files were modified. All live code defects discovered during audit are logged in `docs/project-status.md` and section backlogs.
