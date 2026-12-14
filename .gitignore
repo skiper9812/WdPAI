@@ -1,8 +1,32 @@
+# Environment & secrets (keep placeholder examples tracked)
 .env
+**/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.p12
+**/*.p12
+*.jks
+**/*.jks
+*.p8
+**/*.p8
+*.pfx
+**/*.pfx
+
+# IDE & OS
 .idea/
 .vscode/
 .DS_Store
+
+# Dependencies & runtime artifacts
 vendor/
 node_modules/
 docker/data/
+*.log
 \#test/
+
