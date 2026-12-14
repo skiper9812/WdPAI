@@ -6,12 +6,12 @@ services:
     ports:
       - "${APP_PORT:-8080}:80"
     volumes:
-      - .:/app/
-    links:
+      - ./public:/app/public:ro
+    depends_on:
       - php
     networks:
       - pg-network
-  
+
   db:
     build:
       context: .
@@ -22,11 +22,17 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - pg-network
     volumes:
-      - ./docker/db/init:/docker-entrypoint-initdb.d
-  
+      - pg-data:/var/lib/postgresql
+      - ./docker/db/init:/docker-entrypoint-initdb.d:ro
+
   php:
     build:
       context: .
@@ -34,17 +40,25 @@ services:
     volumes:
       - .:/app
     environment:
+      APP_ENV: ${APP_ENV:-development}
       DB_HOST: db
       DB_PORT: 5432
       DB_NAME: ${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-noreply@osiedle.pk.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Portal Mieszkanca PK}
+    depends_on:
+      db:
+        condition: service_healthy
     # Run composer install every time the container starts so vendor/ is always present,
     # even though the bind mount overwrites the directory built into the image.
     command: sh -c "composer install --no-dev --optimize-autoloader && php-fpm"
     networks:
       - pg-network
-  
+
   #ollama:
   #  image: ollama/ollama:latest
   #  gpus: all
@@ -70,9 +84,11 @@ services:
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
     ports:
       - "${PGADMIN_PORT:-5050}:80"
+    depends_on:
+      - db
     networks:
       - pg-network
-  
+
 networks:
   pg-network:
 
