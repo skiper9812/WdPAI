@@ -3,7 +3,7 @@
 Section: `platform-infra` (`INFRA`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task in progress: INFRA-01 · Branch: chore/infra-01-ai-workflow · Next step: INFRA-01.3 (Phase 3 `.agents/skills/` and `.agents/subagents/`)
+INFRA-01 complete (Phases 1–3 ready for PR merge from `chore/infra-01-ai-workflow` to `main`) · Next step: INFRA-02.1 (Phase 4: mount `pg-data` volume on `db`, pass `APP_ENV`/`MAIL_*` to `php`, replace deprecated `links`, add `.dockerignore`)
 
 ## Steps
 
@@ -16,9 +16,9 @@ Task in progress: INFRA-01 · Branch: chore/infra-01-ai-workflow · Next step: I
   - Files: `docs/product/prd.md`, `docs/product/evaluation-criteria.md`, `docs/architecture.md`, `docs/decisions.md`, `docs/project-status.md`, `docs/workflow-templates.md`, `docs/database/schema.md`, `docs/contracts/http-contract.md`, `docs/sections/{platform-infra,auth-rbac,ui-shell}/*`
   - Done when: all 19 Phase 2 docs exist, match verified live code, and `session-start.mjs` parses all 3 section todos cleanly
   - Depends on: INFRA-01.1
-- [ ] INFRA-01.3 Phase 3: reusable `.agents/skills/` and reviewer `.agents/subagents/` playbooks
-  - Files: `.agents/skills/*/SKILL.md`, `.agents/subagents/*.md`
-  - Done when: skills and read-only reviewer playbooks cover PHP DoD, security audit, contract check, and UI/WCAG review
+- [x] INFRA-01.3 Phase 3: reusable `.agents/skills/` and reviewer `.agents/subagents/` playbooks
+  - Files: `.agents/skills/{add-php-endpoint,add-portal-view,add-db-migration,audit-security-php,review-and-handoff}/SKILL.md`, `.agents/subagents/{security-auditor,contract-checker,ui-standards-reviewer,verification-runner}.md`, `AGENTS.md`, `docs/project-status.md`, `docs/sections/platform-infra/platform-infra_todo.md`
+  - Done when: skills and reviewer playbooks cover PHP DoD, security audit, contract check, and UI/WCAG review, verified by live `security-auditor` smoke audit
   - Depends on: INFRA-01.2
 
 ### INFRA-02 Docker, PostgreSQL persistence, and PHP/Nginx hardening
@@ -91,6 +91,11 @@ Task in progress: INFRA-01 · Branch: chore/infra-01-ai-workflow · Next step: I
 - [ ] Confirm public deployment target (VPS provider + domain for `Caddyfile` automatic HTTPS) before `INFRA-09.1`.
 
 ## Handoff log
+### 2026-12-14 · INFRA-01.3
+- Done: Completed Phase 3 AI workflow setup — created 5 Antigravity skills in `.agents/skills/{add-php-endpoint,add-portal-view,add-db-migration,audit-security-php,review-and-handoff}/SKILL.md` and 4 canonical reviewer profiles in `.agents/subagents/{security-auditor,contract-checker,ui-standards-reviewer,verification-runner}.md`; updated `AGENTS.md` and `docs/project-status.md` to move Phases 2–3 from Planned to Exists; validated the workflow end-to-end with a live read-only `security-auditor` smoke audit of the current auth codebase (`FAIL: 11 required, 9 optional`; Security Bingo `A1–E5`: 6 Done, 9 Partial, 10 Missing).
+- Next conversation needs to know: Merge `chore/infra-01-ai-workflow` into `main` via GitHub PR using **Create a merge commit** (never squash), then branch from `main` (e.g., `chore/infra-02-docker-hardening`) to start Phase 4 at `INFRA-02.1` (mount `pg-data`, pass `APP_ENV`/`MAIL_*` to `php`, replace `links`, add `.dockerignore`). In `INFRA-02.2`, also restrict `docker/nginx/nginx.conf` so `public/views/*.php` cannot be executed directly via `location ~ \.php$` (live bypass caught by `security-auditor`).
+- Fragile / not covered: Configuration/documentation-only phase; zero PHP or Docker files were modified (`php -l` / `docker compose config` N/A for this step). All 11 live auth/infra findings from the smoke audit remain open for `INFRA-02`, `INFRA-03`, `AUTH-01`–`AUTH-05`, and `UI-02`.
+
 ### 2026-12-14 · INFRA-01.2
 - Done: Created Phase 2 core documentation, contracts, and initial 3 section folders (`platform-infra`, `auth-rbac`, `ui-shell`) verified against live files in `public/`, `src/`, `docker/`, and official WdPAI 26/27 criteria/Lab 1–15/Security Bingo `A1–E5`.
 - Next conversation needs to know: Start Phase 3 (`INFRA-01.3`: `.agents/skills/` and `.agents/subagents/`) or branch off `main` after merging `chore/infra-01-ai-workflow` to begin `INFRA-02` Docker/DB hardening.

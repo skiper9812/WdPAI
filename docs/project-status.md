@@ -18,11 +18,14 @@ Detailed module-level inventory verified directly against live files in `public/
   - *(Commented out: `ollama` service.)*
 - **Composer (`composer.json`, `composer.lock`):** PSR-4 autoloading (`App\Controller\` -> `src/controllers/`, `App\` -> `src/`), zero dependencies currently declared.
 - **Environment & Git hygiene:** `.env.example` (28 lines, placeholders for App, PostgreSQL, Mailpit, pgAdmin, Production `DOMAIN`), `.gitignore`, `.geminiignore`, root `AGENTS.md`.
-- **Antigravity hooks (`.agents/hooks.json`):**
-  - `.agents/hooks/session-start.mjs` (injects Git branch, dirty file count, and active `## Current state` from `docs/sections/*/*_todo.md`).
-  - `.agents/hooks/guard-secrets.mjs` (blocks reading/writing `.env` and private keys/certs while allowing `.env.example`).
-  - `.agents/hooks/guard-commands.mjs` (blocks agent Git write commands, commit squashing, secret shell exposure; prompts on destructive SQL/Docker commands).
-- **Documentation (`README.md`, `docs/`):** `README.md` is a 1-line placeholder (`"# WdPAI"`); Phase 2 documentation and contracts live in `docs/`.
+- **Antigravity AI workflow (`.agents/`):**
+  - Hooks (`.agents/hooks.json`):
+    - `.agents/hooks/session-start.mjs` (injects Git branch, dirty file count, and active `## Current state` from `docs/sections/*/*_todo.md`).
+    - `.agents/hooks/guard-secrets.mjs` (blocks reading/writing `.env` and private keys/certs while allowing `.env.example`).
+    - `.agents/hooks/guard-commands.mjs` (blocks agent Git write commands, commit squashing, secret shell exposure; prompts on destructive SQL/Docker commands).
+  - Skills (`.agents/skills/*/SKILL.md`): `add-php-endpoint`, `add-portal-view`, `add-db-migration`, `audit-security-php`, `review-and-handoff`.
+  - Canonical reviewer profiles (`.agents/subagents/*.md`): `security-auditor.md` (read-only), `contract-checker.md` (read-only), `ui-standards-reviewer.md` (read-only), `verification-runner.md` (executable DoD in Docker).
+- **Documentation (`README.md`, `docs/`):** Core product/architecture/decision/workflow/contract/schema docs and initial 3 section folders (`platform-infra`, `auth-rbac`, `ui-shell`) exist in `docs/`; root `README.md` remains a 1-line placeholder (`"# WdPAI"`) until `INFRA-09.2`.
 
 ### Backend (`public/index.php` & `src/`)
 - **Front Controller (`public/index.php`):** Loads Composer autoloader, configures PHP session cookie parameters (`lifetime=0`, `path=/`, `secure=$isHttps`, `httponly=true`, `samesite=Lax`), starts session, registers 7 routes on `Routing`, dispatches request, and renders `DefaultController::notFound()` on `404`.
@@ -74,7 +77,6 @@ Tracked in the initial section backlogs (`platform-infra`, `auth-rbac`, `ui-shel
 
 Do not import, reference as live, or assume these exist until implemented:
 
-- **Phase 3 AI workflow:** `.agents/skills/` and `.agents/subagents/` (security auditor, contract checker, UI/WCAG reviewer, DoD verifier).
 - **Platform & infra (`INFRA`):** DI Composition Root, extended Router (`PATCH`/`DELETE`, regex & query params, `405`, route access metadata), incremental SQL migration runner & clean `database/dump.sql`, `Translator` (`lang/pl.php`, `lang/en.php`), `MailService` (SMTP/Mailpit), idempotent CRON job (`bin/cron-reservations.php`), `UploadService` + Docker upload volume, PHPUnit (`require-dev`, Phase 4), `compose.production.yaml` + `Caddyfile`, full 14-section `README.md`.
 - **Auth & RBAC (`AUTH`):** `AuthService`, default-deny `Authorization` module, `POST /logout` + CSRF, resident registration (`/register`), `PASSWORD_ARGON2ID` migration, `is_blocked` enforcement, login rate limiter + audit log table, full Security Bingo `A1–E5` test suite.
 - **UI shell (`UI`):** Anti-FOUC pre-CSS script (`theme-init.js`), external `login.js`, PL/EN switcher + logout form in nav, styled `403`/`404` & shared loading/empty/error partials, WCAG 2.1 AA audit report, 5 mobile + 5 desktop README screenshots.

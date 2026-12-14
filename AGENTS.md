@@ -20,14 +20,14 @@ Single always-on source of truth for Antigravity (Gemini) in this repository. Se
 | 4 | `docs/sections/<section>/AGENTS.md` & `architecture.md` (`permissions.md`, `security.md`) | Section rules, owned paths, RBAC matrix, threat register |
 | 5 | `docs/sections/<section>/<section>_todo.md` | Active step plan, open questions, latest handoff |
 
-- **Verify docs against live code:** Documentation defines **intent and scope**, not live files. Always inspect `public/`, `src/`, and `docker/` before editing; report mismatches rather than blindly overwriting code. *(Note: `docs/` files are scaffolded in Phase 2.)*
+- **Verify docs against live code:** Documentation defines **intent and scope**, not live files. Always inspect `public/`, `src/`, and `docker/` before editing; report mismatches rather than blindly overwriting code.
 
 ## Exists vs planned
 
-- **Exists (verified):** Docker Compose (`server`, `db`, `php`, `mailpit`, `pgadmin-wdpai`); Composer PSR-4 autoloader (`App\Controller\` -> `src/controllers/`, `App\` -> `src/`); front controller `public/index.php` (PHP session bootstrap); `src/Routing.php` (`GET`/`POST`, numeric `{id}`); `src/Database.php` (PDO singleton); `AppController` (session, CSRF, `requireLogin`, `render`); `SecurityController` (`GET`/`POST /login`, `GET /logout`); `DashboardController` (`/` and `/main`); `Dormitory` & `User` models and repositories; initial SQL scripts `docker/db/init/001..003` (`dormitories`, `users`, bcrypt demo seed); Figma-based login and static dashboard views/partials + `public/css/tokens.css` + `public/scripts/theme.js`; Antigravity hooks in `.agents/hooks.json`; `.env.example`, `.gitignore`, `.geminiignore`. *(Lab 2 leftovers `DefaultController::index`, `ProjectController`, and `home`/`projects`/`project` views still exist and are queued for cleanup.)*
-- **Planned (does not exist yet):** `docs/` contracts and section todos (Phase 2), `.agents/skills/` and `.agents/subagents/` (Phase 3), incremental SQL migration runner & full `.sql` dump, DI composition root, `PATCH`/`DELETE` routing + `/api/*` JSON controllers, `POST /logout` + registration + `PASSWORD_ARGON2ID` migration + RBAC default-deny + `is_blocked` + login rate limiting/audit, PL/EN i18n catalog, `MailService`, CRON job, photo uploads, PHPUnit (`require-dev`, Phase 4), WCAG report, `compose.production.yaml` + `Caddyfile`, and full 14-section `README.md`. Do not import or describe planned items as existing.
+- **Exists (verified):** Docker Compose (`server`, `db`, `php`, `mailpit`, `pgadmin-wdpai`); Composer PSR-4 autoloader (`App\Controller\` -> `src/controllers/`, `App\` -> `src/`); front controller `public/index.php` (PHP session bootstrap); `src/Routing.php` (`GET`/`POST`, numeric `{id}`); `src/Database.php` (PDO singleton); `AppController` (session, CSRF, `requireLogin`, `render`); `SecurityController` (`GET`/`POST /login`, `GET /logout`); `DashboardController` (`/` and `/main`); `Dormitory` & `User` models and repositories; initial SQL scripts `docker/db/init/001..003` (`dormitories`, `users`, bcrypt demo seed); Figma-based login and static dashboard views/partials + `public/css/tokens.css` + `public/scripts/theme.js`; core docs, contracts, and initial 3 section folders (`platform-infra`, `auth-rbac`, `ui-shell`) in `docs/`; Antigravity hooks (`.agents/hooks.json`, `.agents/hooks/*.mjs`), 5 skills (`.agents/skills/*/SKILL.md`), and 4 canonical reviewer profiles (`.agents/subagents/*.md`); `.env.example`, `.gitignore`, `.geminiignore`. *(Lab 2 leftovers `DefaultController::index`, `ProjectController`, and `home`/`projects`/`project` views still exist and are queued for cleanup.)*
+- **Planned (does not exist yet):** incremental SQL migration runner & full `.sql` dump, DI composition root, `PATCH`/`DELETE` routing + `/api/*` JSON controllers, `POST /logout` + registration + `PASSWORD_ARGON2ID` migration + RBAC default-deny + `is_blocked` + login rate limiting/audit, PL/EN i18n catalog, `MailService`, CRON job, photo uploads, PHPUnit (`require-dev`, Phase 4), WCAG report, `compose.production.yaml` + `Caddyfile`, and full 14-section `README.md`. Do not import or describe planned items as existing.
 
-> **Module inventory:** see `docs/project-status.md` (added in Phase 2) for detailed integration status.
+> **Module inventory:** see `docs/project-status.md` for detailed integration status.
 
 ## Repository map
 
@@ -35,8 +35,8 @@ Single always-on source of truth for Antigravity (Gemini) in this repository. Se
 public/         Web root: index.php (front controller), views/ (+ partials/), css/ (tokens.css, globals.css, ...), scripts/, img/
 src/            PHP 8.3 OOP backend: Routing.php, Database.php, controllers/, Model/, Repository/ (planned: Service/)
 docker/         Dockerfiles & config: nginx/ (nginx.conf), php/ (php:8.3-fpm-alpine), db/ (postgres:18-alpine, init/001..003)
-.agents/        Antigravity native setup: hooks.json, hooks/*.mjs (planned: skills/, subagents/)
-docs/           (Phase 2) product/, architecture.md, decisions.md, project-status.md, workflow-templates.md, database/, contracts/, sections/
+.agents/        Antigravity native setup: hooks.json, hooks/*.mjs, skills/*/SKILL.md, subagents/*.md
+docs/           product/, architecture.md, decisions.md, project-status.md, workflow-templates.md, database/, contracts/, sections/
 ```
 
 ## Commands & Definition of Done
@@ -61,7 +61,7 @@ One Antigravity conversation implements one step of one section todo file. Start
 2. **Load minimal context:** open only the target section's `AGENTS.md`, `architecture.md`, active sections of `<section>_todo.md`, and relevant contract files. Do **not** open `history.md` unless tracing past decisions or regressions.
 3. **Verify before editing:** inspect the real code files involved; flag mismatches or missing prerequisites instead of guessing.
 4. **Implement one step:** touch only the step's files. If scope expands, stop and split the work in `<section>_todo.md`.
-5. **Verify & review:** run DoD checks; for auth/security, contract, or UI changes, run the relevant reviewer playbook in `.agents/subagents/` (Phase 3).
+5. **Verify & review:** run DoD checks; for auth/security, contract, or UI changes, run the relevant reviewer playbook in `.agents/subagents/`.
 6. **Hand off:** tick the step, update `## Current state` cleanly (no `~~...~~` lines), append a concise `## Handoff log` entry (archive completed items to `history.md` when `*_todo.md` exceeds ~15 KB), and propose exact Git commit commands.
 
 ## Non-negotiable rules
@@ -88,9 +88,9 @@ Agents **never** commit, push, merge, rebase, switch branches, or open PRs (enfo
 
 | Section | Task ID prefix | Scope | Status / Folder |
 |---|---|---|---|
-| Platform & infra | `INFRA` | Docker, Compose/Deploy, DI, Routing, migrations/dump, Mailpit, CRON, i18n, PHPUnit, README | Phase 2 -> `docs/sections/platform-infra/` |
-| Auth & RBAC | `AUTH` | Login, registration, `POST /logout`, sessions, CSRF, 4 roles, `is_blocked`, Security Bingo | Phase 2 -> `docs/sections/auth-rbac/` |
-| UI shell | `UI` | Layout, anti-FOUC theme, `tokens.css`, responsive views (5+5), WCAG, i18n UI | Phase 2 -> `docs/sections/ui-shell/` |
+| Platform & infra | `INFRA` | Docker, Compose/Deploy, DI, Routing, migrations/dump, Mailpit, CRON, i18n, PHPUnit, README | Active -> `docs/sections/platform-infra/` |
+| Auth & RBAC | `AUTH` | Login, registration, `POST /logout`, sessions, CSRF, 4 roles, `is_blocked`, Security Bingo | Active -> `docs/sections/auth-rbac/` |
+| UI shell | `UI` | Layout, anti-FOUC theme, `tokens.css`, responsive views (5+5), WCAG, i18n UI | Active -> `docs/sections/ui-shell/` |
 | Reservations | `RES` | Common rooms & laundry catalog, booking/cancellation (Fetch API), conflict transactions, room photos | Incremental -> `docs/sections/reservations/` |
 | Schedules & info | `SCH` | Resident schedule, cleaning duties, dormitory directory, announcements, documents | Incremental -> `docs/sections/schedules-info/` |
 | Notifications & comms | `NOTIF` | Resident notifications, staff-to-staff messaging, Mailpit/CRON reminders | Incremental -> `docs/sections/notifications-comms/` |
