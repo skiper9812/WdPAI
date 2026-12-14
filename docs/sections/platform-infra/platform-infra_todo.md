@@ -3,7 +3,7 @@
 Section: `platform-infra` (`INFRA`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-INFRA-01 complete (Phases 1–3 ready for PR merge from `chore/infra-01-ai-workflow` to `main`) · Next step: INFRA-02.1 (Phase 4: mount `pg-data` volume on `db`, pass `APP_ENV`/`MAIL_*` to `php`, replace deprecated `links`, add `.dockerignore`)
+Task in progress: INFRA-02 · Branch: `chore/infra-02-docker-hardening` · Completed: INFRA-02.1 (`pg-data:/var/lib/postgresql` volume + healthcheck, `APP_ENV`/`MAIL_*` passthrough, `depends_on`, read-only Nginx public mount, `.dockerignore`) · Next step: INFRA-02.2 (replace `mealplanner.ini` with hardened `portal.ini`, Nginx security headers & `.php` execution restriction, remove fallback DB creds in `src/Database.php`)
 
 ## Steps
 
@@ -22,9 +22,9 @@ INFRA-01 complete (Phases 1–3 ready for PR merge from `chore/infra-01-ai-workf
   - Depends on: INFRA-01.2
 
 ### INFRA-02 Docker, PostgreSQL persistence, and PHP/Nginx hardening
-- [ ] INFRA-02.1 Mount `pg-data` volume on `db`, pass `APP_ENV` and `MAIL_*` env vars to `php`, replace deprecated `links` with `depends_on`, and add `.dockerignore`
+- [x] INFRA-02.1 Mount `pg-data` volume on `db`, pass `APP_ENV` and `MAIL_*` env vars to `php`, replace deprecated `links` with `depends_on`, and add `.dockerignore`
   - Files: `docker-compose.yaml`, `.dockerignore`
-  - Done when: `docker compose config` passes and `pg-data:/var/lib/postgresql/data` is mounted on `db`
+  - Done when: `docker compose config` passes and `pg-data:/var/lib/postgresql` is mounted on `db` (matching `postgres:18-alpine` `PGDATA=/var/lib/postgresql/18/docker`)
   - Depends on: INFRA-01.2
 - [ ] INFRA-02.2 Replace leftover `mealplanner.ini` with hardened `portal.ini` (reasonable `memory_limit`, `upload_max_filesize`, `post_max_size`, `expose_php=Off`, env-aware `display_errors`), add Nginx security headers & upload PHP-execution block, and remove hardcoded fallback DB creds in `src/Database.php`
   - Files: `docker/php/Dockerfile`, `docker/nginx/nginx.conf`, `src/Database.php`
@@ -91,6 +91,11 @@ INFRA-01 complete (Phases 1–3 ready for PR merge from `chore/infra-01-ai-workf
 - [ ] Confirm public deployment target (VPS provider + domain for `Caddyfile` automatic HTTPS) before `INFRA-09.1`.
 
 ## Handoff log
+### 2026-12-14 · INFRA-02.1
+- Done: Updated `docker-compose.yaml` to mount `pg-data:/var/lib/postgresql` on `db` (verified against `postgres:18-alpine` PostgreSQL 18.7 where `VOLUME /var/lib/postgresql` and `PGDATA=/var/lib/postgresql/18/docker`, avoiding anonymous volumes and PG18 mount errors), mount `./docker/db/init` read-only (`:ro`), add a TCP `pg_isready` healthcheck on `db`, pass `APP_ENV` and `MAIL_HOST`/`MAIL_PORT`/`MAIL_FROM`/`MAIL_FROM_NAME` to `php`, replace deprecated `links:` with `depends_on:` (`server -> php`, `php -> db` `service_healthy`, `pgadmin-wdpai -> db`), and tighten `server` bind mount to `./public:/app/public:ro`. Created `.dockerignore` excluding `.env*`, keys/certs, `.git`, `.agents`, `docs`, `vendor`, `docker/db`, `docker/data`, and Compose files while preserving `public/`, `src/`, `composer.*`, `docker/nginx/nginx.conf`, and `docker/php/*`. Verified live via `docker compose config --quiet`, `docker compose --env-file .env.example config`, `docker compose up -d --build`, `verification-runner` (**GREEN**: all 5 containers up, `db` healthy with `4|4` seeded rows in `wdpai_pg-data`, `APP_ENV`/`MAIL_*` in `php`, `.dockerignore` verified in `wdpai-php:latest`, `nginx -t` OK, `GET http://localhost:8080/login` -> `200`), and `security-auditor` (**PASS — 0 required** for `INFRA-02.1`). Synced `AGENTS.md`, `docs/project-status.md`, `docs/product/evaluation-criteria.md`, and `docs/sections/platform-infra/{AGENTS.md,architecture.md,platform-infra_todo.md}`.
+- Next conversation needs to know: Continue on branch `chore/infra-02-docker-hardening` with `INFRA-02.2`: replace `mealplanner.ini` with hardened `portal.ini` in `docker/php/Dockerfile` (and consider explicit `COPY` statements), add Nginx security headers + restrict `.php` execution strictly to `/index.php` (blocking direct `/views/*.php` and future `/uploads/*.php` execution) in `docker/nginx/nginx.conf`, and remove hardcoded DB credential fallbacks in `src/Database.php`.
+- Fragile / not covered: Zero `.php` files were edited in this step (`php -l` N/A); PHPUnit is not yet installed (SKIPPED until `INFRA-08.1`). Pre-existing `INFRA-02.2`, `INFRA-03`, `AUTH-01`–`AUTH-05`, and `UI-01`–`UI-02` security findings remain open as tracked backlog items. Note: unused commented `#ollama` service and `ollama_data:` volume remain untouched in `docker-compose.yaml`.
+
 ### 2026-12-14 · INFRA-01.3
 - Done: Completed Phase 3 AI workflow setup — created 5 Antigravity skills in `.agents/skills/{add-php-endpoint,add-portal-view,add-db-migration,audit-security-php,review-and-handoff}/SKILL.md` and 4 canonical reviewer profiles in `.agents/subagents/{security-auditor,contract-checker,ui-standards-reviewer,verification-runner}.md`; updated `AGENTS.md` and `docs/project-status.md` to move Phases 2–3 from Planned to Exists; validated the workflow end-to-end with a live read-only `security-auditor` smoke audit of the current auth codebase (`FAIL: 11 required, 9 optional`; Security Bingo `A1–E5`: 6 Done, 9 Partial, 10 Missing).
 - Next conversation needs to know: Merge `chore/infra-01-ai-workflow` into `main` via GitHub PR using **Create a merge commit** (never squash), then branch from `main` (e.g., `chore/infra-02-docker-hardening`) to start Phase 4 at `INFRA-02.1` (mount `pg-data`, pass `APP_ENV`/`MAIL_*` to `php`, replace `links`, add `.dockerignore`). In `INFRA-02.2`, also restrict `docker/nginx/nginx.conf` so `public/views/*.php` cannot be executed directly via `location ~ \.php$` (live bypass caught by `security-auditor`).

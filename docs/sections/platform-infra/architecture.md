@@ -10,12 +10,12 @@ Provide the containerized runtime, front controller, DI Composition Root, HTTP r
 
 ```text
 docker-compose.yaml (network: pg-network)
-  ├─ server (nginx:stable-alpine, :8080->80) -> /app/public -> FastCGI php:9000
-  ├─ php (php:8.3-fpm-alpine + Composer 2, opcache/zip/gd/bcmath/pgsql/pdo_pgsql)
+  ├─ server (nginx:stable-alpine, :8080->80, ./public:/app/public:ro, depends_on: php) -> FastCGI php:9000
+  ├─ php (php:8.3-fpm-alpine + Composer 2, opcache/zip/gd/bcmath/pgsql/pdo_pgsql, APP_ENV + DB_* + MAIL_*, depends_on: db healthy)
   │    └─ command: composer install --no-dev --optimize-autoloader && php-fpm
-  ├─ db (postgres:18-alpine, :5433->5432, init: ./docker/db/init)
+  ├─ db (postgres:18-alpine, :5433->5432, pg-data:/var/lib/postgresql, init: ./docker/db/init:ro, TCP pg_isready healthcheck)
   ├─ mailpit (axllent/mailpit:latest, :8025->8025, SMTP :1025 internal)
-  └─ pgadmin-wdpai (dpage/pgadmin4:latest, :5050->80)
+  └─ pgadmin-wdpai (dpage/pgadmin4:latest, :5050->80, depends_on: db)
 
 Request path today:
   public/index.php -> session setup -> new Routing() (7 routes)
@@ -24,15 +24,14 @@ Request path today:
 ```
 
 ### Verified defects & technical debt in live infrastructure
-1. **`pg-data` volume declared but not mounted:** `docker-compose.yaml` declares `volumes: pg-data:` at the bottom, but the `db` service only mounts `./docker/db/init:/docker-entrypoint-initdb.d`. Recreating `db` wipes all database state (fails Criterion 2).
-2. **Missing environment passthrough on `php`:** `.env.example` defines `APP_ENV`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`, `MAIL_FROM_NAME`, but `docker-compose.yaml` only passes `DB_*` to `php`.
-3. **Deprecated `links:` & missing `.dockerignore`:** `server` uses legacy `links: - php` instead of `depends_on`; `docker/php/Dockerfile` runs `COPY . .` without a `.dockerignore`.
-4. **Hardcoded PHP ini leftovers:** `docker/php/Dockerfile` writes `/usr/local/etc/php/conf.d/mealplanner.ini` with `memory_limit = -1`, `upload_max_filesize = 512M`, `post_max_size = 512M` — excessive limits and unhardened error display.
-5. **Hardcoded DB credential fallbacks:** `src/Database.php` falls back to `'mydatabase'`, `'postgres'`, `'mypassword'` if env vars are empty (violates Criterion 35 & Security Bingo hygiene).
-6. **No DI Composition Root:** `src/Routing.php` creates `new $controllerClass()` with zero constructor arguments, forcing `SecurityController` to instantiate repositories inside `login()` (violates Security Bingo `D1` & ADR-002).
-7. **Limited Router:** `src/Routing.php` supports only `GET` and `POST`, numeric `{id}` parameters only, no `PATCH`/`DELETE`, no route-level access declarations, no `405 Method Not Allowed`, and contains a Polish doc comment (lines 37–41).
-8. **Lab 2 leftovers:** `DefaultController::index`, `ProjectController`, and `/projects` / `/projects/{id}` routes remain registered in `public/index.php`.
-9. **Nginx defaults:** `docker/nginx/nginx.conf` lacks security response headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), upload path execution deny rule, and explicit `client_max_body_size`.
+*(Resolved in `INFRA-02.1`: `pg-data:/var/lib/postgresql` mounted on `db` with TCP healthcheck, `APP_ENV`/`MAIL_*` passed to `php`, deprecated `links:` replaced with `depends_on:`, `server` tightened to `./public:/app/public:ro`, and `.dockerignore` added.)*
+
+1. **Hardcoded PHP ini leftovers:** `docker/php/Dockerfile` writes `/usr/local/etc/php/conf.d/mealplanner.ini` with `memory_limit = -1`, `upload_max_filesize = 512M`, `post_max_size = 512M` — excessive limits and unhardened error display.
+2. **Hardcoded DB credential fallbacks:** `src/Database.php` falls back to `'mydatabase'`, `'postgres'`, `'mypassword'` if env vars are empty (violates Criterion 35 & Security Bingo hygiene).
+3. **No DI Composition Root:** `src/Routing.php` creates `new $controllerClass()` with zero constructor arguments, forcing `SecurityController` to instantiate repositories inside `login()` (violates Security Bingo `D1` & ADR-002).
+4. **Limited Router:** `src/Routing.php` supports only `GET` and `POST`, numeric `{id}` parameters only, no `PATCH`/`DELETE`, no route-level access declarations, no `405 Method Not Allowed`, and contains a Polish doc comment (lines 37–41).
+5. **Lab 2 leftovers:** `DefaultController::index`, `ProjectController`, and `/projects` / `/projects/{id}` routes remain registered in `public/index.php`.
+6. **Nginx defaults:** `docker/nginx/nginx.conf` lacks security response headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), direct `.php` execution restriction (`/views/*.php`, `/uploads/*.php`), and explicit `client_max_body_size`.
 
 ---
 
@@ -49,7 +48,7 @@ Request path today:
 - Centralized exception handler in `public/index.php`: logs full details to `php://stderr` (never passwords/tokens) and renders either a localized `500` HTML page or JSON `{ "error": { "code": "internal_error", ... } }` for `/api/*` when `APP_ENV=production`.
 
 ### Database migrations & `.sql` export (`INFRA-04`)
-- Mount `pg-data:/var/lib/postgresql/data` on `db`.
+- Persistent volume `pg-data:/var/lib/postgresql` (`PGDATA=/var/lib/postgresql/18/docker`) is mounted on `db` (done in `INFRA-02.1`).
 - Add `database/migrations/` (numbered SQL files) + `bin/migrate.php` (tracks applied files in `schema_migrations`), `database/seed.sql` (idempotent safe demo data), and `database/dump.sql` (full clean-import export for Criterion 12).
 
 ### Centralized i18n (`INFRA-05`, ADR-006)
