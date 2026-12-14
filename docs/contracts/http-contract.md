@@ -1,0 +1,158 @@
+# HTTP & REST API Contract — Portal Mieszkańca Domów Studenckich PK
+
+Defines all verified live routes in `public/index.php` and the target Dual HTTP contract (SSR HTML + JSON REST `/api/*`) aligned with ADR-004, Lab 2/6/9/11/12, and WdPAI Criteria 4, 15, 20–24, and 27.
+
+---
+
+## 1. Verified current live routes (`public/index.php`)
+
+Audited directly against `public/index.php`, `src/Routing.php`, and `src/controllers/*.php` on 2026-12-14:
+
+| Method | Path | Handler | Current auth | Current response & verified gaps |
+| --- | --- | --- | --- | --- |
+| `GET` | `/` | `DashboardController::index` | **None (GAP)** | Renders `main.html.php` (`200`). Missing `requireLogin()`; falls back to hardcoded `"Piotr Kątniak"`. |
+| `GET` | `/main` | `DashboardController::index` | **None (GAP)** | Duplicate alias for `/`; missing `requireLogin()`. |
+| `GET` | `/login` | `SecurityController::login` | Public | Renders `login.html.php` (`200`) with DB dormitories and `csrfToken`. |
+| `POST` | `/login` | `SecurityController::login` | Public + CSRF | Invalid CSRF -> `403` inline render; missing/invalid creds -> `200` inline render (`$debugPayload` leaked to `console.log`); success -> `session_regenerate_id(true)` + `303 /`. |
+| `GET` | `/logout` | `SecurityController::logout` | **None (GAP)** | Destroys `$_SESSION`, redirects `302 /login`. **Gaps:** must become `POST /logout` with CSRF, expire session cookie, use `303`. |
+| `GET` | `/projects` | `ProjectController::index` | None | **Lab 2 leftover** queued for removal (`INFRA-03`). |
+| `GET` | `/projects/{id}` | `ProjectController::show` | None | **Lab 2 leftover** queued for removal (`INFRA-03`). |
+| `*` | *(unmatched)* | `DefaultController::notFound` | Public | Sets `http_response_code(404)` and renders unstyled `not-found.html.php`. No `405 Method Not Allowed` distinction yet. |
+
+---
+
+## 2. Target SSR HTML contract
+
+Applies to all browser-rendered HTML pages (`GET` views and traditional `<form method="post">` endpoints):
+
+1. **Post/Redirect/Get (PRG):** Every state-changing HTML form submission (`POST`) returns `303 See Other` on success (and optionally with session flash messages + preserved non-secret old input on validation failure) to prevent duplicate form resubmission on browser reload. Never echo raw passwords back into inputs or logs.
+2. **CSRF protection:** Every state-changing HTML `<form>` includes `<input type="hidden" name="csrf_token" value="...">`. Invalid or missing tokens return `403 Forbidden` with a localized error message (never `die()`).
+3. **Cache safety on authenticated pages:** Authenticated responses send `Cache-Control: no-store, private` so browser Back after logout does not display stale resident/admin screens (Criterion 24).
+4. **Controlled error responses:**
+   - Unauthenticated request to a protected SSR page -> `303 See Other` to `/login` (with safe relative return path allowlisted if needed).
+   - Authenticated user with insufficient role or failing ownership check -> `403 Forbidden` rendering a styled localized error page.
+   - Invalid path/query parameter format (e.g., non-numeric ID or unsupported enum value) -> `400 Bad Request` or `404 Not Found` (Criterion 4).
+   - Path exists for a different HTTP method -> `405 Method Not Allowed` with `Allow` header.
+   - Unhandled server error in production (`APP_ENV=production`) -> `500 Internal Server Error` generic localized page with zero stack traces, SQL errors, or file paths (Security Bingo `E4`).
+5. **Routing coverage (Criterion 4):** Router supports `GET`, `POST`, `PATCH`, `DELETE`, static routes, regex-constrained route patterns, typed `{id}` path parameters, and documented query parameters (e.g., `/rooms?dormitory=DS-4&category=laundry`).
+
+---
+
+## 3. Target REST `/api/*` JSON contract
+
+Applies to all asynchronous endpoints consumed via vanilla ES6+ Fetch API (reservations and admin panel, Criterion 15 & Lab 11):
+
+### Headers & content negotiation
+- **Responses:** Always `Content-Type: application/json; charset=utf-8` (except `204 No Content`, which has an empty body) and `Cache-Control: no-store`. Never render PHP HTML views or PHP warnings on `/api/*`.
+- **Requests:** State-changing requests (`POST`, `PATCH`, `DELETE`) MUST include:
+  - Session cookie (`credentials: 'same-origin'`, default for same-origin `fetch()`).
+  - `X-CSRF-Token: <session csrf_token>` header (read from `<meta name="csrf-token" content="...">` rendered in `layout.html.php`).
+  - `Content-Type: application/json` for JSON bodies (invalid JSON returns `400`).
+
+### Standard response envelopes
+
+**Success (single resource or list):**
+```json
+{
+  "data": { "id": 42, "status": "confirmed" }
+}
+```
+```json
+{
+  "data": [
+    { "id": 1, "name": "Pralnia A", "dormitory_code": "DS-4" }
+  ],
+  "meta": {
+    "total": 1
+  }
+}
+```
+
+**Success with no body (`DELETE`):** HTTP `204 No Content` (empty body).
+
+**Error (localized via `Translator`):**
+```json
+{
+  "error": {
+    "code": "reservation_conflict",
+    "message": "Wybrany termin jest już zajęty.",
+    "fields": {
+      "starts_at": "Termin nakłada się na istniejącą rezerwację."
+    }
+  }
+}
+```
+*(The `fields` object is included only for `422 Unprocessable Entity` validation errors.)*
+
+### Canonical HTTP status codes
+
+| Status | Error `code` examples | When used |
+| --- | --- | --- |
+| `200 OK` | — | Successful `GET` or `PATCH` returning updated resource |
+| `201 Created` | — | Successful `POST` creating a new resource (with `Location` header when applicable) |
+| `204 No Content` | — | Successful `DELETE` or state mutation without payload |
+| `400 Bad Request` | `invalid_json`, `invalid_parameter` | Malformed JSON body or invalid path/query syntax |
+| `401 Unauthorized` | `unauthenticated` | Missing/expired session on protected `/api/*` route |
+| `403 Forbidden` | `forbidden`, `csrf_invalid`, `account_blocked` | Missing/invalid `X-CSRF-Token`, blocked account, wrong role, or non-owned resource |
+| `404 Not Found` | `not_found` | Target resource or API route does not exist |
+| `405 Method Not Allowed` | `method_not_allowed` | Valid route called with unsupported HTTP method |
+| `409 Conflict` | `reservation_conflict`, `duplicate_entry` | Overlapping booking time slot or uniqueness violation |
+| `422 Unprocessable Entity` | `validation_failed` | Well-formed payload failing domain validation (field lengths, date order, slot limits) |
+| `429 Too Many Requests` | `rate_limited` | Login/action rate limit exceeded (with `Retry-After` header) |
+| `500 Internal Server Error` | `internal_error` | Unexpected server failure (no internal details leaked) |
+
+---
+
+## 4. Planned MVP route catalog (target state)
+
+Routes below are **planned** unless marked `(Exists)` in Section 1. Exact payload fields are refined in each section's `architecture.md` before implementation.
+
+### Authentication, locale & shell (SSR)
+| Method | Path | Access | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/login` | Public | Login form (redirects `303 /` if already authenticated) |
+| `POST` | `/login` | Public + CSRF | Authenticate via `(dormitory_id, identifier, password)`, rate-limited, audited |
+| `GET` | `/register` | Public | Resident registration form |
+| `POST` | `/register` | Public + CSRF | Create `student` account, Argon2id hash, send welcome mail via Mailpit |
+| `POST` | `/logout` | Authenticated + CSRF | Destroy session, expire cookie, `303 /login` |
+| `POST` | `/locale` | Public + CSRF | Switch UI language (`pl` / `en`) in session, redirect back (`303`) |
+| `GET` | `/` | Authenticated | Resident/staff dashboard (`main.html.php` backed by live DB) |
+
+### Reservations & common rooms (SSR + Fetch API)
+| Method | Path | Access | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/reservations` | Authenticated | SSR page shell for common-room catalog & booking UI (`reservations.js`) |
+| `GET` | `/rooms/{id}` | Authenticated | SSR room details with photo and upcoming slots |
+| `GET` | `/api/rooms` | Authenticated | JSON list; query params `?dormitory=<code\|id>&category=<slug>&search=<q>` |
+| `GET` | `/api/reservations` | Authenticated | JSON list; query params `?scope=mine\|dorm&date=YYYY-MM-DD&room_id=<id>` |
+| `POST` | `/api/reservations` | Authenticated + CSRF | Create booking inside DB transaction (`201` / `409` / `422`) |
+| `DELETE` | `/api/reservations/{id}` | Owner or Staff (`porter`/`administration`/`admin`) + CSRF | Cancel booking (`204` / `403` / `404`) |
+
+### Schedules, duties, directory, announcements & maintenance reports (SSR)
+| Method | Path | Access | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/dormitories` | Authenticated | OSPK dormitory directory (`?campus=Czyzyny` query filter) |
+| `GET` | `/announcements` | Authenticated | Dormitory & campus announcements (`?dormitory=...&category=...`) |
+| `POST` | `/announcements` | `administration`, `admin` + CSRF | Publish announcement (`303`) |
+| `POST` | `/duties/{id}/complete` | Assigned `student` or `administration`/`admin` + CSRF | Confirm cleaning duty completion (`303`) |
+| `GET` | `/reports` | Authenticated | Own maintenance reports (`student`) or dormitory/all reports (staff) |
+| `POST` | `/reports` | Authenticated + CSRF (`multipart/form-data`) | Submit maintenance fault report with optional photo upload (`UploadService`) |
+| `POST` | `/reports/{id}/status` | `porter`, `administration`, `admin` + CSRF | Update fault report status (`303`) |
+
+### Notifications & staff communication (SSR)
+| Method | Path | Access | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/notifications` | Authenticated | Resident/staff notification inbox |
+| `POST` | `/notifications/{id}/read` | Owner + CSRF | Mark notification as read (`303`) |
+| `GET` | `/staff/messages` | `porter`, `administration`, `admin` | Staff-to-staff shift communication log |
+| `POST` | `/staff/messages` | `porter`, `administration`, `admin` + CSRF | Send operational message to staff (`303`) |
+
+### Administration panel (SSR + Fetch API — Lab 11 aligned)
+| Method | Path | Access | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/admin/users` | `administration`, `admin` | SSR shell for async user management (`admin-users.js`) |
+| `GET` | `/api/admin/users` | `administration`, `admin` | JSON user list (scoped by dormitory for `administration`, global for `admin`; `?dormitory=...&role=...&q=...`) |
+| `PATCH` | `/api/admin/users/{id}/block` | `administration` (students in own dorm), `admin` (non-self) + CSRF | Toggle `is_blocked` (`{ "is_blocked": true, "reason": "..." }`) -> `200` |
+| `DELETE` | `/api/admin/users/{id}` | `admin` (non-self) + CSRF | Delete account -> `204` (`403` on self-delete or insufficient role) |
+| `GET` | `/admin/rooms` | `administration`, `admin` | Common-room management page |
+| `POST` | `/admin/rooms` | `administration`, `admin` + CSRF (`multipart/form-data`) | Create/update room including safe photo upload (`UploadService`) |
