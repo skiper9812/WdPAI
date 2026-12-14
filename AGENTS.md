@@ -1,111 +1,97 @@
-# Portal Mieszkańca Domów Studenckich PK — Agent Guidelines
+# AGENTS.md — Portal Mieszkańca Domów Studenckich PK
 
-This is a web application intended to digitalize and improve administrative and everyday processes in CUT/PK student dormitories. It serves students and dormitory employees. Prioritize correctness, security, maintainability, responsive usability, and consistency with the existing repository.
+Single always-on source of truth for Antigravity (Gemini) in this repository. Section files in `docs/sections/<section>/AGENTS.md` add local rules and never relax a rule stated here.
 
-> **Repository verification required:** This file was prepared from project-owner survey answers. The application repository was not available during its creation. Any item marked "verify in repository" must be checked against the actual code and configuration before being treated as an existing implementation detail. Do not invent paths, scripts, packages, services, or workflows.
+## Project
 
-## Project Scope & Architecture
+**Portal Mieszkańca Domów Studenckich PK** (WdPAI 26/27 course project, solo developer) is a containerized modular-monolith web application for Politechnika Krakowska dormitory residents and staff, built with **plain PHP 8.3 (OOP MVC)**, **vanilla JavaScript (ES6+)**, **custom CSS**, **Nginx**, and **PostgreSQL 18 (PDO)** under Docker Compose.
 
-- **Product scope:** The application supports dormitory processes such as reservations, schedules and information, notifications, communication between dormitory employees, and an administration panel.
-- **Future scope:** Applications/requests and financial management are later-development areas. Do not treat them as current MVP requirements unless explicitly requested.
-- **Users and roles:** The application serves students and dormitory employees. The final role taxonomy is not yet defined. Inspect the current implementation and requirements before creating or renaming roles.
-- **Authorization:** Use role-based access control (RBAC), with permission checks enforced on the server. Never rely on frontend visibility or JavaScript checks as authorization.
-- **Architecture:** The project uses plain PHP for server-side code and vanilla JavaScript for browser behavior. Do not introduce Laravel, React, Vue, Angular, or another application framework unless explicitly authorized.
-- **Frontend/backend communication:** Both REST-style API requests and traditional PHP page/form requests are expected. Inspect the existing application to determine which approach belongs to each feature; do not migrate one style to the other without approval.
-- **Database:** PostgreSQL is accessed through PHP PDO. The intended data model is relational and normalized.
-- **File storage:** Uploaded files are intended to use local storage backed by Docker volumes. Verify the actual volume and storage paths before changing upload behavior. Do not store uploaded files in the public web root unless the existing design explicitly requires it and access is secured.
-- **Real-time behavior:** No real-time communication infrastructure is currently required. Prefer ordinary HTTP requests unless a requirement explicitly calls for real-time behavior.
-- **Architecture boundaries:** Follow the repository's actual structure. Before moving files, introducing layers, changing routing, or separating frontend/backend directories, inspect the project and explain the proposed change.
-- **API compatibility:** Preserve existing routes, request/response formats, form behavior, and database contracts unless the task explicitly requires a change. Update all affected callers and documentation when a contract change is approved.
+- **Roles (verified in `docker/db/init/002_create_users.sql`):** `student`, `porter`, `administration`, `admin`. Never rename role IDs without updating SQL migrations, the permission matrix, and HTTP contracts together.
+- **MVP scope:** resident/staff authentication (login, resident registration, `POST /logout`, account blocking), dormitory directory, common-room & laundry reservations (SSR + Fetch API), resident schedule/duties/announcements, notifications & staff communication, administration panel, photo uploads, Mailpit/SMTP e-mail, CRON job, PL/EN translations, WCAG compliance, Security Bingo (`A1–E5`), unit tests, and production deployment (`compose.production.yaml` + `Caddyfile`).
+- **Out of MVP (do not implement unless explicitly requested):** financial management / payments (*Finanse i Opłaty*), formal housing applications (*Wnioski i Formularze*), Microsoft 365 PK / `login.gov.pl` SSO, and real-time WebSockets. Existing Figma UI controls for those areas stay non-functional placeholders until authorized.
 
-## Language & Code Conventions
+## Sources of truth and priority
 
-- **User-facing UI:** Polish. This includes page titles, buttons, labels, validation messages, notifications, empty states, and error messages.
-- **Code, comments, identifiers, and technical documentation:** English.
-- **User documentation:** Polish, unless the repository already establishes a different convention for a specific document.
-- **PHP:** PHP 8.3 or newer is the target. Verify the runtime and Docker image version before relying on version-specific syntax or APIs.
-- **PHP style:** Follow PSR-12. Use strict typing where practical and consistent with the surrounding code. Use PSR-compatible naming conventions; do not perform unrelated mass-renaming.
-- **JavaScript:** Vanilla JavaScript (ES6+) without a frontend framework. Use `camelCase` for variables and functions. Follow existing module/script loading patterns.
-- **CSS:** Custom CSS. The visual direction is based on Figma-generated views. Preserve the approved design and translate its layout, typography, spacing, colors, and responsive behavior into maintainable CSS. Do not add Bootstrap, Tailwind, Sass, or another styling framework without approval.
-- **Responsive UI:** Support mobile, tablet, and desktop layouts. Avoid desktop-only assumptions and test interactive controls at narrow viewport sizes.
-- **Structure:** Follow the existing directory and file organization. Verify the actual structure before creating new top-level directories or moving files.
-- **Maintainability:** Prefer readable, focused functions and reusable components. Separate presentation, request handling, business rules, and database access according to patterns already established in the repository.
-- **Separation of concerns:** Avoid embedding large SQL statements, business rules, and unrelated UI behavior in presentation templates. Do not introduce a new architectural layer solely for stylistic preference.
-- **Database access:** Use PDO prepared statements for values supplied at runtime. Never concatenate untrusted input into SQL.
-- **Error handling:** Follow or establish the repository's centralized error-handling and logging approach. Do not expose stack traces, SQL details, filesystem paths, credentials, or internal exception messages to end users.
-- **Design source:** When a Figma view or design asset is provided, treat it as the visual reference. Do not invent a new design system or redesign screens unless requested.
+| Priority | Source | What it decides |
+|---|---|---|
+| 1 | `docs/product/prd.md` & `docs/product/evaluation-criteria.md` | MVP boundaries, domain rules, and all 36 graded WdPAI course criteria |
+| 2 | `docs/decisions.md` | Accepted ADRs, rejected alternatives, and rationale |
+| 3 | `docs/architecture.md`, `docs/contracts/http-contract.md`, `docs/database/schema.md` | Layer boundaries, SSR + REST `/api/*` contracts, and physical DB schema |
+| 4 | `docs/sections/<section>/AGENTS.md` & `architecture.md` (`permissions.md`, `security.md`) | Section rules, owned paths, RBAC matrix, threat register |
+| 5 | `docs/sections/<section>/<section>_todo.md` | Active step plan, open questions, latest handoff |
 
-## Verify Before Coding — Repository Is the Source of Truth
+- **Verify docs against live code:** Documentation defines **intent and scope**, not live files. Always inspect `public/`, `src/`, and `docker/` before editing; report mismatches rather than blindly overwriting code. *(Note: `docs/` files are scaffolded in Phase 2.)*
 
-Before implementing a feature or changing architecture:
+## Exists vs planned
 
-1. Inspect the repository tree and identify the actual entry points, routing approach, templates, JavaScript assets, CSS assets, and configuration files.
-2. Read the relevant PHP files and follow their existing conventions before editing.
-3. Inspect `composer.json` and `composer.lock` if present. Do not assume Composer or any particular package is installed.
-4. Inspect Dockerfiles and Compose configuration to identify PHP, web server, PostgreSQL, volumes, ports, and environment configuration.
-5. Inspect database connection code, SQL schema files, and existing migration conventions before changing persistence.
-6. Inspect registration, login, logout, session handling, password hashing, CSRF implementation, and authorization checks before modifying authentication-related code.
-7. Inspect existing test configuration and scripts before selecting or invoking test commands.
-8. Inspect `git log` and recent diffs before preparing a commit plan. Match the repository's actual commit-message style; the project owner has requested Conventional Commits as the intended convention, but compare it with the existing history first.
-9. If a required detail cannot be verified, state that it is unknown and ask for clarification when it affects implementation. Do not silently guess.
+- **Exists (verified):** Docker Compose (`server`, `db`, `php`, `mailpit`, `pgadmin-wdpai`); Composer PSR-4 autoloader (`App\Controller\` -> `src/controllers/`, `App\` -> `src/`); front controller `public/index.php` (PHP session bootstrap); `src/Routing.php` (`GET`/`POST`, numeric `{id}`); `src/Database.php` (PDO singleton); `AppController` (session, CSRF, `requireLogin`, `render`); `SecurityController` (`GET`/`POST /login`, `GET /logout`); `DashboardController` (`/` and `/main`); `Dormitory` & `User` models and repositories; initial SQL scripts `docker/db/init/001..003` (`dormitories`, `users`, bcrypt demo seed); Figma-based login and static dashboard views/partials + `public/css/tokens.css` + `public/scripts/theme.js`; Antigravity hooks in `.agents/hooks.json`; `.env.example`, `.gitignore`, `.geminiignore`. *(Lab 2 leftovers `DefaultController::index`, `ProjectController`, and `home`/`projects`/`project` views still exist and are queued for cleanup.)*
+- **Planned (does not exist yet):** `docs/` contracts and section todos (Phase 2), `.agents/skills/` and `.agents/subagents/` (Phase 3), incremental SQL migration runner & full `.sql` dump, DI composition root, `PATCH`/`DELETE` routing + `/api/*` JSON controllers, `POST /logout` + registration + `PASSWORD_ARGON2ID` migration + RBAC default-deny + `is_blocked` + login rate limiting/audit, PL/EN i18n catalog, `MailService`, CRON job, photo uploads, PHPUnit (`require-dev`, Phase 4), WCAG report, `compose.production.yaml` + `Caddyfile`, and full 14-section `README.md`. Do not import or describe planned items as existing.
 
-## Commands
+> **Module inventory:** see `docs/project-status.md` (added in Phase 2) for detailed integration status.
 
-- **Container tooling:** The project uses Docker Compose and Dockerfiles.
-- **Local startup:** The owner-provided startup command is:
-  ```bash
-  docker compose up -d --build
+## Repository map
+
+```text
+public/         Web root: index.php (front controller), views/ (+ partials/), css/ (tokens.css, globals.css, ...), scripts/, img/
+src/            PHP 8.3 OOP backend: Routing.php, Database.php, controllers/, Model/, Repository/ (planned: Service/)
+docker/         Dockerfiles & config: nginx/ (nginx.conf), php/ (php:8.3-fpm-alpine), db/ (postgres:18-alpine, init/001..003)
+.agents/        Antigravity native setup: hooks.json, hooks/*.mjs (planned: skills/, subagents/)
+docs/           (Phase 2) product/, architecture.md, decisions.md, project-status.md, workflow-templates.md, database/, contracts/, sections/
+```
+
+## Commands & Definition of Done
+
+PHP runs inside the Docker `php` container (do not assume host `php`). Antigravity hooks run on the host via Node.js.
+
+- **Start / rebuild stack:** `docker compose up -d --build` (or `docker compose up -d`)
+- **Validate Compose:** `docker compose config`
+- **Current DoD (every PHP edit):**
+  ```sh
+  docker compose exec -T php php -l <changed-file.php>
   ```
-  `docker compose up -d` is also used when rebuilding is not required.
-- **Other Docker commands:** Inspect the Compose file and project documentation before recommending service names, logs, shell access, shutdown, or rebuild commands. Do not invent service names.
-- **PHP commands:** Verify the PHP runtime and available tools inside the relevant container before running PHP commands.
-- **Database commands:** Use the repository's documented migration process. Do not assume a framework migration command exists.
-- **Testing:** Automated integration and end-to-end tests are expected. Discover the actual test runner, configuration, and commands in the repository before running tests or documenting them.
-- **Code quality:** Linters, formatters, static analysis, and PHP coding-standard tools are not yet confirmed. Inspect repository configuration before selecting tools. Do not add tools or dependencies without approval.
-- **Completion checks:** Run the relevant available tests and checks for the changed area. Report exactly what was run, what passed, what failed, and what could not be run. Never claim a test passed if it was not executed.
-- **Environment:** Configuration uses a combination of `.env` and Docker environment variables. Inspect the actual precedence and variable names. Keep real secrets out of source control; provide safe example placeholders where needed.
+- **Phase 4 DoD (pre-approved Option A):** add `phpunit/phpunit` via Composer `require-dev` (updating local `docker-compose.yaml` to install dev deps while keeping `--no-dev` in production) and run `docker compose exec -T php vendor/bin/phpunit`.
+- **UI/route verification:** check affected routes on `http://localhost:8080` (valid response + `403`/`404`, dark/light mode, mobile/tablet/desktop) when views or routes change.
+- **Honest reporting:** report exact commands run, results, and anything skipped (e.g. Docker container stopped). Never claim a check passed if it was not executed.
 
-## Database & Data Management
+## Session workflow
 
-- **Database engine:** PostgreSQL, accessed from PHP through PDO.
-- **Schema approach:** Use a normalized relational model and preserve existing constraints, foreign keys, indexes, and transaction behavior.
-- **Schema changes:** Store database changes as SQL migration files in the repository, following the existing naming and ordering convention. Verify that convention before creating a migration.
-- **Migration safety:** A migration should be understandable, scoped, and reviewed. Consider existing data and rollback implications.
-- **Destructive operations:** Never execute destructive database operations, drop tables/columns, truncate data, reset a database, or run irreversible migrations without explicit approval.
-- **Production data:** Never use production data for local testing unless explicitly authorized and appropriately protected. Do not expose personal data in logs, fixtures, screenshots, or test output.
-- **Transactions:** Use transactions where a feature performs multiple related writes that must succeed or fail together.
-- **Backups:** The backup strategy has not yet been decided. Do not claim automated backups exist. Do not alter backup or restore procedures without approval.
-- **Data integrity:** Enforce important invariants on the server and in the database where appropriate. Frontend validation is for usability and never replaces backend validation.
+One Antigravity conversation implements one step of one section todo file. Start a new conversation for a new step.
 
-## Git, Deployment & Development Workflow
+1. **Read startup context:** `.agents/hooks/session-start.mjs` injects the current Git branch, dirty file count, and active `## Current state` from `docs/sections/*/*_todo.md`.
+2. **Load minimal context:** open only the target section's `AGENTS.md`, `architecture.md`, active sections of `<section>_todo.md`, and relevant contract files. Do **not** open `history.md` unless tracing past decisions or regressions.
+3. **Verify before editing:** inspect the real code files involved; flag mismatches or missing prerequisites instead of guessing.
+4. **Implement one step:** touch only the step's files. If scope expands, stop and split the work in `<section>_todo.md`.
+5. **Verify & review:** run DoD checks; for auth/security, contract, or UI changes, run the relevant reviewer playbook in `.agents/subagents/` (Phase 3).
+6. **Hand off:** tick the step, update `## Current state` cleanly (no `~~...~~` lines), append a concise `## Handoff log` entry (archive completed items to `history.md` when `*_todo.md` exceeds ~15 KB), and propose exact Git commit commands.
 
-- **Branching:** Use feature branches and the `main` branch. Inspect current branch names and repository conventions before creating or recommending a branch.
-- **Commit messages:** The intended convention is Conventional Commits. Inspect `git log` first and prepare proposed messages that are consistent with both the history and the intended convention.
-- **Git permissions:** Do not create commits, amend commits, rebase, merge, push, or change branches on the owner's behalf. Prepare a proposed commit plan/list for the owner to review and execute.
-- **Commit plan:** Group related changes into logical commits. For each proposed commit, list the included files or change areas and provide a suggested message. Do not present the plan as executed work.
-- **Deployment:** Docker is the deployment packaging/runtime approach. GitHub Actions is a possible future CI/CD mechanism, but no GitHub Actions workflows are currently prepared.
-- **CI/CD changes:** Do not claim a workflow exists. If asked to introduce GitHub Actions, inspect the repository and deployment requirements, propose the workflow and required secrets, and obtain approval before adding or activating deployment automation.
-- **Deployment safety:** Do not deploy, restart production services, modify production environment variables, or run production migrations without explicit approval.
-- **Environment files:** Never commit real `.env` files, credentials, tokens, private keys, or production secrets. Check `.gitignore` and existing examples before changing environment-file handling.
-- **Database backups:** No backup schedule or mechanism has been confirmed. Treat backup and restore procedures as unresolved operational requirements.
+## Non-negotiable rules
 
-## Security & Agent Rules
+1. **Plain OOP PHP 8.3, vanilla JS, custom CSS.** No frameworks (Laravel, React, Vue, Bootstrap, Tailwind) and no unapproved Composer/npm packages. Use `declare(strict_types=1)` and PSR-12. Backend must be cleanly object-oriented (mandatory course pass condition): keep routing, controllers, services, models, repositories, and views separated.
+2. **PDO prepared statements & Dependency Injection.** Bind all runtime SQL values (`PDO::ATTR_EMULATE_PREPARES => false`); allowlist any dynamic identifiers; avoid `SELECT *` for auth/user queries; wrap multi-write invariants in transactions. Compose shared repositories/services once at the application edge (Security Bingo `D1`) rather than instantiating them inside action methods.
+3. **Server-side RBAC (default deny) & Sessions.** Never treat hidden UI elements or client-supplied roles as authorization. Enforce role + dormitory/resource ownership server-side (`401`/`403`). Configure session cookies centrally in `public/index.php` (`HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS), call `session_regenerate_id(true)` on login, and destroy session + expire cookie on `POST /logout`.
+4. **Password hashing & Security Bingo (`A1–E5`).** Standardize on `password_hash(..., PASSWORD_ARGON2ID)` (verify `defined('PASSWORD_ARGON2ID')` inside the running `php` container before replacing the initial bcrypt demo hashes) and `password_verify()`. Never store plaintext/reversible passwords, never reveal account existence on login, enforce input length & password strength rules, rate-limit failed attempts, and audit-log failures without secrets.
+5. **CSRF & XSS protection.** Require CSRF tokens on every state-changing form (`POST`) and `X-CSRF-Token` on every state-changing Fetch API request (`POST`/`PATCH`/`DELETE`). Escape all dynamic HTML output with `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`. Load page JS from external `defer` files and build dynamic DOM with `textContent`, never raw unescaped `innerHTML`.
+6. **Dual HTTP contract (SSR + REST).** Use Post/Redirect/Get (`303 See Other`) for traditional forms; use `application/json` responses (`{ "data": ... }` / `{ "error": "..." }` or `204 No Content`) with accurate HTTP status codes (`400`/`401`/`403`/`404`/`409`/`422`) for `/api/*` endpoints. Never expose stack traces, SQL errors, paths, or secrets to end users (`display_errors=0` in production).
+7. **Safe file uploads.** Validate size, real MIME type (`finfo`), and allowed extension server-side; assign a random unique filename; store outside executable source code in a dedicated Docker volume/upload path; save only the relative path/URL in PostgreSQL.
+8. **Figma design tokens, themes & WCAG.** Preserve the Figma visual direction and `public/css/tokens.css` variables for light and dark modes (`data-theme` on `<html>`, `localStorage`, `prefers-color-scheme`, anti-FOUC script placed before CSS in `<head>`). Ensure mobile/tablet/desktop responsiveness and WCAG keyboard, label, and contrast compliance.
+9. **English code, bilingual UI (`PL` + `EN`).** Files, identifiers, comments, technical docs, and commits are **English** (keep legacy Figma Polish CSS class names untouched until refactored; write all new classes/identifiers in English). User-facing UI must support **Polish and English** via a centralized translation catalog including validation and error messages (course Criterion 30).
+10. **Secrets & destructive-action guardrails.** Never read, print, log, or commit `.env` files, private keys, or credentials (`.env.example` placeholders only). Never run destructive DB or Docker volume commands (`DROP`, `TRUNCATE`, `docker compose down -v`) without explicit owner confirmation.
 
-- **Authentication:** The current direction is custom registration and authentication. University authentication or Poland's national login service (e.g. login integration) may be considered in later development; do not implement or assume such integration is already available.
-- **Password hashing:** Use the dedicated password-hashing library already selected by the project, if present. Its identity and configuration must be verified in the repository before use. Do not invent a package name or replace the existing password-hashing mechanism without review. Never store plaintext passwords or reversible password encryption.
-- **Sessions:** The owner suspects PHP sessions with secure cookie configuration, but this is not verified. Inspect the current implementation. If PHP sessions are used, review secure cookie attributes, session ID regeneration, expiration, logout invalidation, and HTTPS behavior before changing them.
-- **CSRF:** Protect state-changing browser requests against CSRF. Inspect the existing token lifecycle and ensure protection is applied consistently to traditional forms and applicable state-changing API requests.
-- **Validation:** Validate all untrusted input on the backend. Frontend validation may improve usability but is not a security boundary. Validate type, length, format, allowed values, and ownership/permissions as appropriate.
-- **Output encoding:** Escape untrusted content for its output context to prevent XSS. Do not treat input validation as a substitute for output encoding.
-- **SQL injection:** Use PDO prepared statements for user-controlled values. Dynamic identifiers or SQL fragments must be selected from strict allowlists, not directly from request input.
-- **Authorization:** Enforce RBAC and resource-level access checks on the server for every protected operation. Do not rely on hidden buttons, route obscurity, or client-side role values.
-- **Privacy:** Follow applicable GDPR requirements and data-minimization principles. Collect and expose only data required for the feature. Avoid unnecessary personal-data retention.
-- **Logging:** Log errors and important system events where appropriate. Never log passwords, session identifiers, authentication tokens, secrets, or unnecessary sensitive personal data. Keep detailed diagnostics out of user-facing responses.
-- **Secrets:** Use environment variables and the repository's approved secret-management approach. Never hardcode credentials or commit real secrets.
-- **Dependencies:** The agent may research and recommend dependencies, but must obtain explicit approval before adding, updating, or removing packages or introducing frameworks.
-- **Architecture changes:** Inspect existing files and explain the impact before changing architecture, directory boundaries, API contracts, authentication flow, database design, or deployment topology.
-- **Database changes:** The agent may prepare SQL migration files. It must not execute destructive database operations without explicit approval.
-- **Git operations:** The agent may inspect Git history and prepare a commit plan. It must never commit or push changes.
-- **Figma/UI changes:** Preserve the supplied Figma-based visual direction. Do not perform broad redesigns or replace custom CSS with a framework without explicit instruction.
-- **Uncertainty:** Distinguish verified repository facts from assumptions and proposed improvements. Ask before making decisions that affect security, data integrity, compatibility, or architecture.
-- **Scope discipline:** Do not implement future financial-management or application-submission features as part of unrelated tasks. Do not add features outside the requested scope.
+## Git
+
+Agents **never** commit, push, merge, rebase, switch branches, or open PRs (enforced by `.agents/hooks/guard-commands.mjs`). Always propose exact `git add <specific files>` and `git commit -m "..."` commands (never `git add -A` or `git add .`).
+
+- **Commit format:** Conventional Commits (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`; English, lowercase, imperative, optional scope, e.g. `feat(auth): enforce POST logout with CSRF`).
+- **Branches & PRs (graded course rule):** Branch from `main` as `<type>/<task-id>-<short-name>` (e.g. `chore/infra-01-ai-workflow`, `feat/auth-01-logout-csrf`). Merge into `main` via GitHub Pull Request using **Create a merge commit** (or `git merge --no-ff`). **NEVER squash commits** (`Squash and merge` and `git rebase -i` squashing are forbidden) and never force-push `main`.
+
+## Sections
+
+| Section | Task ID prefix | Scope | Status / Folder |
+|---|---|---|---|
+| Platform & infra | `INFRA` | Docker, Compose/Deploy, DI, Routing, migrations/dump, Mailpit, CRON, i18n, PHPUnit, README | Phase 2 -> `docs/sections/platform-infra/` |
+| Auth & RBAC | `AUTH` | Login, registration, `POST /logout`, sessions, CSRF, 4 roles, `is_blocked`, Security Bingo | Phase 2 -> `docs/sections/auth-rbac/` |
+| UI shell | `UI` | Layout, anti-FOUC theme, `tokens.css`, responsive views (5+5), WCAG, i18n UI | Phase 2 -> `docs/sections/ui-shell/` |
+| Reservations | `RES` | Common rooms & laundry catalog, booking/cancellation (Fetch API), conflict transactions, room photos | Incremental -> `docs/sections/reservations/` |
+| Schedules & info | `SCH` | Resident schedule, cleaning duties, dormitory directory, announcements, documents | Incremental -> `docs/sections/schedules-info/` |
+| Notifications & comms | `NOTIF` | Resident notifications, staff-to-staff messaging, Mailpit/CRON reminders | Incremental -> `docs/sections/notifications-comms/` |
+| Admin panel | `ADM` | Admin/porter/administration management (users, blocking, rooms, moderation) | Incremental -> `docs/sections/admin-panel/` |
