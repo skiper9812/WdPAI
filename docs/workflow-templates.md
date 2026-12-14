@@ -41,38 +41,39 @@ Task in progress: <PREFIX>-NN · Branch: <type>/<prefix>-nn-<short-name> · Next
 
 ---
 
-## 2. Solo-developer Pull Request template
+## 2. Solo-developer Pull Request template (English title, Polish description)
 
 - **Branch naming:** `<type>/<task-id>-<short-name>` branched from `main` (e.g., `chore/infra-01-ai-workflow`, `feat/auth-01-logout-csrf`).
-- **PR Title:** `<type>(<scope>): <imperative summary>` (e.g., `feat(auth): enforce POST logout with CSRF and protect dashboard`).
+- **PR language (owner preference):** Keep the **PR title** and Conventional Commit messages in **English**, and always write the **PR description in Polish**.
+- **PR Title:** `<type>(<scope>): <imperative English summary>` (e.g., `feat(auth): enforce POST logout with CSRF and protect dashboard`).
 - **Base branch:** `main`.
 - **Merge strategy (MANDATORY course rule):** Always merge using **Create a merge commit** (or `git merge --no-ff`). **NEVER** use *Squash and merge* or `git rebase -i` squashing, and **NEVER** force-push `main`.
 
 ```markdown
-## Summary
-<1–3 sentences explaining what changed, why, and which WdPAI criterion/section it advances.>
+## Podsumowanie
+<1–3 zdania wyjaśniające co się zmieniło, dlaczego i które kryteria WdPAI / sekcje projektu to realizuje.>
 
-Task: `<PREFIX>-NN` · Section: `docs/sections/<section>/`
+Zadanie: `<PREFIX>-NN` · Sekcja: `docs/sections/<section>/`
 
-## Changes
-- <one concise bullet per commit or logical area>
+## Zmiany
+- <jeden zwięzły punkt na commit lub logiczny obszar zmian>
 
-## Verification
-1. PHP syntax / tests:
-   - [ ] `docker compose exec -T php php -l <changed-files>` passes
-   - [ ] *(Phase 4+)* `docker compose exec -T php vendor/bin/phpunit` passes
-2. Runtime & UI (when routes/views/CSS/JS changed):
-   - [ ] Checked affected routes on `http://localhost:8080` (happy path + `401`/`403`/`404`)
-   - [ ] Verified dark and light mode (zero FOUC)
-   - [ ] Verified mobile (`375px`), tablet (`768px`), and desktop (`1280px+`) viewports
-   - [ ] Verified PL and EN translations (once i18n is active)
-3. Security & hygiene:
-   - [ ] No secrets, `.env`, or debug artifacts committed (`git status` & `git diff --cached` reviewed)
-   - [ ] Security Bingo / RBAC / HTTP contract docs updated if behavior changed
-   - [ ] Section `*_todo.md` updated (`## Current state` + `## Handoff log`)
+## Weryfikacja
+1. Składnia PHP / testy:
+   - [ ] `docker compose exec -T php php -l <zmienione-pliki>` przechodzi bez błędów
+   - [ ] *(Faza 4+)* `docker compose exec -T php vendor/bin/phpunit` przechodzi bez błędów
+2. Działanie aplikacji i UI (gdy zmieniono routing/widoki/CSS/JS):
+   - [ ] Sprawdzono zmienione trasy na `http://localhost:8080` (poprawna ścieżka + `401`/`403`/`404`)
+   - [ ] Zweryfikowano tryb ciemny i jasny (brak FOUC)
+   - [ ] Zweryfikowano widoki mobile (`375px`), tablet (`768px`) i desktop (`1280px+`)
+   - [ ] Zweryfikowano tłumaczenia PL i EN (po wdrożeniu i18n)
+3. Bezpieczeństwo i higiena:
+   - [ ] Brak sekretów, `.env` ani artefaktów debugowania w commitach (`git status` i `git diff --cached` sprawdzone)
+   - [ ] Zaktualizowano Security Bingo / RBAC / kontrakt HTTP, jeśli zmieniło się zachowanie
+   - [ ] Zaktualizowano plik `*_todo.md` sekcji (`## Current state` + `## Handoff log`)
 
-## Merge reminder
-- [ ] Merge with **Create a merge commit** (do **NOT** squash commits)
+## Przypomnienie o merge
+- [ ] Zmergować przez **Create a merge commit** (NIE squashować commitów)
 ```
 
 ---

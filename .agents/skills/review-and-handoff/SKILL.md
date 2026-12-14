@@ -55,7 +55,7 @@ Use this skill at the close of every implementation or documentation step (and b
      git commit -m "<type>(<scope>): <imperative summary>"
      ```
    - Never suggest `git add -A`, `git add .`, `git merge --squash`, `Squash and merge`, or interactive rebase squashing.
-   - When the branch task is ready for PR into `main`, provide a ready-to-paste PR description matching [`docs/workflow-templates.md`](../../../docs/workflow-templates.md) with the mandatory reminder to use **Create a merge commit** (`--no-ff`).
+   - When the branch task is ready for PR into `main`, provide a ready-to-paste PR with an **English title** and **Polish description** matching [`docs/workflow-templates.md`](../../../docs/workflow-templates.md) (while keeping Conventional Commit messages in English), with the mandatory reminder to use **Create a merge commit** (`--no-ff`).
 
 ## 4. Rules and common pitfalls
 - **Owner-only Git writes:** Agents never execute `git commit`, `git push`, `git merge`, `git rebase`, `git switch`, or `git checkout` (blocked by `.agents/hooks/guard-commands.mjs`).
