@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    // Application brand & metadata
+    'app.name' => 'Portal Mieszkańca PK',
+    'app.institution' => 'Politechnika Krakowska',
+    'app.campus_brand' => 'OSIEDLE STUDENCKIE PK',
+    'app.version' => 'Wersja 3.4',
+
+    // Locale switcher
+    'locale.switcher_label' => 'Wybór języka',
+    'locale.pl' => 'Polski',
+    'locale.en' => 'English',
+    'locale.switch_to_pl' => 'Przełącz język na polski',
+    'locale.switch_to_en' => 'Przełącz język na angielski',
+
+    // Theme switcher
+    'theme.toggle_aria' => 'Zmień motyw',
+    'theme.dark' => 'Tryb ciemny',
+    'theme.light' => 'Tryb jasny',
+    'theme.switch_to_dark' => 'Przełącz na tryb ciemny',
+    'theme.switch_to_light' => 'Przełącz na tryb jasny',
+
+    // Common UI labels
+    'common.back_home' => 'Wróć na stronę główną',
+    'common.required' => 'Wymagane',
+    'common.coming_soon' => 'Wkrótce',
+
+    // HTTP & REST /api/* errors
+    'error.heading_400' => 'Nieprawidłowe żądanie',
+    'error.heading_403' => 'Brak dostępu',
+    'error.heading_404' => 'Nie znaleziono strony',
+    'error.heading_405' => 'Metoda niedozwolona',
+    'error.heading_413' => 'Zbyt duże żądanie',
+    'error.heading_429' => 'Zbyt wiele żądań',
+    'error.heading_500' => 'Błąd serwera',
+    'error.heading_default' => 'Błąd żądania',
+    'error.bad_request' => 'Nieprawidłowe parametry żądania.',
+    'error.invalid_uri' => 'Nieprawidłowy adres żądania.',
+    'error.invalid_method' => 'Nieprawidłowa metoda HTTP.',
+    'error.invalid_path_param' => 'Nieprawidłowa wartość parametru ścieżki.',
+    'error.invalid_query_param' => 'Nieprawidłowy parametr zapytania.',
+    'error.query_param_too_long' => 'Parametr zapytania przekracza dozwoloną długość (:max znaków).',
+    'error.invalid_numeric_param' => 'Nieprawidłowy parametr liczbowy.',
+    'error.invalid_locale' => 'Wybrany język nie jest obsługiwany.',
+    'error.invalid_content_type' => 'Wymagany nagłówek Content-Type: application/json.',
+    'error.empty_json' => 'Treść żądania JSON jest pusta lub nieprawidłowa.',
+    'error.json_object_required' => 'Treść żądania musi być obiektem JSON.',
+    'error.invalid_json' => 'Nieprawidłowy format JSON w treści żądania.',
+    'error.payload_too_large' => 'Treść żądania przekracza maksymalny dozwolony rozmiar.',
+    'error.unauthenticated' => 'Wymagane jest zalogowanie.',
+    'error.forbidden' => 'Brak uprawnień do wykonania tej operacji.',
+    'error.account_blocked' => 'Konto zostało zablokowane. Skontaktuj się z administracją domu studenckiego.',
+    'error.csrf_invalid' => 'Nieprawidłowy lub brakujący token CSRF.',
+    'error.not_found' => 'Nie znaleziono żądanego zasobu.',
+    'error.not_found_page' => 'Taka strona nie istnieje.',
+    'error.method_not_allowed' => 'Metoda HTTP jest niedozwolona dla tej ścieżki.',
+    'error.conflict' => 'Żądanie koliduje z aktualnym stanem zasobu.',
+    'error.validation_failed' => 'Dane żądania nie przeszły walidacji.',
+    'error.rate_limited' => 'Zbyt wiele prób. Spróbuj ponownie później.',
+    'error.internal_server' => 'Wystąpił nieoczekiwany błąd serwera.',
+    'error.internal_server_retry' => 'Wystąpił nieoczekiwany błąd serwera. Spróbuj ponownie później.',
+
+    // Generic parameterized validation messages
+    'validation.required' => 'Pole :field jest wymagane.',
+    'validation.min_length' => 'Pole :field musi mieć co najmniej :min znaków.',
+    'validation.max_length' => 'Pole :field może mieć maksymalnie :max znaków.',
+    'validation.invalid_email' => 'Podaj prawidłowy adres e-mail.',
+    'validation.invalid_choice' => 'Wybrano nieprawidłową wartość dla pola :field.',
+
+    // Authentication & login view
+    'auth.login.page_title' => 'Portal Mieszkańca PK - Logowanie',
+    'auth.login.meta_description' => 'Portal Mieszkańca Domów Studenckich Politechniki Krakowskiej. Logowanie kontem uczelnianym PK lub danymi kwaterunkowymi.',
+    'auth.login.semester_badge' => 'Semestr letni 2024/2025',
+    'auth.login.hero_title_line1' => 'Witaj w Portalu Mieszkańca',
+    'auth.login.hero_title_line2' => 'Domów Studenckich PK',
+    'auth.login.hero_description' => 'Zarządzaj rezerwacją sal wspólnych, pralniami, opłatami i sprawami kwaterunkowymi w jednym miejscu.',
+    'auth.login.campus_dorms_line1' => 'DOMY STUDENCKIE W',
+    'auth.login.campus_dorms_line2' => 'KAMPUSIE',
+    'auth.login.heading' => 'Logowanie do Portalu Mieszkańca',
+    'auth.login.subtitle' => 'Zaloguj się kontem uczelnianym PK lub danymi kwaterunkowymi DS',
+    'auth.login.sso_microsoft' => 'Konto Microsoft 365 PK',
+    'auth.login.sso_national' => 'Węzeł Krajowy (login.gov.pl / mObywatel)',
+    'auth.login.divider' => 'LUB ZALOGUJ SIĘ DANYMI KWATERUNKOWYMI',
+    'auth.login.dormitory_label' => 'Wybierz Twój Dom Studencki',
+    'auth.login.dormitory_placeholder' => 'Wybierz dom studencki...',
+    'auth.login.identifier_label' => 'Numer albumu / PESEL / Identyfikator kwaterunkowy',
+    'auth.login.identifier_placeholder' => 'np. 123456 lub numer umowy',
+    'auth.login.password_label' => 'Hasło dostępu',
+    'auth.login.password_placeholder' => 'Wprowadź hasło',
+    'auth.login.forgot_password' => 'Nie pamiętasz hasła?',
+    'auth.login.show_password' => 'Pokaż hasło',
+    'auth.login.hide_password' => 'Ukryj hasło',
+    'auth.login.remember' => 'Zapamiętaj na tym urządzeniu (zgodnie z RODO PK)',
+    'auth.login.submit' => 'Zaloguj się do systemu mieszkańca',
+    'auth.login.cert_line1' => 'Zabezpieczone certyfikatem Politechniki Krakowskiej',
+    'auth.login.cert_line2' => 'Autoryzacja e-Dziekanat / USOS',
+    'auth.login.not_housed' => 'Nie jesteś jeszcze zakwaterowany?',
+    'auth.login.recruitment_cta' => 'Złóż wniosek o przydział pokoju w systemie rekrutacji DS →',
+    'auth.login.porter_desk' => 'Dyżur & Portiernia 24/7',
+    'auth.login.dispatcher_title' => 'Dyspozytor DS',
+    'auth.login.dispatcher_subtitle' => 'Awaria / Pomoc',
+    'auth.error.csrf_expired' => 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.',
+    'auth.error.missing_fields' => 'Wybierz dom studencki oraz podaj identyfikator i hasło.',
+    'auth.error.invalid_credentials' => 'Nieprawidłowy dom studencki, identyfikator lub hasło.',
+
+    // Dashboard
+    'dashboard.page_title' => 'Portal Mieszkańca PK - Pulpit Główny',
+];
