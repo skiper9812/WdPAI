@@ -9,7 +9,7 @@ final class DashboardController extends AppController
     public function index(): void
     {
         $this->render('main', [
-            'pageTitle' => 'Portal Mieszkańca PK - Pulpit Główny',
+            'pageTitle' => $this->trans('dashboard.page_title'),
             'stylesheets' => ['/css/main.css'],
             'currentUser' => $_SESSION['user'] ?? null,
         ]);

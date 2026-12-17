@@ -7,12 +7,12 @@ $assetUrl = static function (string $path): string {
 };
 ?>
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="<?= htmlspecialchars($locale ?? 'pl', ENT_QUOTES, 'UTF-8') ?>">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($pageTitle ?? 'Portal Mieszkańca PK', ENT_QUOTES, 'UTF-8') ?></title>
+    <title><?= htmlspecialchars($pageTitle ?? (isset($t) ? $t('app.name') : 'Portal Mieszkańca PK'), ENT_QUOTES, 'UTF-8') ?></title>
     <?php if (!empty($metaDescription)): ?>
         <meta name="description" content="<?= htmlspecialchars($metaDescription, ENT_QUOTES, 'UTF-8') ?>" />
     <?php endif; ?>
