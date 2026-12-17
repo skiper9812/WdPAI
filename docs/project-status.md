@@ -2,7 +2,7 @@
 
 Detailed module-level inventory verified directly against live files in `public/`, `src/`, `docker/`, `.agents/`, and root configuration files. Extracted from [`AGENTS.md`](../AGENTS.md) so the root rule file stays concise.
 
-> **Last verified against codebase:** 2026-12-14 (branch `chore/infra-01-ai-workflow`). Always re-check live files before editing; never import or describe planned modules as existing.
+> **Last verified against codebase:** 2026-12-17 (branch `chore/infra-02-docker-hardening`). Always re-check live files before editing; never import or describe planned modules as existing.
 
 ---
 
@@ -10,14 +10,14 @@ Detailed module-level inventory verified directly against live files in `public/
 
 ### Infrastructure, Docker & Tooling
 - **Docker Compose (`docker-compose.yaml`):** 5 active services on `pg-network`:
-  - `server` (`docker/nginx/Dockerfile`, `nginx:stable-alpine`, `docker/nginx/nginx.conf`, host port `${APP_PORT:-8080}:80`, root `/app/public`, FastCGI to `php:9000`).
-  - `db` (`docker/db/Dockerfile`, `postgres:18-alpine`, host port `${POSTGRES_PORT:-5433}:5432`, init mount `./docker/db/init:/docker-entrypoint-initdb.d`).
-  - `php` (`docker/php/Dockerfile`, `php:8.3-fpm-alpine` + Composer 2 + extensions `opcache`, `zip`, `gd`, `bcmath`, `pgsql`, `pdo_pgsql`, startup command `composer install --no-dev --optimize-autoloader && php-fpm`).
+  - `server` (`docker/nginx/Dockerfile`, `nginx:stable-alpine`, `docker/nginx/nginx.conf`, host port `${APP_PORT:-8080}:80`, read-only `./public:/app/public:ro`, `depends_on: php`, `server_tokens off`, `client_max_body_size 10m`, security headers, FastCGI restricted to `internal` `/index.php`, `/views` & `/uploads/*.php` blocked).
+  - `db` (`docker/db/Dockerfile`, `postgres:18-alpine`, host port `${POSTGRES_PORT:-5433}:5432`, persistent `pg-data:/var/lib/postgresql` for PG18 `PGDATA=/var/lib/postgresql/18/docker`, read-only init mount `./docker/db/init:/docker-entrypoint-initdb.d:ro`, TCP `pg_isready` healthcheck).
+  - `php` (`docker/php/Dockerfile`, `php:8.3-fpm-alpine` + Composer 2 + extensions `opcache`, `zip`, `gd`, `bcmath`, `pgsql`, `pdo_pgsql`, hardened `docker/php/portal.ini` + env-aware `docker/php/entrypoint.sh`, explicit `COPY`, `APP_ENV` + `DB_*` + `MAIL_*` env passthrough, `depends_on: db (service_healthy)`, startup command `composer install --no-dev --optimize-autoloader && php-fpm`).
   - `mailpit` (`axllent/mailpit:latest`, web UI `${MAILPIT_PORT:-8025}:8025`).
-  - `pgadmin-wdpai` (`dpage/pgadmin4:latest`, web UI `${PGADMIN_PORT:-5050}:80`).
+  - `pgadmin-wdpai` (`dpage/pgadmin4:latest`, web UI `${PGADMIN_PORT:-5050}:80`, `depends_on: db`).
   - *(Commented out: `ollama` service.)*
 - **Composer (`composer.json`, `composer.lock`):** PSR-4 autoloading (`App\Controller\` -> `src/controllers/`, `App\` -> `src/`), zero dependencies currently declared.
-- **Environment & Git hygiene:** `.env.example` (28 lines, placeholders for App, PostgreSQL, Mailpit, pgAdmin, Production `DOMAIN`), `.gitignore`, `.geminiignore`, root `AGENTS.md`.
+- **Environment & Git hygiene:** `.env.example` (28 lines, placeholders for App, PostgreSQL, Mailpit, pgAdmin, Production `DOMAIN`), `.gitignore`, `.geminiignore`, `.dockerignore`, root `AGENTS.md`.
 - **Antigravity AI workflow (`.agents/`):**
   - Hooks (`.agents/hooks.json`):
     - `.agents/hooks/session-start.mjs` (injects Git branch, dirty file count, and active `## Current state` from `docs/sections/*/*_todo.md`).
@@ -30,7 +30,7 @@ Detailed module-level inventory verified directly against live files in `public/
 ### Backend (`public/index.php` & `src/`)
 - **Front Controller (`public/index.php`):** Loads Composer autoloader, configures PHP session cookie parameters (`lifetime=0`, `path=/`, `secure=$isHttps`, `httponly=true`, `samesite=Lax`), starts session, registers 7 routes on `Routing`, dispatches request, and renders `DefaultController::notFound()` on `404`.
 - **Router (`src/Routing.php`):** Supports `GET` and `POST`, numeric `{id}` named capture groups (`\d+`), casts digit params to `int`, instantiates `new $controllerClass()`, verifies `AppController` inheritance, invokes action.
-- **Database (`src/Database.php`):** Singleton wrapping PDO (`pgsql`, `ATTR_ERRMODE => ERRMODE_EXCEPTION`, `ATTR_DEFAULT_FETCH_MODE => FETCH_ASSOC`, `ATTR_EMULATE_PREPARES => false`).
+- **Database (`src/Database.php`):** Singleton + `createConnection(): PDO` factory wrapping PDO (`pgsql`, `ATTR_ERRMODE => ERRMODE_EXCEPTION`, `ATTR_DEFAULT_FETCH_MODE => FETCH_ASSOC`, `ATTR_EMULATE_PREPARES => false`), failing fast on missing required `DB_HOST`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` or invalid `DB_PORT` with zero fallback credentials.
 - **Controllers (`src/controllers/`):**
   - `AppController.php`: `isGet()`, `isPost()`, `redirect()` (default `303`), `requireLogin()`, `csrfToken()` (`random_bytes(32)`), `isCsrfTokenValid()` (`hash_equals`), `render()` (buffers template into `layout.html.php`).
   - `SecurityController.php`: `login()` (`GET`/`POST /login`, CSRF validation, `DormitoryRepository::findAll()`, `UserRepository::findByDormitoryAndIdentifier()`, `password_verify()`, `session_regenerate_id(true)`, `$_SESSION['user'] = $user->toSessionArray()`, redirect to `/`) and `logout()` (`GET /logout`, clears `$_SESSION`, calls `session_destroy()`, redirects `302 /login`).
@@ -63,9 +63,7 @@ Tracked in the initial section backlogs (`platform-infra`, `auth-rbac`, `ui-shel
 | **Auth / Logout** | Logout is `GET /logout`, has no CSRF check, does not expire the session cookie, and redirects with `302` instead of `303`; navigation has no logout control. | `AUTH-01`, `UI-03` |
 | **Auth / Debug leak** | `SecurityController::login()` passes `$debugPayload` to `login.html.php`, which runs an inline `<script>` calling `console.log('Login POST received data:', ...)` (violates external `defer` JS rule & cleanliness). | `AUTH-01`, `UI-02` |
 | **Auth / Security** | Demo seed uses bcrypt (`$2y$10$`) instead of `PASSWORD_ARGON2ID`; `users` lacks `is_blocked`; `remember` checkbox is ignored; no registration, rate limit, input length cap, password strength rule, timing-safe dummy verify, audit log, or RBAC guard. | `AUTH-02`–`AUTH-06` |
-| **Infra / Docker** | `pg-data` volume is declared in `docker-compose.yaml` but **never mounted** on `db` (data lost on container recreate); `APP_ENV` and `MAIL_*` are not passed to `php`; deprecated `links: - php` used; no `.dockerignore`. | `INFRA-02` |
-| **Infra / PHP config** | `docker/php/Dockerfile` writes leftover `mealplanner.ini` with `memory_limit = -1`, `upload_max_filesize = 512M`, `post_max_size = 512M` and lacks production `display_errors=0`/`expose_php=Off`. | `INFRA-02` |
-| **Infra / Secrets & DI** | `src/Database.php` has hardcoded fallback credentials (`mydatabase`, `postgres`, `mypassword`); `SecurityController` instantiates `new DormitoryRepository()` / `new UserRepository()` directly (violates Security Bingo `D1`). | `INFRA-02`, `INFRA-03` |
+| **Infra / DI & Errors** | `SecurityController` instantiates `new DormitoryRepository()` / `new UserRepository()` directly (violates Security Bingo `D1`); no global `500` exception handler yet (`E4`). | `INFRA-03` |
 | **Infra / Leftovers** | Lab 2 leftovers remain (`DefaultController::index`, `ProjectController`, `/projects`, `/projects/{id}`, `home`/`projects`/`project` views); Polish comment in `src/Routing.php`. | `INFRA-03`, `UI-04` |
 | **UI / FOUC & i18n** | `public/views/layout.html.php` loads `theme.js` **after** CSS stylesheets (causes FOUC) and hardcodes `<html lang="pl">`; `theme.js` hardcodes Polish toggle strings. | `UI-01` |
 | **UI / WCAG** | `login.html.php` puts `hidden` on `<input type="checkbox" name="remember">` (unreachable via keyboard/screen readers); `globals.css` styles `button:focus-visible` only (missing `a:focus-visible` and input focus); no skip-to-content link. | `UI-02`, `UI-05` |

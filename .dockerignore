@@ -1,0 +1,51 @@
+# Secrets & environment files (never copy into Docker images)
+.env
+**/.env
+.env.*
+**/.env.*
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.p12
+**/*.p12
+*.jks
+**/*.jks
+*.p8
+**/*.p8
+*.pfx
+**/*.pfx
+
+# Version control & ignore files
+.git
+.gitignore
+.gitattributes
+.geminiignore
+.dockerignore
+
+# AI workflow & documentation (not needed in runtime containers)
+.agents
+AGENTS.md
+docs
+README.md
+
+# IDE & OS artifacts
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+
+# Dependencies, runtime artifacts & local data
+vendor
+node_modules
+docker/data
+docker/db
+public/uploads/*
+!public/uploads/.gitkeep
+*.log
+**/*.log
+
+# Compose & deployment configs (keep docker/nginx/nginx.conf and docker/php/* for builds)
+docker-compose.yaml
+compose.production.yaml
+Caddyfile
