@@ -6,10 +6,12 @@ namespace App;
 
 use App\Controller\DashboardController;
 use App\Controller\DefaultController;
+use App\Controller\LocaleController;
 use App\Controller\SecurityController;
 use App\Http\ErrorHandler;
 use App\Repository\DormitoryRepository;
 use App\Repository\UserRepository;
+use App\Service\Translator;
 use Closure;
 use PDO;
 use RuntimeException;
@@ -44,18 +46,34 @@ final class Container
         );
 
         $container->singleton(
+            Translator::class,
+            static fn (): Translator => new Translator(dirname(__DIR__) . '/lang'),
+        );
+
+        $container->singleton(
             DashboardController::class,
-            static fn (): DashboardController => new DashboardController(),
+            static fn (self $c): DashboardController => new DashboardController(
+                $c->get(Translator::class),
+            ),
         );
         $container->singleton(
             DefaultController::class,
-            static fn (): DefaultController => new DefaultController(),
+            static fn (self $c): DefaultController => new DefaultController(
+                $c->get(Translator::class),
+            ),
+        );
+        $container->singleton(
+            LocaleController::class,
+            static fn (self $c): LocaleController => new LocaleController(
+                $c->get(Translator::class),
+            ),
         );
         $container->singleton(
             SecurityController::class,
             static fn (self $c): SecurityController => new SecurityController(
                 $c->get(DormitoryRepository::class),
                 $c->get(UserRepository::class),
+                $c->get(Translator::class),
             ),
         );
 
@@ -63,6 +81,7 @@ final class Container
             ErrorHandler::class,
             static fn (self $c): ErrorHandler => new ErrorHandler(
                 $c->get(DefaultController::class),
+                $c->get(Translator::class),
             ),
         );
 

@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Http\HttpException;
 use App\Routing;
+use App\Service\Translator;
 use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
@@ -22,6 +23,29 @@ abstract class AppController
 
     /** @var array<string, mixed> */
     private array $queryParams = [];
+
+    public function __construct(
+        private readonly Translator $translator,
+    ) {
+    }
+
+    protected function translator(): Translator
+    {
+        return $this->translator;
+    }
+
+    protected function locale(): string
+    {
+        return $this->translator->locale();
+    }
+
+    /**
+     * @param array<string, string|int|float> $params
+     */
+    protected function trans(string $key, array $params = [], ?string $locale = null): string
+    {
+        return $this->translator->trans($key, $params, $locale);
+    }
 
     /**
      * Inject parsed HTTP request metadata from the router before action invocation.
@@ -90,7 +114,7 @@ abstract class AppController
 
         $value = $this->queryParams[$key];
         if (!is_string($value) || str_contains($value, "\0")) {
-            throw HttpException::badRequest('invalid_parameter', 'Nieprawidłowy parametr zapytania.');
+            throw HttpException::badRequest('invalid_parameter', messageKey: 'error.invalid_query_param');
         }
 
         $trimmed = trim($value);
@@ -99,7 +123,11 @@ abstract class AppController
         }
 
         if (mb_strlen($trimmed, 'UTF-8') > $maxLength) {
-            throw HttpException::badRequest('invalid_parameter', 'Parametr zapytania przekracza dozwoloną długość.');
+            throw HttpException::badRequest(
+                'invalid_parameter',
+                messageKey: 'error.query_param_too_long',
+                messageParams: ['max' => $maxLength],
+            );
         }
 
         return $trimmed;
@@ -117,7 +145,7 @@ abstract class AppController
 
         $value = $this->queryParams[$key];
         if (!is_string($value) && !is_int($value)) {
-            throw HttpException::badRequest('invalid_parameter', 'Nieprawidłowy parametr liczbowy.');
+            throw HttpException::badRequest('invalid_parameter', messageKey: 'error.invalid_numeric_param');
         }
 
         $trimmed = trim((string) $value);
@@ -132,7 +160,7 @@ abstract class AppController
 
         $parsed = filter_var($trimmed, FILTER_VALIDATE_INT, ['options' => $options]);
         if ($parsed === false) {
-            throw HttpException::badRequest('invalid_parameter', 'Nieprawidłowy parametr liczbowy.');
+            throw HttpException::badRequest('invalid_parameter', messageKey: 'error.invalid_numeric_param');
         }
 
         return $parsed;
@@ -141,9 +169,8 @@ abstract class AppController
     protected function redirect(string $path, int $statusCode = 303): never
     {
         if (
-            str_contains($path, "\r")
-            || str_contains($path, "\n")
-            || str_contains($path, "\0")
+            preg_match('/[\x00-\x1F\x7F]/', $path) === 1
+            || str_contains($path, '\\')
             || !str_starts_with($path, '/')
             || str_starts_with($path, '//')
         ) {
@@ -199,7 +226,7 @@ abstract class AppController
         if (!$this->isCsrfTokenValid($this->csrfHeaderToken())) {
             throw HttpException::forbidden(
                 'csrf_invalid',
-                'Nieprawidłowy lub brakujący token CSRF.',
+                messageKey: 'error.csrf_invalid',
             );
         }
     }
@@ -216,33 +243,29 @@ abstract class AppController
         if ($mediaType !== 'application/json') {
             throw HttpException::badRequest(
                 'invalid_content_type',
-                'Wymagany nagłówek Content-Type: application/json.',
+                messageKey: 'error.invalid_content_type',
             );
         }
 
         $raw = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
         if ($raw === false || trim($raw) === '') {
-            throw HttpException::badRequest('invalid_json', 'Treść żądania JSON jest pusta lub nieprawidłowa.');
+            throw HttpException::badRequest('invalid_json', messageKey: 'error.empty_json');
         }
 
         if (strlen($raw) > $maxBytes) {
-            throw new HttpException(
-                statusCode: 413,
-                errorCode: 'payload_too_large',
-                message: 'Treść żądania przekracza maksymalny dozwolony rozmiar.',
-            );
+            throw HttpException::payloadTooLarge();
         }
 
         try {
             $decodedObject = json_decode($raw, false, 16, JSON_THROW_ON_ERROR);
             if (!$decodedObject instanceof stdClass) {
-                throw HttpException::badRequest('invalid_json', 'Treść żądania musi być obiektem JSON.');
+                throw HttpException::badRequest('invalid_json', messageKey: 'error.json_object_required');
             }
 
             /** @var array<string, mixed> $decodedArray */
             $decodedArray = json_decode($raw, true, 16, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
-            throw HttpException::badRequest('invalid_json', 'Nieprawidłowy format JSON w treści żądania.');
+            throw HttpException::badRequest('invalid_json', messageKey: 'error.invalid_json');
         }
 
         return $decodedArray;
@@ -353,7 +376,14 @@ abstract class AppController
             throw new RuntimeException('Layout not found');
         }
 
-        extract($variables, EXTR_SKIP);
+        $viewVariables = array_merge([
+            'translator' => $this->translator,
+            'locale' => $this->translator->locale(),
+            't' => fn (string $key, array $params = []): string => $this->translator->trans($key, $params),
+            'csrfToken' => $this->csrfToken(),
+        ], $variables);
+
+        extract($viewVariables, EXTR_SKIP);
 
         ob_start();
         try {

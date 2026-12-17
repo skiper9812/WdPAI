@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Container;
 use App\Controller\DashboardController;
+use App\Controller\LocaleController;
 use App\Controller\SecurityController;
 use App\Http\ErrorHandler;
 use App\Routing;
@@ -88,6 +89,7 @@ try {
     $routing->get('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
     $routing->post('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
     $routing->get('/logout', SecurityController::class, 'logout', Routing::ACCESS_PUBLIC);
+    $routing->post('/locale', LocaleController::class, 'switch', Routing::ACCESS_PUBLIC);
 
     $routing->dispatch($requestMethod, $requestUri);
 } catch (Throwable $exception) {
