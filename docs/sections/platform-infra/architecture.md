@@ -20,14 +20,16 @@ docker-compose.yaml (network: pg-network)
 Request path today:
   public/index.php -> error/shutdown handlers + session setup -> Container::createDefault()
                    -> Routing (GET/POST/PATCH/DELETE/HEAD, regex & query params, default-deny access metadata, 405 + Allow)
-                   -> DI-resolved Controller (e.g., SecurityController <- DormitoryRepository & UserRepository <- shared PDO)
-                   -> ErrorHandler (SSR HTML / 303 /login vs /api/* JSON envelopes + redacted 500 error_log)
+                   -> DI-resolved Controller (e.g., SecurityController <- DormitoryRepository, UserRepository & Translator; LocaleController <- Translator)
+                   -> ErrorHandler (localized SSR HTML / 303 /login vs /api/* JSON envelopes via Translator + redacted 500 error_log)
 ```
 
 ### Verified defects & technical debt in live infrastructure
 *(Resolved in `INFRA-02.1`–`INFRA-02.2`: `pg-data:/var/lib/postgresql` mounted on `db` with TCP healthcheck, `APP_ENV`/`MAIL_*` passed to `php`, deprecated `links:` replaced with `depends_on:`, `server` tightened to `./public:/app/public:ro`, `.dockerignore` added; `mealplanner.ini` replaced with hardened `docker/php/portal.ini` + env-aware `docker/php/entrypoint.sh` and explicit `COPY` in `docker/php/Dockerfile`; `docker/nginx/nginx.conf` hardened with security headers, `server_tokens off`, `client_max_body_size 10m`, `internal` `/index.php` FastCGI, `/views` and `/uploads/*.php` blocks; hardcoded DB credential fallbacks removed from `src/Database.php`.)*
 
 *(Resolved in `INFRA-03.1`–`INFRA-03.2`: removed Lab 2 `ProjectController`, `DefaultController::index()`, `/projects*` routes, and Polish comment in `src/Routing.php`; added lazy singleton `src/Container.php` Composition Root + required `PDO` injection in `Repository` + DI in `SecurityController`; extended `src/Routing.php` with `PATCH`/`DELETE`/`HEAD`, `{id}`/`{name:regex}` params, query parsing, strict `//...` URI rejection, default-deny route access metadata with fail-closed policy `action` + pluggable `setAccessGuard()`, and `405 Method Not Allowed` with `Allow`; added `src/Http/{HttpException,ErrorHandler}.php` and `AppController` Dual HTTP JSON/query/CSRF helpers.)*
+
+*(Resolved in `INFRA-05.1`: added `lang/pl.php` and `lang/en.php` (90 keys, 1:1 parity), `src/Service/Translator.php` (session-backed `$_SESSION['locale']`, allowlist `['pl', 'en']`, single-pass `strtr()` interpolation), `LocaleController` (`POST /locale` + CSRF + open-redirect/control-char hardening -> `303`), `Translator` DI wiring across `Container`, `AppController`, `ErrorHandler`, `HttpException`, `Routing`, active controllers, and `layout`/`not-found`/`login` views, plus `COPY lang ./lang` in `docker/php/Dockerfile`.)*
 
 No blocking infrastructure defects remain before `INFRA-04` (incremental migrations & `.sql` dump) and `AUTH-01` (dashboard protection & `POST /logout`).
 
@@ -48,9 +50,10 @@ No blocking infrastructure defects remain before `INFRA-04` (incremental migrati
 - Persistent volume `pg-data:/var/lib/postgresql` (`PGDATA=/var/lib/postgresql/18/docker`) is mounted on `db` (done in `INFRA-02.1`).
 - Add `database/migrations/` (numbered SQL files) + `bin/migrate.php` (tracks applied files in `schema_migrations`), `database/seed.sql` (idempotent safe demo data), and `database/dump.sql` (full clean-import export for Criterion 12).
 
-### Centralized i18n (`INFRA-05`, ADR-006)
-- `lang/pl.php` and `lang/en.php` returning flat or dot-namespaced `array<string, string>`.
-- `App\Service\Translator` reading locale from `$_SESSION['locale']` (default `'pl'`, allowlisted `['pl', 'en']`) with placeholder interpolation (`:field`, `:min`, `:max`), injected into `AppController` and services so templates, form validations, and JSON API errors all use one catalog.
+### Centralized i18n (`INFRA-05` — Implemented, ADR-006)
+- `lang/pl.php` and `lang/en.php` return dot-namespaced `array<string, string>` catalogs with 1:1 key and `:placeholder` parity.
+- `App\Service\Translator` reads locale dynamically from `$_SESSION['locale']` (default `'pl'`, allowlisted `['pl', 'en']`) with single-pass `:placeholder` interpolation (`strtr()`), registered as a singleton in `Container` and injected into `AppController` (passing `$translator`, `$locale`, `$t`, `$csrfToken` to views) and `ErrorHandler` so SSR views, form validations, and `/api/*` JSON errors share one catalog.
+- `POST /locale` (`LocaleController::switch()`) enforces CSRF (`403`), allowlist locale validation (`400`), `Cache-Control: no-store, private`, and PRG `303 See Other` with strict internal/same-origin redirect sanitization.
 
 ### SMTP Mail & CRON (`INFRA-06`, ADR-008)
 - `App\Service\MailService`: sends UTF-8 multipart/plain e-mails via SMTP (`MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`, `MAIL_FROM_NAME`, optional SMTP auth/TLS in production; Mailpit `mailpit:1025` in dev).

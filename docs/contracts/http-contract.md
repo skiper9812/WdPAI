@@ -15,9 +15,10 @@ Audited directly against `public/index.php`, `src/Routing.php`, `src/Http/ErrorH
 | `GET` (`HEAD`) | `/login` | `SecurityController::login` | Public | Renders `login.html.php` (`200`) with DB dormitories (via DI) and `csrfToken`. |
 | `POST` | `/login` | `SecurityController::login` | Public + CSRF | Invalid CSRF -> `403` inline render; missing/invalid creds -> `200` inline render (`$debugPayload` queued for removal in `AUTH-01`/`UI-02`); success -> `session_regenerate_id(true)` + `303 /`. |
 | `GET` (`HEAD`) | `/logout` | `SecurityController::logout` | **Public (GAP -> `AUTH-01`)** | Destroys `$_SESSION`, redirects `302 /login`. **Gaps (`AUTH-01`):** must become `POST /logout` with CSRF, expire session cookie, use `303`. |
-| `*` | *(unmatched path)* | `ErrorHandler` / `DefaultController::notFound` | Public | `404 Not Found` (HTML `not-found.html.php` on SSR; JSON `{ "error": { "code": "not_found", ... } }` on `/api/*`). |
-| `*` | *(wrong HTTP method on known path)* | `ErrorHandler` | Public | `405 Method Not Allowed` with `Allow` header (HTML fallback on SSR; JSON `{ "error": { "code": "method_not_allowed", ... } }` on `/api/*`). |
-| `*` | *(malformed URI / `//...`)* | `ErrorHandler` | Public | `400 Bad Request` (`invalid_uri`, HTML on SSR or JSON on `/api/*`). |
+| `POST` | `/locale` | `LocaleController::switch` | Public + CSRF | Validates hidden `csrf_token` (`403`) and allowlisted `locale` (`pl`/`en`, `400`), updates `$_SESSION['locale']`, sends `Cache-Control: no-store, private`, and redirects `303` to sanitized internal/same-origin path (fallback `/`). `GET /locale` -> `405` (`Allow: POST`). |
+| `*` | *(unmatched path)* | `ErrorHandler` / `DefaultController::notFound` | Public | `404 Not Found` (localized HTML `not-found.html.php` on SSR; localized JSON `{ "error": { "code": "not_found", ... } }` on `/api/*`). |
+| `*` | *(wrong HTTP method on known path)* | `ErrorHandler` | Public | `405 Method Not Allowed` with `Allow` header (localized HTML fallback on SSR; localized JSON `{ "error": { "code": "method_not_allowed", ... } }` on `/api/*`). |
+| `*` | *(malformed URI / `//...`)* | `ErrorHandler` | Public | `400 Bad Request` (`invalid_uri`, localized HTML on SSR or localized JSON on `/api/*`). |
 
 ---
 
@@ -116,7 +117,7 @@ Routes below are **planned** unless marked `(Exists)` in Section 1. Exact payloa
 | `GET` | `/register` | Public | Resident registration form |
 | `POST` | `/register` | Public + CSRF | Create `student` account, Argon2id hash, send welcome mail via Mailpit |
 | `POST` | `/logout` | Authenticated + CSRF | Destroy session, expire cookie, `303 /login` |
-| `POST` | `/locale` | Public + CSRF | Switch UI language (`pl` / `en`) in session, redirect back (`303`) |
+| `POST` | `/locale` *(Exists)* | Public + CSRF | Switch UI language (`pl` / `en`) in session, redirect back (`303`) |
 | `GET` | `/` | Authenticated | Resident/staff dashboard (`main.html.php` backed by live DB) |
 
 ### Reservations & common rooms (SSR + Fetch API)

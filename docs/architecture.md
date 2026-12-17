@@ -30,11 +30,12 @@ Overview of the containerized modular-monolith architecture across sections. Eac
 │  Guards: Session, CSRF, default-deny route access (+ RBAC planned)  │
 │                                                                     │
 │  Controllers (src/controllers/):                                    │
-│    • SSR: SecurityController, DashboardController, ...              │
+│    • SSR: SecurityController, DashboardController, LocaleController │
 │    • REST JSON /api/*: ReservationsApi, AdminUsersApi (planned)     │
-│  Services (src/Service/, planned):                                  │
-│    • AuthService, ReservationService, Translator (lang/pl|en.php),  │
-│      MailService (SMTP), UploadService (finfo + volume), AuditLog   │
+│  Services (src/Service/):                                           │
+│    • Active: Translator (lang/pl|en.php)                            │
+│    • Planned: AuthService, ReservationService, MailService,         │
+│      UploadService (finfo + volume), AuditLog                       │
 │  Domain Models (src/Model/): Dormitory, User, ...                   │
 │  Repositories / DAO (src/Repository/): PDO prepared statements      │
 └───────┬───────────────────────┬────────────────────────┬────────────┘
@@ -66,7 +67,7 @@ Overview of the containerized modular-monolith architecture across sections. Eac
 | **Admin user management & blocking (Fetch API)** | `/admin/users` SSR shell -> `fetch('/api/admin/users')` + `PATCH /{id}/block` / `DELETE /{id}` (`X-CSRF-Token`) -> RBAC check (`admin`) -> immediate session rejection for blocked user | Planned | `admin-panel`, `auth-rbac`, `ui-shell` |
 | **Photo uploads (rooms & fault reports)** | Multipart `POST` (CSRF) -> `UploadService` (size, `finfo` MIME, allowlisted extension, random filename) -> uploads volume -> relative path stored in PostgreSQL | Planned | `platform-infra`, `reservations`, `schedules-info` |
 | **CRON reminders & reservation expiry** | Scheduled `php bin/cron-reservations.php` -> expire overdue rows -> query unreminded bookings/duties -> `MailService` -> log run idempotently in `cron_runs` | Planned | `platform-infra`, `notifications-comms`, `reservations` |
-| **Theme & PL/EN i18n** | Pre-CSS anti-FOUC script sets `<html data-theme>` -> `POST /locale` stores `pl`/`en` in session -> `Translator` loads `lang/pl.php` or `lang/en.php` for views, validation, and errors | Partial (theme exists, FOUC fix & i18n planned) | `ui-shell`, `platform-infra` |
+| **Theme & PL/EN i18n** | Pre-CSS anti-FOUC script sets `<html data-theme>` -> `POST /locale` stores `pl`/`en` in session -> `Translator` loads `lang/pl.php` or `lang/en.php` for views, validation, and errors | Partial (`Translator`, `lang/pl\|en.php`, `POST /locale` exist; anti-FOUC fix & nav switcher planned in `UI-01`/`UI-03`) | `ui-shell`, `platform-infra` |
 
 ---
 
