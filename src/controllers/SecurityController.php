@@ -9,10 +9,15 @@ use App\Repository\UserRepository;
 
 final class SecurityController extends AppController
 {
+    public function __construct(
+        private readonly DormitoryRepository $dormitoryRepository,
+        private readonly UserRepository $userRepository,
+    ) {
+    }
+
     public function login(): void
     {
-        $dormitoryRepository = new DormitoryRepository();
-        $dormitories = $dormitoryRepository->findAll();
+        $dormitories = $this->dormitoryRepository->findAll();
 
         $error = null;
         $debugPayload = null;
@@ -49,8 +54,7 @@ final class SecurityController extends AppController
             } elseif ($dormitoryId === false || $dormitoryId <= 0 || $identifier === '' || $password === '') {
                 $error = 'Wybierz dom studencki oraz podaj identyfikator i hasło.';
             } else {
-                $userRepository = new UserRepository();
-                $user = $userRepository->findByDormitoryAndIdentifier($dormitoryId, $identifier);
+                $user = $this->userRepository->findByDormitoryAndIdentifier($dormitoryId, $identifier);
 
                 if ($user !== null && $user->verifyPassword($password)) {
                     session_regenerate_id(true);

@@ -18,31 +18,31 @@ docker-compose.yaml (network: pg-network)
   └─ pgadmin-wdpai (dpage/pgadmin4:latest, :5050->80, depends_on: db)
 
 Request path today:
-  public/index.php -> session setup -> new Routing() (7 routes)
-                   -> new $controllerClass() (no DI)
-                   -> Controller instantiates new Repository() -> Database::getInstance() (fail-fast env validation)
+  public/index.php -> error/shutdown handlers + session setup -> Container::createDefault()
+                   -> Routing (GET/POST/PATCH/DELETE/HEAD, regex & query params, default-deny access metadata, 405 + Allow)
+                   -> DI-resolved Controller (e.g., SecurityController <- DormitoryRepository & UserRepository <- shared PDO)
+                   -> ErrorHandler (SSR HTML / 303 /login vs /api/* JSON envelopes + redacted 500 error_log)
 ```
 
 ### Verified defects & technical debt in live infrastructure
 *(Resolved in `INFRA-02.1`–`INFRA-02.2`: `pg-data:/var/lib/postgresql` mounted on `db` with TCP healthcheck, `APP_ENV`/`MAIL_*` passed to `php`, deprecated `links:` replaced with `depends_on:`, `server` tightened to `./public:/app/public:ro`, `.dockerignore` added; `mealplanner.ini` replaced with hardened `docker/php/portal.ini` + env-aware `docker/php/entrypoint.sh` and explicit `COPY` in `docker/php/Dockerfile`; `docker/nginx/nginx.conf` hardened with security headers, `server_tokens off`, `client_max_body_size 10m`, `internal` `/index.php` FastCGI, `/views` and `/uploads/*.php` blocks; hardcoded DB credential fallbacks removed from `src/Database.php`.)*
 
-1. **No DI Composition Root:** `src/Routing.php` creates `new $controllerClass()` with zero constructor arguments, forcing `SecurityController` to instantiate repositories inside `login()` (violates Security Bingo `D1` & ADR-002).
-2. **Limited Router:** `src/Routing.php` supports only `GET` and `POST`, numeric `{id}` parameters only, no `PATCH`/`DELETE`, no route-level access declarations, no `405 Method Not Allowed`, and contains a Polish doc comment (lines 37–41).
-3. **Lab 2 leftovers:** `DefaultController::index`, `ProjectController`, and `/projects` / `/projects/{id}` routes remain registered in `public/index.php`.
+*(Resolved in `INFRA-03.1`–`INFRA-03.2`: removed Lab 2 `ProjectController`, `DefaultController::index()`, `/projects*` routes, and Polish comment in `src/Routing.php`; added lazy singleton `src/Container.php` Composition Root + required `PDO` injection in `Repository` + DI in `SecurityController`; extended `src/Routing.php` with `PATCH`/`DELETE`/`HEAD`, `{id}`/`{name:regex}` params, query parsing, strict `//...` URI rejection, default-deny route access metadata with fail-closed policy `action` + pluggable `setAccessGuard()`, and `405 Method Not Allowed` with `Allow`; added `src/Http/{HttpException,ErrorHandler}.php` and `AppController` Dual HTTP JSON/query/CSRF helpers.)*
+
+No blocking infrastructure defects remain before `INFRA-04` (incremental migrations & `.sql` dump) and `AUTH-01` (dashboard protection & `POST /logout`).
 
 ---
 
 ## 2. Target architecture (planned increments)
 
-### Composition Root & Routing (`INFRA-03`)
-- Replace implicit `new $controllerClass()` with a lightweight `App\Container` / factory map constructed once in `public/index.php`:
-  - Shared single instances per request: `PDO`, `Translator`, `Authorization`, `MailService`, `UploadService`, `DormitoryRepository`, `UserRepository`, domain services, and controllers.
-- Extend `src/Routing.php`:
-  - Methods: `get()`, `post()`, `patch()`, `delete()`.
-  - Parameter matching: numeric `{id}` (`\d+`), typed/regex tokens (`{code:[A-Z0-9-]+}`), plus clean query parameter access.
-  - Route access metadata (`public`, `authenticated`, roles list, or policy action) evaluated before controller invocation (`401`/`403` for SSR vs JSON `/api/*`).
-  - Distinguish `404 Not Found` vs `405 Method Not Allowed` (with `Allow` header).
-- Centralized exception handler in `public/index.php`: logs full details to `php://stderr` (never passwords/tokens) and renders either a localized `500` HTML page or JSON `{ "error": { "code": "internal_error", ... } }` for `/api/*` when `APP_ENV=production`.
+### Composition Root & Routing (`INFRA-03` — Implemented)
+- `src/Container.php` (`Container::createDefault()`) wires shared single per-request instances of `PDO`, repositories (`DormitoryRepository`, `UserRepository`), controllers, and `ErrorHandler` (ready to add `Translator`, `Authorization`, `MailService`, `UploadService`, and domain services in subsequent steps).
+- `src/Routing.php`:
+  - Methods: `get()`, `post()`, `patch()`, `delete()` (plus automatic `HEAD` on `GET`).
+  - Parameter matching: numeric `{id}` / `{id:int}` (`\d+` with overflow -> `400`), typed/regex tokens (`{code:[A-Z0-9-]+}`), positional controller dispatch, strict URI validation (`//...` -> `400`), and parsed query params passed into `AppController`.
+  - Default-deny route access metadata (`ACCESS_AUTHENTICATED` default, 4 canonical roles, fail-closed `action`, pluggable `setAccessGuard()` for `AUTH-02`/`AUTH-03`) evaluated before parameter extraction and controller invocation.
+  - Distinguishes `404 Not Found` vs `405 Method Not Allowed` (with `Allow` header).
+- `src/Http/{HttpException,ErrorHandler}.php` + `public/index.php`: centralized error/shutdown handling converting active PHP errors to `ErrorException`, logging secret-redacted `500` details to `error_log` (`php://stderr`), and rendering clean SSR HTML (`303 /login` on `401`) or JSON `{ "error": { "code", "message", "fields"? } }` envelopes on `/api/*`.
 
 ### Database migrations & `.sql` export (`INFRA-04`)
 - Persistent volume `pg-data:/var/lib/postgresql` (`PGDATA=/var/lib/postgresql/18/docker`) is mounted on `db` (done in `INFRA-02.1`).

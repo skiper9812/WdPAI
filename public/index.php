@@ -2,44 +2,94 @@
 
 declare(strict_types=1);
 
+use App\Container;
 use App\Controller\DashboardController;
-use App\Controller\DefaultController;
-use App\Controller\ProjectController;
 use App\Controller\SecurityController;
+use App\Http\ErrorHandler;
 use App\Routing;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
-$isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
+    if ((error_reporting() & $severity) === 0) {
+        return false;
+    }
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => $isHttps,
-    'httponly' => true,
-    'samesite' => 'Lax',
-]);
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+$requestMethod = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
+$requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
 
-$routing = new Routing();
+$resolveErrorPath = static function (string $uri): string {
+    $withoutQuery = explode('?', $uri, 2)[0];
+    if (str_starts_with($withoutQuery, '//') || !str_starts_with($withoutQuery, '/')) {
+        $trimmed = ltrim($withoutQuery, '/');
 
-$routing->get('/', DashboardController::class, 'index');
-$routing->get('/main', DashboardController::class, 'index');
-$routing->get('/login', SecurityController::class, 'login');
-$routing->post('/login', SecurityController::class, 'login');
-$routing->get('/logout', SecurityController::class, 'logout');
-$routing->get('/projects', ProjectController::class, 'index');
-$routing->get('/projects/{id}', ProjectController::class, 'show');
+        return ($trimmed === 'api' || str_starts_with($trimmed, 'api/')) ? '/api' : '/';
+    }
 
-$routeFound = $routing->dispatch(
-    $_SERVER['REQUEST_METHOD'],
-    $_SERVER['REQUEST_URI'],
-);
+    $parsedPath = parse_url($uri, PHP_URL_PATH);
+    if (is_string($parsedPath) && $parsedPath !== '') {
+        return $parsedPath;
+    }
 
-if (!$routeFound) {
-    http_response_code(404);
-    (new DefaultController())->notFound();
+    return ($withoutQuery === '/api' || str_starts_with($withoutQuery, '/api/')) ? '/api' : '/';
+};
+
+$container = Container::createDefault();
+/** @var ErrorHandler $errorHandler */
+$errorHandler = $container->get(ErrorHandler::class);
+
+register_shutdown_function(static function () use ($errorHandler, $requestMethod, $requestUri, $resolveErrorPath): void {
+    $fatalError = error_get_last();
+    if ($fatalError === null) {
+        return;
+    }
+
+    $fatalTypes = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR];
+    if (!in_array($fatalError['type'], $fatalTypes, true)) {
+        return;
+    }
+
+    $errorHandler->handle(
+        new ErrorException(
+            $fatalError['message'],
+            0,
+            $fatalError['type'],
+            $fatalError['file'],
+            $fatalError['line'],
+        ),
+        $requestMethod,
+        $resolveErrorPath($requestUri),
+    );
+});
+
+try {
+    $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+
+    $routing = new Routing($container);
+
+    // AUTH-01 switches /, /main to Routing::ACCESS_AUTHENTICATED and /logout to POST + CSRF
+    $routing->get('/', DashboardController::class, 'index', Routing::ACCESS_PUBLIC);
+    $routing->get('/main', DashboardController::class, 'index', Routing::ACCESS_PUBLIC);
+    $routing->get('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
+    $routing->post('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
+    $routing->get('/logout', SecurityController::class, 'logout', Routing::ACCESS_PUBLIC);
+
+    $routing->dispatch($requestMethod, $requestUri);
+} catch (Throwable $exception) {
+    $errorHandler->handle($exception, $requestMethod, $resolveErrorPath($requestUri));
 }

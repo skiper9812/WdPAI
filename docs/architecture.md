@@ -24,10 +24,10 @@ Overview of the containerized modular-monolith architecture across sections. Eac
 └───────────────────────────────┬─────────────────────────────────────┘
                                 │ FastCGI (php:9000 on pg-network)
 ┌──────────────── PHP 8.3-FPM Application (public/ & src/) ───────────┐
-│  Front Controller: public/index.php (session config + bootstrap)    │
-│  Composition Root / DI Container (planned)                          │
-│  Router: src/Routing.php (GET/POST; planned: PATCH/DELETE, access)  │
-│  Guards: Session, CSRF, default-deny RBAC Authorization (planned)   │
+│  Front Controller: public/index.php (session + error/shutdown hook) │
+│  Composition Root / DI Container: src/Container.php                 │
+│  Router & HTTP Errors: src/Routing.php, src/Http/ErrorHandler.php   │
+│  Guards: Session, CSRF, default-deny route access (+ RBAC planned)  │
 │                                                                     │
 │  Controllers (src/controllers/):                                    │
 │    • SSR: SecurityController, DashboardController, ...              │

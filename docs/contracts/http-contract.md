@@ -6,18 +6,18 @@ Defines all verified live routes in `public/index.php` and the target Dual HTTP 
 
 ## 1. Verified current live routes (`public/index.php`)
 
-Audited directly against `public/index.php`, `src/Routing.php`, and `src/controllers/*.php` on 2026-12-14:
+Audited directly against `public/index.php`, `src/Routing.php`, `src/Http/ErrorHandler.php`, and `src/controllers/*.php` on 2026-12-17:
 
 | Method | Path | Handler | Current auth | Current response & verified gaps |
 | --- | --- | --- | --- | --- |
-| `GET` | `/` | `DashboardController::index` | **None (GAP)** | Renders `main.html.php` (`200`). Missing `requireLogin()`; falls back to hardcoded `"Piotr Kątniak"`. |
-| `GET` | `/main` | `DashboardController::index` | **None (GAP)** | Duplicate alias for `/`; missing `requireLogin()`. |
-| `GET` | `/login` | `SecurityController::login` | Public | Renders `login.html.php` (`200`) with DB dormitories and `csrfToken`. |
-| `POST` | `/login` | `SecurityController::login` | Public + CSRF | Invalid CSRF -> `403` inline render; missing/invalid creds -> `200` inline render (`$debugPayload` leaked to `console.log`); success -> `session_regenerate_id(true)` + `303 /`. |
-| `GET` | `/logout` | `SecurityController::logout` | **None (GAP)** | Destroys `$_SESSION`, redirects `302 /login`. **Gaps:** must become `POST /logout` with CSRF, expire session cookie, use `303`. |
-| `GET` | `/projects` | `ProjectController::index` | None | **Lab 2 leftover** queued for removal (`INFRA-03`). |
-| `GET` | `/projects/{id}` | `ProjectController::show` | None | **Lab 2 leftover** queued for removal (`INFRA-03`). |
-| `*` | *(unmatched)* | `DefaultController::notFound` | Public | Sets `http_response_code(404)` and renders unstyled `not-found.html.php`. No `405 Method Not Allowed` distinction yet. |
+| `GET` (`HEAD`) | `/` | `DashboardController::index` | **Public (GAP -> `AUTH-01`)** | Renders `main.html.php` (`200`). Pending `AUTH-01` switch to `ACCESS_AUTHENTICATED` + `Cache-Control: no-store, private`. |
+| `GET` (`HEAD`) | `/main` | `DashboardController::index` | **Public (GAP -> `AUTH-01`)** | Duplicate alias for `/`; pending `AUTH-01` protection. |
+| `GET` (`HEAD`) | `/login` | `SecurityController::login` | Public | Renders `login.html.php` (`200`) with DB dormitories (via DI) and `csrfToken`. |
+| `POST` | `/login` | `SecurityController::login` | Public + CSRF | Invalid CSRF -> `403` inline render; missing/invalid creds -> `200` inline render (`$debugPayload` queued for removal in `AUTH-01`/`UI-02`); success -> `session_regenerate_id(true)` + `303 /`. |
+| `GET` (`HEAD`) | `/logout` | `SecurityController::logout` | **Public (GAP -> `AUTH-01`)** | Destroys `$_SESSION`, redirects `302 /login`. **Gaps (`AUTH-01`):** must become `POST /logout` with CSRF, expire session cookie, use `303`. |
+| `*` | *(unmatched path)* | `ErrorHandler` / `DefaultController::notFound` | Public | `404 Not Found` (HTML `not-found.html.php` on SSR; JSON `{ "error": { "code": "not_found", ... } }` on `/api/*`). |
+| `*` | *(wrong HTTP method on known path)* | `ErrorHandler` | Public | `405 Method Not Allowed` with `Allow` header (HTML fallback on SSR; JSON `{ "error": { "code": "method_not_allowed", ... } }` on `/api/*`). |
+| `*` | *(malformed URI / `//...`)* | `ErrorHandler` | Public | `400 Bad Request` (`invalid_uri`, HTML on SSR or JSON on `/api/*`). |
 
 ---
 
@@ -97,6 +97,7 @@ Applies to all asynchronous endpoints consumed via vanilla ES6+ Fetch API (reser
 | `404 Not Found` | `not_found` | Target resource or API route does not exist |
 | `405 Method Not Allowed` | `method_not_allowed` | Valid route called with unsupported HTTP method |
 | `409 Conflict` | `reservation_conflict`, `duplicate_entry` | Overlapping booking time slot or uniqueness violation |
+| `413 Payload Too Large` | `payload_too_large` | JSON body exceeds maximum allowed size (default `64 KiB` in `AppController::readJsonBody()`) |
 | `422 Unprocessable Entity` | `validation_failed` | Well-formed payload failing domain validation (field lengths, date order, slot limits) |
 | `429 Too Many Requests` | `rate_limited` | Login/action rate limit exceeded (with `Retry-After` header) |
 | `500 Internal Server Error` | `internal_error` | Unexpected server failure (no internal details leaked) |
