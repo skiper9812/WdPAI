@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App;
+
+use App\Controller\DashboardController;
+use App\Controller\DefaultController;
+use App\Controller\SecurityController;
+use App\Http\ErrorHandler;
+use App\Repository\DormitoryRepository;
+use App\Repository\UserRepository;
+use Closure;
+use PDO;
+use RuntimeException;
+
+final class Container
+{
+    /** @var array<string, Closure(self): object> */
+    private array $factories = [];
+
+    /** @var array<string, object> */
+    private array $instances = [];
+
+    /** @var array<string, true> */
+    private array $resolving = [];
+
+    /**
+     * Build the application Composition Root with shared per-request services.
+     */
+    public static function createDefault(): self
+    {
+        $container = new self();
+
+        $container->singleton(PDO::class, static fn (): PDO => Database::createConnection());
+
+        $container->singleton(
+            DormitoryRepository::class,
+            static fn (self $c): DormitoryRepository => new DormitoryRepository($c->get(PDO::class)),
+        );
+        $container->singleton(
+            UserRepository::class,
+            static fn (self $c): UserRepository => new UserRepository($c->get(PDO::class)),
+        );
+
+        $container->singleton(
+            DashboardController::class,
+            static fn (): DashboardController => new DashboardController(),
+        );
+        $container->singleton(
+            DefaultController::class,
+            static fn (): DefaultController => new DefaultController(),
+        );
+        $container->singleton(
+            SecurityController::class,
+            static fn (self $c): SecurityController => new SecurityController(
+                $c->get(DormitoryRepository::class),
+                $c->get(UserRepository::class),
+            ),
+        );
+
+        $container->singleton(
+            ErrorHandler::class,
+            static fn (self $c): ErrorHandler => new ErrorHandler(
+                $c->get(DefaultController::class),
+            ),
+        );
+
+        return $container;
+    }
+
+    /**
+     * Register a lazy shared factory resolved at most once per container instance.
+     *
+     * @param Closure(self): object $factory
+     */
+    public function singleton(string $id, Closure $factory): void
+    {
+        $this->factories[$id] = $factory;
+        unset($this->instances[$id]);
+    }
+
+    /**
+     * Register a pre-built shared instance (useful for tests and overrides).
+     */
+    public function instance(string $id, object $service): void
+    {
+        $this->instances[$id] = $service;
+        unset($this->factories[$id]);
+    }
+
+    public function has(string $id): bool
+    {
+        return isset($this->instances[$id]) || isset($this->factories[$id]);
+    }
+
+    /**
+     * Resolve a registered service by identifier or class name.
+     *
+     * @template T of object
+     * @param class-string<T>|string $id
+     * @return T|object
+     */
+    public function get(string $id): object
+    {
+        if (isset($this->instances[$id])) {
+            return $this->instances[$id];
+        }
+
+        if (!isset($this->factories[$id])) {
+            throw new RuntimeException('Service not registered in container: ' . $id);
+        }
+
+        if (isset($this->resolving[$id])) {
+            throw new RuntimeException('Circular dependency detected while resolving: ' . $id);
+        }
+
+        $this->resolving[$id] = true;
+        try {
+            $service = ($this->factories[$id])($this);
+        } finally {
+            unset($this->resolving[$id]);
+        }
+
+        $this->instances[$id] = $service;
+
+        return $service;
+    }
+}
