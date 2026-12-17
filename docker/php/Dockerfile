@@ -27,11 +27,14 @@ RUN apk add --no-cache \
         pdo_pgsql \
     && apk del .build-deps
 
-RUN { \
-      echo 'memory_limit = -1'; \
-      echo 'upload_max_filesize = 512M'; \
-      echo 'post_max_size = 512M'; \
-      echo 'max_file_uploads = 20'; \
-    } > /usr/local/etc/php/conf.d/mealplanner.ini
+COPY docker/php/portal.ini /usr/local/etc/php/conf.d/portal.ini
+COPY docker/php/entrypoint.sh /usr/local/bin/portal-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/portal-entrypoint.sh \
+    && chmod +x /usr/local/bin/portal-entrypoint.sh
 
-COPY . .
+COPY composer.json composer.lock ./
+COPY public ./public
+COPY src ./src
+
+ENTRYPOINT ["/usr/local/bin/portal-entrypoint.sh"]
+CMD ["php-fpm"]
