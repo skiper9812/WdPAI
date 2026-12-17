@@ -18,8 +18,8 @@ Local rules for the `platform-infra` (`INFRA`) section. Root [`AGENTS.md`](../..
 ## Owned paths
 
 - **Containers & deployment:** `docker-compose.yaml`, `compose.production.yaml` *(planned)*, `Caddyfile` *(planned)*, `docker/nginx/`, `docker/php/`, `docker/db/`, `.dockerignore`, `.env.example`.
-- **Application core:** `composer.json`, `composer.lock`, `public/index.php`, `src/Container.php`, `src/Routing.php`, `src/Http/` (`HttpException.php`, `ErrorHandler.php`), `src/Database.php`, `src/Repository/Repository.php`, `src/controllers/AppController.php` *(shared infrastructure methods; auth/CSRF owned with `auth-rbac`)*, `src/controllers/DefaultController.php`.
-- **Cross-cutting services (planned):** `src/Service/Translator.php`, `lang/pl.php`, `lang/en.php`, `src/Service/MailService.php`, `src/Service/UploadService.php`, `bin/` (migration runner & CRON scripts), `database/` (`migrations/`, `seed.sql`, `dump.sql`).
+- **Application core & i18n:** `composer.json`, `composer.lock`, `public/index.php`, `src/Container.php`, `src/Routing.php`, `src/Http/` (`HttpException.php`, `ErrorHandler.php`), `src/Database.php`, `src/Repository/Repository.php`, `src/Service/Translator.php`, `lang/pl.php`, `lang/en.php`, `src/controllers/AppController.php` *(shared infrastructure methods; auth/CSRF owned with `auth-rbac`)*, `src/controllers/DefaultController.php`, `src/controllers/LocaleController.php`.
+- **Cross-cutting services (planned):** `src/Service/MailService.php`, `src/Service/UploadService.php`, `bin/` (migration runner & CRON scripts), `database/` (`migrations/`, `seed.sql`, `dump.sql`).
 - **Testing, AI workflow & root docs:** `tests/` & `phpunit.xml` *(Phase 4)*, `.agents/`, `README.md`, `docs/architecture.md`, `docs/decisions.md`, `docs/project-status.md`, `docs/workflow-templates.md`, `docs/database/schema.md`, `docs/contracts/http-contract.md`.
 
 ## Section checks

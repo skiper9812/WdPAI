@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use Throwable;
+
 final class DefaultController extends AppController
 {
     public function notFound(): void
@@ -13,7 +15,7 @@ final class DefaultController extends AppController
         }
 
         $this->render('not-found', [
-            'pageTitle' => 'Nie znaleziono strony',
+            'pageTitle' => $this->trans('error.heading_404'),
         ]);
     }
 
@@ -24,13 +26,23 @@ final class DefaultController extends AppController
             http_response_code($statusCode);
         }
 
+        try {
+            $lang = $this->locale();
+            $backHomeLabel = $this->trans('common.back_home');
+        } catch (Throwable) {
+            $lang = 'en';
+            $backHomeLabel = 'Back to home page';
+        }
+
+        $safeLang = htmlspecialchars($lang, ENT_QUOTES, 'UTF-8');
         $safeCode = htmlspecialchars((string) $statusCode, ENT_QUOTES, 'UTF-8');
         $safeHeading = htmlspecialchars($heading, ENT_QUOTES, 'UTF-8');
         $safeMessage = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
+        $safeBackHome = htmlspecialchars($backHomeLabel, ENT_QUOTES, 'UTF-8');
 
         echo <<<HTML
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="{$safeLang}">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -40,7 +52,7 @@ final class DefaultController extends AppController
     <main>
         <h1>{$safeCode} — {$safeHeading}</h1>
         <p>{$safeMessage}</p>
-        <p><a href="/">Wróć na stronę główną</a></p>
+        <p><a href="/">{$safeBackHome}</a></p>
     </main>
 </body>
 </html>

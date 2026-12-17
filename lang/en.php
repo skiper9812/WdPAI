@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    // Application brand & metadata
+    'app.name' => 'PK Resident Portal',
+    'app.institution' => 'Cracow University of Technology',
+    'app.campus_brand' => 'PK STUDENT CAMPUS',
+    'app.version' => 'Version 3.4',
+
+    // Locale switcher
+    'locale.switcher_label' => 'Language selection',
+    'locale.pl' => 'Polski',
+    'locale.en' => 'English',
+    'locale.switch_to_pl' => 'Switch language to Polish',
+    'locale.switch_to_en' => 'Switch language to English',
+
+    // Theme switcher
+    'theme.toggle_aria' => 'Toggle color theme',
+    'theme.dark' => 'Dark mode',
+    'theme.light' => 'Light mode',
+    'theme.switch_to_dark' => 'Switch to dark mode',
+    'theme.switch_to_light' => 'Switch to light mode',
+
+    // Common UI labels
+    'common.back_home' => 'Back to home page',
+    'common.required' => 'Required',
+    'common.coming_soon' => 'Coming soon',
+
+    // HTTP & REST /api/* errors
+    'error.heading_400' => 'Bad request',
+    'error.heading_403' => 'Access denied',
+    'error.heading_404' => 'Page not found',
+    'error.heading_405' => 'Method not allowed',
+    'error.heading_413' => 'Request too large',
+    'error.heading_429' => 'Too many requests',
+    'error.heading_500' => 'Server error',
+    'error.heading_default' => 'Request error',
+    'error.bad_request' => 'Invalid request parameters.',
+    'error.invalid_uri' => 'Invalid request URI.',
+    'error.invalid_method' => 'Invalid HTTP method.',
+    'error.invalid_path_param' => 'Invalid path parameter value.',
+    'error.invalid_query_param' => 'Invalid query parameter.',
+    'error.query_param_too_long' => 'Query parameter exceeds the maximum allowed length (:max characters).',
+    'error.invalid_numeric_param' => 'Invalid numeric parameter.',
+    'error.invalid_locale' => 'The selected language is not supported.',
+    'error.invalid_content_type' => 'Header Content-Type: application/json is required.',
+    'error.empty_json' => 'JSON request body is empty or invalid.',
+    'error.json_object_required' => 'Request body must be a JSON object.',
+    'error.invalid_json' => 'Invalid JSON format in request body.',
+    'error.payload_too_large' => 'Request body exceeds the maximum allowed size.',
+    'error.unauthenticated' => 'Authentication is required.',
+    'error.forbidden' => 'You do not have permission to perform this action.',
+    'error.account_blocked' => 'This account has been blocked. Contact dormitory administration.',
+    'error.csrf_invalid' => 'Invalid or missing CSRF token.',
+    'error.not_found' => 'The requested resource was not found.',
+    'error.not_found_page' => 'This page does not exist.',
+    'error.method_not_allowed' => 'HTTP method is not allowed for this route.',
+    'error.conflict' => 'The request conflicts with the current state of the resource.',
+    'error.validation_failed' => 'The request data failed validation.',
+    'error.rate_limited' => 'Too many attempts. Please try again later.',
+    'error.internal_server' => 'An unexpected server error occurred.',
+    'error.internal_server_retry' => 'An unexpected server error occurred. Please try again later.',
+
+    // Generic parameterized validation messages
+    'validation.required' => 'The :field field is required.',
+    'validation.min_length' => 'The :field field must be at least :min characters.',
+    'validation.max_length' => 'The :field field may not exceed :max characters.',
+    'validation.invalid_email' => 'Please enter a valid e-mail address.',
+    'validation.invalid_choice' => 'An invalid value was selected for :field.',
+
+    // Authentication & login view
+    'auth.login.page_title' => 'PK Resident Portal - Sign in',
+    'auth.login.meta_description' => 'Cracow University of Technology Dormitory Resident Portal. Sign in with your university account or housing credentials.',
+    'auth.login.semester_badge' => 'Summer semester 2024/2025',
+    'auth.login.hero_title_line1' => 'Welcome to the Resident Portal',
+    'auth.login.hero_title_line2' => 'CUT Student Dormitories',
+    'auth.login.hero_description' => 'Manage common-room and laundry bookings, schedules, and dormitory matters in one place.',
+    'auth.login.campus_dorms_line1' => 'STUDENT DORMITORIES',
+    'auth.login.campus_dorms_line2' => 'ON CAMPUS',
+    'auth.login.heading' => 'Sign in to the Resident Portal',
+    'auth.login.subtitle' => 'Sign in with your CUT university account or dormitory housing credentials',
+    'auth.login.sso_microsoft' => 'CUT Microsoft 365 Account',
+    'auth.login.sso_national' => 'National Node (login.gov.pl / mObywatel)',
+    'auth.login.divider' => 'OR SIGN IN WITH HOUSING CREDENTIALS',
+    'auth.login.dormitory_label' => 'Select your student dormitory',
+    'auth.login.dormitory_placeholder' => 'Select a dormitory...',
+    'auth.login.identifier_label' => 'Student ID / PESEL / Housing identifier',
+    'auth.login.identifier_placeholder' => 'e.g. 123456 or contract number',
+    'auth.login.password_label' => 'Access password',
+    'auth.login.password_placeholder' => 'Enter your password',
+    'auth.login.forgot_password' => 'Forgot your password?',
+    'auth.login.show_password' => 'Show password',
+    'auth.login.hide_password' => 'Hide password',
+    'auth.login.remember' => 'Remember this device (in compliance with CUT GDPR)',
+    'auth.login.submit' => 'Sign in to the resident portal',
+    'auth.login.cert_line1' => 'Secured with a Cracow University of Technology certificate',
+    'auth.login.cert_line2' => 'e-Deanery / USOS Authorization',
+    'auth.login.not_housed' => 'Not housed in a dormitory yet?',
+    'auth.login.recruitment_cta' => 'Apply for a dormitory room in the housing system →',
+    'auth.login.porter_desk' => '24/7 Duty & Porter Desk',
+    'auth.login.dispatcher_title' => 'Dormitory Dispatcher',
+    'auth.login.dispatcher_subtitle' => 'Faults / Help',
+    'auth.error.csrf_expired' => 'The form session has expired. Refresh the page and try again.',
+    'auth.error.missing_fields' => 'Select a dormitory and enter your identifier and password.',
+    'auth.error.invalid_credentials' => 'Invalid dormitory, identifier, or password.',
+
+    // Dashboard
+    'dashboard.page_title' => 'PK Resident Portal - Dashboard',
+];

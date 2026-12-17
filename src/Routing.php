@@ -107,17 +107,17 @@ final class Routing
     public static function normalizePath(string $uri): string
     {
         if (str_contains($uri, "\0") || !str_starts_with($uri, '/') || str_starts_with($uri, '//')) {
-            throw HttpException::badRequest('invalid_uri', 'Nieprawidłowy adres żądania.');
+            throw HttpException::badRequest('invalid_uri', messageKey: 'error.invalid_uri');
         }
 
         $parsed = parse_url($uri);
         if ($parsed === false || isset($parsed['scheme']) || isset($parsed['host'])) {
-            throw HttpException::badRequest('invalid_uri', 'Nieprawidłowy adres żądania.');
+            throw HttpException::badRequest('invalid_uri', messageKey: 'error.invalid_uri');
         }
 
         $rawPath = $parsed['path'] ?? '/';
         if ($rawPath === '' || !str_starts_with($rawPath, '/') || str_starts_with($rawPath, '//')) {
-            throw HttpException::badRequest('invalid_uri', 'Nieprawidłowy adres żądania.');
+            throw HttpException::badRequest('invalid_uri', messageKey: 'error.invalid_uri');
         }
 
         $trimmed = rtrim($rawPath, '/');
@@ -134,7 +134,7 @@ final class Routing
     {
         $normalizedMethod = strtoupper(trim($method));
         if ($normalizedMethod === '' || !preg_match('/^[A-Z]+$/', $normalizedMethod)) {
-            throw HttpException::badRequest('invalid_method', 'Nieprawidłowa metoda HTTP.');
+            throw HttpException::badRequest('invalid_method', messageKey: 'error.invalid_method');
         }
 
         $path = self::normalizePath($uri);
@@ -355,7 +355,7 @@ final class Routing
                 if ($intValue === false) {
                     throw HttpException::badRequest(
                         'invalid_parameter',
-                        'Nieprawidłowa wartość parametru ścieżki.',
+                        messageKey: 'error.invalid_path_param',
                     );
                 }
 

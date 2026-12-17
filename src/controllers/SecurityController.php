@@ -6,13 +6,16 @@ namespace App\Controller;
 
 use App\Repository\DormitoryRepository;
 use App\Repository\UserRepository;
+use App\Service\Translator;
 
 final class SecurityController extends AppController
 {
     public function __construct(
         private readonly DormitoryRepository $dormitoryRepository,
         private readonly UserRepository $userRepository,
+        Translator $translator,
     ) {
+        parent::__construct($translator);
     }
 
     public function login(): void
@@ -50,9 +53,9 @@ final class SecurityController extends AppController
 
             if (!$this->isCsrfTokenValid($csrfToken)) {
                 http_response_code(403);
-                $error = 'Sesja formularza wygasła. Odśwież stronę i spróbuj ponownie.';
+                $error = $this->trans('auth.error.csrf_expired');
             } elseif ($dormitoryId === false || $dormitoryId <= 0 || $identifier === '' || $password === '') {
-                $error = 'Wybierz dom studencki oraz podaj identyfikator i hasło.';
+                $error = $this->trans('auth.error.missing_fields');
             } else {
                 $user = $this->userRepository->findByDormitoryAndIdentifier($dormitoryId, $identifier);
 
@@ -63,13 +66,13 @@ final class SecurityController extends AppController
                     $this->redirect('/');
                 }
 
-                $error = 'Nieprawidłowy dom studencki, identyfikator lub hasło.';
+                $error = $this->trans('auth.error.invalid_credentials');
             }
         }
 
         $this->render('login', [
-            'pageTitle' => 'Portal Mieszkańca PK - Logowanie',
-            'metaDescription' => 'Portal Mieszkańca Domów Studenckich Politechniki Krakowskiej. Logowanie kontem uczelnianym PK lub danymi kwaterunkowymi.',
+            'pageTitle' => $this->trans('auth.login.page_title'),
+            'metaDescription' => $this->trans('auth.login.meta_description'),
             'stylesheets' => ['/css/login.css'],
             'dormitories' => $dormitories,
             'csrfToken' => $this->csrfToken(),

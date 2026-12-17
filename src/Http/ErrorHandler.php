@@ -6,6 +6,7 @@ namespace App\Http;
 
 use App\Controller\DefaultController;
 use App\Routing;
+use App\Service\Translator;
 use Throwable;
 
 final class ErrorHandler
@@ -15,6 +16,7 @@ final class ErrorHandler
 
     public function __construct(
         private readonly DefaultController $defaultController,
+        private readonly Translator $translator,
     ) {
     }
 
@@ -48,7 +50,11 @@ final class ErrorHandler
             $this->emitJsonError(
                 statusCode: 500,
                 errorCode: 'internal_error',
-                message: 'Wystąpił nieoczekiwany błąd serwera.',
+                message: $this->safeTranslate(
+                    'error.internal_server',
+                    [],
+                    'An unexpected server error occurred.',
+                ),
                 fields: null,
                 isHead: $isHead,
             );
@@ -59,8 +65,12 @@ final class ErrorHandler
         if (!$isHead) {
             $this->defaultController->renderFallbackError(
                 statusCode: 500,
-                heading: 'Błąd serwera',
-                message: 'Wystąpił nieoczekiwany błąd serwera. Spróbuj ponownie później.',
+                heading: $this->safeTranslate('error.heading_500', [], 'Server error'),
+                message: $this->safeTranslate(
+                    'error.internal_server_retry',
+                    [],
+                    'An unexpected server error occurred. Please try again later.',
+                ),
             );
         }
     }
@@ -73,11 +83,13 @@ final class ErrorHandler
             }
         }
 
+        $resolvedMessage = $this->resolveExceptionMessage($exception);
+
         if ($isApi) {
             $this->emitJsonError(
                 statusCode: $exception->statusCode,
                 errorCode: $exception->errorCode,
-                message: $exception->getMessage(),
+                message: $resolvedMessage,
                 fields: $exception->fields,
                 isHead: $isHead,
             );
@@ -113,21 +125,46 @@ final class ErrorHandler
             }
         }
 
-        $heading = match ($exception->statusCode) {
-            400 => 'Nieprawidłowe żądanie',
-            403 => 'Brak dostępu',
-            404 => 'Nie znaleziono strony',
-            405 => 'Metoda niedozwolona',
-            413 => 'Zbyt duże żądanie',
-            429 => 'Zbyt wiele żądań',
-            default => 'Błąd żądania',
+        $headingKey = match ($exception->statusCode) {
+            400 => 'error.heading_400',
+            403 => 'error.heading_403',
+            404 => 'error.heading_404',
+            405 => 'error.heading_405',
+            413 => 'error.heading_413',
+            429 => 'error.heading_429',
+            default => 'error.heading_default',
         };
 
         $this->defaultController->renderFallbackError(
             statusCode: $exception->statusCode,
-            heading: $heading,
-            message: $exception->getMessage(),
+            heading: $this->safeTranslate($headingKey, [], 'Request error'),
+            message: $resolvedMessage,
         );
+    }
+
+    private function resolveExceptionMessage(HttpException $exception): string
+    {
+        if ($exception->messageKey !== null) {
+            return $this->safeTranslate(
+                $exception->messageKey,
+                $exception->messageParams,
+                $exception->getMessage(),
+            );
+        }
+
+        return $exception->getMessage();
+    }
+
+    /**
+     * @param array<string, string|int|float> $params
+     */
+    private function safeTranslate(string $key, array $params, string $fallback): string
+    {
+        try {
+            return $this->translator->trans($key, $params);
+        } catch (Throwable) {
+            return $fallback;
+        }
     }
 
     /**
@@ -166,7 +203,7 @@ final class ErrorHandler
 
         echo $encoded !== false
             ? $encoded
-            : '{"error":{"code":"internal_error","message":"Wystąpił nieoczekiwany błąd serwera."}}';
+            : '{"error":{"code":"internal_error","message":"Internal server error."}}';
     }
 
     private function emitSafeHeader(string $name, string $value): void
