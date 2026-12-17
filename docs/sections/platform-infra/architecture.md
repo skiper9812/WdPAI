@@ -6,12 +6,12 @@ Provide the containerized runtime, front controller, DI Composition Root, HTTP r
 
 ---
 
-## 1. Current verified state (as of 2026-12-14)
+## 1. Current verified state (as of 2026-12-17)
 
 ```text
 docker-compose.yaml (network: pg-network)
-  ├─ server (nginx:stable-alpine, :8080->80, ./public:/app/public:ro, depends_on: php) -> FastCGI php:9000
-  ├─ php (php:8.3-fpm-alpine + Composer 2, opcache/zip/gd/bcmath/pgsql/pdo_pgsql, APP_ENV + DB_* + MAIL_*, depends_on: db healthy)
+  ├─ server (nginx:stable-alpine, :8080->80, ./public:/app/public:ro, depends_on: php, security headers, FastCGI restricted to internal /index.php, /views & /uploads/*.php blocked) -> FastCGI php:9000
+  ├─ php (php:8.3-fpm-alpine + Composer 2, opcache/zip/gd/bcmath/pgsql/pdo_pgsql, hardened portal.ini + env-aware entrypoint.sh, explicit COPY, APP_ENV + DB_* + MAIL_*, depends_on: db healthy)
   │    └─ command: composer install --no-dev --optimize-autoloader && php-fpm
   ├─ db (postgres:18-alpine, :5433->5432, pg-data:/var/lib/postgresql, init: ./docker/db/init:ro, TCP pg_isready healthcheck)
   ├─ mailpit (axllent/mailpit:latest, :8025->8025, SMTP :1025 internal)
@@ -20,18 +20,15 @@ docker-compose.yaml (network: pg-network)
 Request path today:
   public/index.php -> session setup -> new Routing() (7 routes)
                    -> new $controllerClass() (no DI)
-                   -> Controller instantiates new Repository() -> Database::getInstance()
+                   -> Controller instantiates new Repository() -> Database::getInstance() (fail-fast env validation)
 ```
 
 ### Verified defects & technical debt in live infrastructure
-*(Resolved in `INFRA-02.1`: `pg-data:/var/lib/postgresql` mounted on `db` with TCP healthcheck, `APP_ENV`/`MAIL_*` passed to `php`, deprecated `links:` replaced with `depends_on:`, `server` tightened to `./public:/app/public:ro`, and `.dockerignore` added.)*
+*(Resolved in `INFRA-02.1`–`INFRA-02.2`: `pg-data:/var/lib/postgresql` mounted on `db` with TCP healthcheck, `APP_ENV`/`MAIL_*` passed to `php`, deprecated `links:` replaced with `depends_on:`, `server` tightened to `./public:/app/public:ro`, `.dockerignore` added; `mealplanner.ini` replaced with hardened `docker/php/portal.ini` + env-aware `docker/php/entrypoint.sh` and explicit `COPY` in `docker/php/Dockerfile`; `docker/nginx/nginx.conf` hardened with security headers, `server_tokens off`, `client_max_body_size 10m`, `internal` `/index.php` FastCGI, `/views` and `/uploads/*.php` blocks; hardcoded DB credential fallbacks removed from `src/Database.php`.)*
 
-1. **Hardcoded PHP ini leftovers:** `docker/php/Dockerfile` writes `/usr/local/etc/php/conf.d/mealplanner.ini` with `memory_limit = -1`, `upload_max_filesize = 512M`, `post_max_size = 512M` — excessive limits and unhardened error display.
-2. **Hardcoded DB credential fallbacks:** `src/Database.php` falls back to `'mydatabase'`, `'postgres'`, `'mypassword'` if env vars are empty (violates Criterion 35 & Security Bingo hygiene).
-3. **No DI Composition Root:** `src/Routing.php` creates `new $controllerClass()` with zero constructor arguments, forcing `SecurityController` to instantiate repositories inside `login()` (violates Security Bingo `D1` & ADR-002).
-4. **Limited Router:** `src/Routing.php` supports only `GET` and `POST`, numeric `{id}` parameters only, no `PATCH`/`DELETE`, no route-level access declarations, no `405 Method Not Allowed`, and contains a Polish doc comment (lines 37–41).
-5. **Lab 2 leftovers:** `DefaultController::index`, `ProjectController`, and `/projects` / `/projects/{id}` routes remain registered in `public/index.php`.
-6. **Nginx defaults:** `docker/nginx/nginx.conf` lacks security response headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), direct `.php` execution restriction (`/views/*.php`, `/uploads/*.php`), and explicit `client_max_body_size`.
+1. **No DI Composition Root:** `src/Routing.php` creates `new $controllerClass()` with zero constructor arguments, forcing `SecurityController` to instantiate repositories inside `login()` (violates Security Bingo `D1` & ADR-002).
+2. **Limited Router:** `src/Routing.php` supports only `GET` and `POST`, numeric `{id}` parameters only, no `PATCH`/`DELETE`, no route-level access declarations, no `405 Method Not Allowed`, and contains a Polish doc comment (lines 37–41).
+3. **Lab 2 leftovers:** `DefaultController::index`, `ProjectController`, and `/projects` / `/projects/{id}` routes remain registered in `public/index.php`.
 
 ---
 
