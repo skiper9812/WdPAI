@@ -6,15 +6,15 @@ Defines all verified live routes in `public/index.php` and the target Dual HTTP 
 
 ## 1. Verified current live routes (`public/index.php`)
 
-Audited directly against `public/index.php`, `src/Routing.php`, `src/Http/ErrorHandler.php`, and `src/controllers/*.php` on 2026-12-17:
+Audited directly against `public/index.php`, `src/Routing.php`, `src/Http/ErrorHandler.php`, and `src/controllers/*.php` on 2026-12-19:
 
 | Method | Path | Handler | Current auth | Current response & verified gaps |
 | --- | --- | --- | --- | --- |
-| `GET` (`HEAD`) | `/` | `DashboardController::index` | **Public (GAP -> `AUTH-01`)** | Renders `main.html.php` (`200`). Pending `AUTH-01` switch to `ACCESS_AUTHENTICATED` + `Cache-Control: no-store, private`. |
-| `GET` (`HEAD`) | `/main` | `DashboardController::index` | **Public (GAP -> `AUTH-01`)** | Duplicate alias for `/`; pending `AUTH-01` protection. |
-| `GET` (`HEAD`) | `/login` | `SecurityController::login` | Public | Renders `login.html.php` (`200`) with DB dormitories (via DI) and `csrfToken`. |
-| `POST` | `/login` | `SecurityController::login` | Public + CSRF | Invalid CSRF -> `403` inline render; missing/invalid creds -> `200` inline render (`$debugPayload` queued for removal in `AUTH-01`/`UI-02`); success -> `session_regenerate_id(true)` + `303 /`. |
-| `GET` (`HEAD`) | `/logout` | `SecurityController::logout` | **Public (GAP -> `AUTH-01`)** | Destroys `$_SESSION`, redirects `302 /login`. **Gaps (`AUTH-01`):** must become `POST /logout` with CSRF, expire session cookie, use `303`. |
+| `GET` (`HEAD`) | `/` | `DashboardController::index` | Authenticated | Protected by `Routing::ACCESS_AUTHENTICATED` + `requireLogin()`. Unauthenticated -> `303 /login` (`Cache-Control: no-store`); authenticated -> renders `main.html.php` (`200`) with `Cache-Control: no-store, private`. |
+| `GET` (`HEAD`) | `/main` | `DashboardController::index` | Authenticated | Protected alias for `/`; same `303 /login` unauthenticated and `200` + `Cache-Control: no-store, private` authenticated behavior. |
+| `GET` (`HEAD`) | `/login` | `SecurityController::login` | Public | Unauthenticated -> renders `login.html.php` (`200`) with DB dormitories (via DI) and `csrfToken`; authenticated -> redirects `303 /` with `Cache-Control: no-store, private`. |
+| `POST` | `/login` | `SecurityController::login` | Public + CSRF | Invalid CSRF -> `403` inline render; missing/invalid creds -> `200` inline render (`$debugPayload` and CSRF rotation queued for `AUTH-01.2`/`UI-02`); success -> `session_regenerate_id(true)` + `Cache-Control: no-store, private` + `303 /`. |
+| `GET` (`HEAD`) | `/logout` | `SecurityController::logout` | **Public (GAP -> `AUTH-01.2`)** | Destroys `$_SESSION`, redirects `302 /login`. **Gaps (`AUTH-01.2`):** must become `POST /logout` with CSRF, expire session cookie, use `303`. |
 | `POST` | `/locale` | `LocaleController::switch` | Public + CSRF | Validates hidden `csrf_token` (`403`) and allowlisted `locale` (`pl`/`en`, `400`), updates `$_SESSION['locale']`, sends `Cache-Control: no-store, private`, and redirects `303` to sanitized internal/same-origin path (fallback `/`). `GET /locale` -> `405` (`Allow: POST`). |
 | `*` | *(unmatched path)* | `ErrorHandler` / `DefaultController::notFound` | Public | `404 Not Found` (localized HTML `not-found.html.php` on SSR; localized JSON `{ "error": { "code": "not_found", ... } }` on `/api/*`). |
 | `*` | *(wrong HTTP method on known path)* | `ErrorHandler` | Public | `405 Method Not Allowed` with `Allow` header (localized HTML fallback on SSR; localized JSON `{ "error": { "code": "method_not_allowed", ... } }` on `/api/*`). |

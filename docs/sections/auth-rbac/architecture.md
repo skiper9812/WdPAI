@@ -6,33 +6,33 @@ Authenticate dormitory residents and staff against PostgreSQL, maintain secure P
 
 ---
 
-## 1. Current verified state (as of 2026-12-14)
+## 1. Current verified state (as of 2026-12-19)
 
 ```text
-GET/POST /login -> public/index.php (session_set_cookie_params + session_start)
-                -> Routing -> new SecurityController()
-                -> new DormitoryRepository()->findAll()
+GET/POST /login -> public/index.php (session_set_cookie_params + session_start + Container DI)
+                -> Routing -> SecurityController (injected DormitoryRepository, UserRepository, Translator)
+                -> [GET/HEAD if authenticated] Cache-Control: no-store, private -> 303 /
+                -> DormitoryRepository::findAll()
                 -> [POST] AppController::isCsrfTokenValid($_POST['csrf_token'])
-                -> new UserRepository()->findByDormitoryAndIdentifier($dormId, $id)
+                -> UserRepository::findByDormitoryAndIdentifier($dormId, $id)
                 -> $user->verifyPassword($password)  [currently bcrypt $2y$10$ demo hashes]
                 -> session_regenerate_id(true)
                 -> $_SESSION['user'] = $user->toSessionArray()
-                -> 303 redirect to /
+                -> Cache-Control: no-store, private -> 303 /
 
 GET /logout     -> SecurityController::logout() -> $_SESSION = []; session_destroy(); 302 /login
-GET /, /main    -> DashboardController::index() -> NO requireLogin() check!
+GET /, /main    -> Routing::ACCESS_AUTHENTICATED -> DashboardController::index()
+                -> requireLogin() [unauth: 303 /login; auth: Cache-Control: no-store, private]
 ```
 
 ### Verified live gaps & defects
-1. **Unprotected dashboard (`DashboardController::index`):** Does not call `$this->requireLogin()`; unauthenticated visitors reach `/` and `/main` and see static fallback copy (`"Piotr Kątniak"`).
-2. **Unsafe `GET /logout` (`public/index.php`, `SecurityController::logout`):** Uses `GET` (vulnerable to cross-site logout CSRF via `<img>`/link), checks no CSRF token, does **not** expire the `PHPSESSID` cookie via `setcookie(...)`, redirects with `302` instead of `303`, and authenticated pages lack `Cache-Control: no-store`.
-3. **Debug payload & inline JS leak (`SecurityController::login`, `login.html.php`):** Passes `$debugPayload` (`dormitory_id`, `identifier`, `remember`, `password_provided`) to `login.html.php` lines 213–215 which executes `console.log(...)` inside an inline `<script>`.
-4. **No DI (`SecurityController::login`):** Instantiates `new DormitoryRepository()` and `new UserRepository()` inside `login()` instead of receiving injected shared instances (Security Bingo `D1`).
-5. **Bcrypt demo seed instead of Argon2id:** `docker/db/init/003_seed_demo.sql` uses `$2y$10$` bcrypt hashes; target is `PASSWORD_ARGON2ID` after verifying container support (ADR-003).
-6. **Missing `is_blocked` & per-request revalidation:** `users` table has no `is_blocked` column; `$_SESSION['user']` caches role/identity at login and is never re-checked against PostgreSQL, so blocking a user or changing their role would not take effect until logout.
-7. **Missing registration flow:** No `GET`/`POST /register`, no server-side e-mail format check (`C1`), password strength check (`B4`), duplicate e-mail check (`C4`), or registration CSRF (`C2`).
-8. **Missing abuse controls:** No input length limits (`D2`), no login attempt rate limiter (`A4`), no timing-safe dummy hash check on unknown accounts, no failed-login audit log (`E5`), and `remember` checkbox in `login.html.php` is silently ignored.
-9. **No central RBAC guard:** `User::hasRole()` and `User::isStaff()` exist on the model, but no route or controller enforces role or ownership rules yet.
+1. **Unsafe `GET /logout` (`public/index.php`, `SecurityController::logout`):** Uses `GET` (vulnerable to cross-site logout CSRF via `<img>`/link), checks no CSRF token, does **not** expire the `PHPSESSID` cookie via `setcookie(...)`, and redirects with `302` instead of `303` (`AUTH-01.2`).
+2. **Debug payload & inline JS leak (`SecurityController::login`, `login.html.php`):** Passes `$debugPayload` (`dormitory_id`, `identifier`, `remember`, `password_provided`) to `login.html.php` lines 213–215 which executes `console.log(...)` inside an inline `<script>` (`AUTH-01.2`, `UI-02`).
+3. **Bcrypt demo seed instead of Argon2id:** `docker/db/init/003_seed_demo.sql` uses `$2y$10$` bcrypt hashes; target is `PASSWORD_ARGON2ID` after verifying container support (`AUTH-02.1`, ADR-003).
+4. **Missing `is_blocked` & per-request revalidation:** `users` table has no `is_blocked` column; `$_SESSION['user']` caches role/identity at login and is never re-checked against PostgreSQL, so blocking a user or changing their role would not take effect until logout (`AUTH-02.1`).
+5. **Missing registration flow:** No `GET`/`POST /register`, no server-side e-mail format check (`C1`), password strength check (`B4`), duplicate e-mail check (`C4`), or registration CSRF (`C2`) (`AUTH-04.1`).
+6. **Missing abuse controls:** No input length limits (`D2`), no login attempt rate limiter (`A4`), no timing-safe dummy hash check on unknown accounts, no failed-login audit log (`E5`), and `remember` checkbox in `login.html.php` is silently ignored (`AUTH-05.1`).
+7. **No central RBAC guard:** `User::hasRole()` and `User::isStaff()` exist on the model, but no route or controller enforces role or ownership rules yet (`AUTH-03.1`).
 
 ---
 

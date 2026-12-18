@@ -3,13 +3,13 @@
 Section: `auth-rbac` (`AUTH`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-No active task in progress (Phase 2 documentation baseline ready). Next step: AUTH-01 (protect dashboard, enforce `POST /logout` + CSRF + cookie expiry, remove `$debugPayload`).
+Task in progress: AUTH-01 (AUTH-01.1 complete) · Branch: `feat/auth-01-logout-csrf` (create branch from `main` before committing, then merge via **Create a merge commit** after AUTH-01.2) · Next step: AUTH-01.2 (switch `/logout` to `POST /logout` + CSRF + cookie expiry + `303 /login`, rotate CSRF on login, remove `$debugPayload`, handle proxied HTTPS `Secure` flag).
 
 ## Steps
 
 ### AUTH-01 Session hardening, safe `POST /logout`, and dashboard protection
-- [ ] AUTH-01.1 Require authentication on `DashboardController::index` (`/` and `/main`), set `Cache-Control: no-store, private` on authenticated responses, and redirect authenticated users away from `GET /login`
-  - Files: `src/controllers/DashboardController.php`, `src/controllers/SecurityController.php`, `src/controllers/AppController.php`
+- [x] AUTH-01.1 Require authentication on `DashboardController::index` (`/` and `/main`), set `Cache-Control: no-store, private` on authenticated responses, and redirect authenticated users away from `GET /login`
+  - Files: `public/index.php`, `src/controllers/DashboardController.php`, `src/controllers/SecurityController.php`, `src/controllers/AppController.php`
   - Done when: unauthenticated `GET /` redirects `303 /login`; authenticated `GET /` sends `Cache-Control: no-store, private`; `php -l` passes
   - Depends on: none
 - [ ] AUTH-01.2 Switch logout from `GET /logout` to `POST /logout` with CSRF verification, session cookie expiration (`setcookie`), `session_destroy()`, and `303 /login`; rotate CSRF token on login; remove `$debugPayload` from `SecurityController::login()`; handle proxied HTTPS header for `Secure` cookie flag
@@ -59,6 +59,11 @@ No active task in progress (Phase 2 documentation baseline ready). Next step: AU
 - [ ] **Dormitory scope for `administration` role (`permissions.md`):** Confirm whether `administration` staff may block/unblock only `student` accounts within their assigned dormitory (`caller.dormitoryId`) or across all OSPK dormitories (`DS-1`–`DS-4`).
 
 ## Handoff log
+### 2026-12-19 · AUTH-01.1
+- Done: Switched `/` and `/main` to `Routing::ACCESS_AUTHENTICATED` in `public/index.php`, added `AppController::isAuthenticated()` (`is_array` + positive `int` user ID), updated `AppController::requireLogin()` and `AppController::render()` to emit `Cache-Control: no-store, private` on authenticated responses/redirects, added `$this->requireLogin()` in `DashboardController::index()`, and updated `SecurityController::login()` to redirect authenticated `GET`/`HEAD /login` requests with `303 /` + `Cache-Control: no-store, private` (and emit `Cache-Control: no-store, private` on successful `POST /login` redirect). Verified `php -l` on all 4 modified files in Docker, ran 11 live HTTP checks on `http://localhost:8080`, and completed `security-auditor` (`PASS`) and `contract-checker` (`CONSISTENT`) reviews with zero required changes.
+- Next conversation needs to know: Proceed directly to `AUTH-01.2` on branch `feat/auth-01-logout-csrf` (switch `/logout` to `POST` + CSRF + `PHPSESSID` cookie expiry + `303 /login`, rotate CSRF token on login, remove `$debugPayload`, and handle trusted `X-Forwarded-Proto: https` for the `Secure` cookie flag). Note that `UI-02` & `UI-03` coordinate login inline `<script>` removal and the navigation logout button.
+- Fragile / not covered: `GET /logout` remains active without CSRF or cookie expiration, `$debugPayload` is still passed to `login.html.php`, and PHPUnit is not installed until Phase 4 (`INFRA-08.1`). `Routing::enforceAccess()` still uses `empty($_SESSION['user']['id'])` as its fallback check (hardened by `AppController::isAuthenticated()` in `DashboardController::index()` and scheduled to be replaced by the DB principal guard in `AUTH-03.1`).
+
 ### 2026-12-14 · Phase 2 baseline
 - Done: Audited live auth/session files (`public/index.php`, `AppController`, `SecurityController`, `DashboardController`, `User`, `UserRepository`, `002_create_users.sql`, `003_seed_demo.sql`, `login.html.php`), authored 4-role [`permissions.md`](./permissions.md), mapped all 25 official Lab 12 Security Bingo cells (`A1–E5`) in [`security.md`](./security.md), and captured registration/approval open questions.
 - Next conversation needs to know: Start with `AUTH-01` (protecting `/`, enforcing `POST /logout` + CSRF + cookie expiration, removing `$debugPayload`) or resolve the registration open questions before `AUTH-04`.
