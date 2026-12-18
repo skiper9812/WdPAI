@@ -92,7 +92,7 @@ final class LocaleController extends AppController
         }
 
         $refererPort = $parsedReferer['port'] ?? ($scheme === 'https' ? 443 : 80);
-        $expectedPort = $expectedOrigin['port'] ?? ($this->isHttpsRequest() ? 443 : 80);
+        $expectedPort = $expectedOrigin['port'] ?? (self::isHttpsRequest() ? 443 : 80);
         if ((int) $refererPort !== (int) $expectedPort) {
             return null;
         }
@@ -137,11 +137,6 @@ final class LocaleController extends AppController
             'host' => strtolower((string) $parsed['host']),
             'port' => isset($parsed['port']) ? (int) $parsed['port'] : null,
         ];
-    }
-
-    private function isHttpsRequest(): bool
-    {
-        return isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' && $_SERVER['HTTPS'] !== 'off';
     }
 
     private function sanitizeInternalRedirect(string $candidate): ?string

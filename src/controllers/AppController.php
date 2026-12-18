@@ -181,6 +181,44 @@ abstract class AppController
         exit;
     }
 
+    public static function isHttpsRequest(): bool
+    {
+        $https = strtolower(trim((string) ($_SERVER['HTTPS'] ?? '')));
+        if ($https !== '' && $https !== 'off') {
+            return true;
+        }
+
+        $appEnv = strtolower(trim((string) (getenv('APP_ENV') ?: 'production')));
+        if ($appEnv === 'production') {
+            return true;
+        }
+
+        $forwardedProto = trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        if ($forwardedProto !== '') {
+            $remoteAddr = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+            $isTrustedProxyIp = $remoteAddr !== ''
+                && filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false
+                && filter_var(
+                    $remoteAddr,
+                    FILTER_VALIDATE_IP,
+                    FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
+                ) === false;
+
+            if ($isTrustedProxyIp) {
+                $hops = array_values(array_filter(
+                    array_map('trim', explode(',', $forwardedProto)),
+                    static fn (string $value): bool => $value !== '',
+                ));
+                $lastHop = $hops !== [] ? strtolower((string) end($hops)) : '';
+                if ($lastHop === 'https') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     protected function isAuthenticated(): bool
     {
         if (!isset($_SESSION['user']) || !is_array($_SESSION['user'])) {
@@ -220,6 +258,44 @@ abstract class AppController
         }
 
         return (string) $_SESSION['csrf_token'];
+    }
+
+    protected function rotateCsrfToken(): string
+    {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+
+        return $_SESSION['csrf_token'];
+    }
+
+    protected function destroySession(): void
+    {
+        $_SESSION = [];
+
+        if (filter_var(ini_get('session.use_cookies'), FILTER_VALIDATE_BOOLEAN)) {
+            $sessionName = session_name();
+            if (is_string($sessionName) && $sessionName !== '') {
+                $params = session_get_cookie_params();
+                $cookieOptions = [
+                    'expires' => time() - 42000,
+                    'path' => $params['path'],
+                    'domain' => $params['domain'],
+                    'secure' => (bool) $params['secure'],
+                    'httponly' => (bool) $params['httponly'],
+                ];
+
+                if ($params['samesite'] !== '') {
+                    $cookieOptions['samesite'] = $params['samesite'];
+                }
+
+                if (!headers_sent()) {
+                    setcookie($sessionName, '', $cookieOptions);
+                }
+            }
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
     }
 
     protected function isCsrfTokenValid(string $token): bool
