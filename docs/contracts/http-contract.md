@@ -13,8 +13,8 @@ Audited directly against `public/index.php`, `src/Routing.php`, `src/Http/ErrorH
 | `GET` (`HEAD`) | `/` | `DashboardController::index` | Authenticated | Protected by `Routing::ACCESS_AUTHENTICATED` + `requireLogin()`. Unauthenticated -> `303 /login` (`Cache-Control: no-store`); authenticated -> renders `main.html.php` (`200`) with `Cache-Control: no-store, private`. |
 | `GET` (`HEAD`) | `/main` | `DashboardController::index` | Authenticated | Protected alias for `/`; same `303 /login` unauthenticated and `200` + `Cache-Control: no-store, private` authenticated behavior. |
 | `GET` (`HEAD`) | `/login` | `SecurityController::login` | Public | Unauthenticated -> renders `login.html.php` (`200`) with DB dormitories (via DI) and `csrfToken`; authenticated -> redirects `303 /` with `Cache-Control: no-store, private`. |
-| `POST` | `/login` | `SecurityController::login` | Public + CSRF | Invalid CSRF -> `403` inline render; missing/invalid creds -> `200` inline render (`$debugPayload` and CSRF rotation queued for `AUTH-01.2`/`UI-02`); success -> `session_regenerate_id(true)` + `Cache-Control: no-store, private` + `303 /`. |
-| `GET` (`HEAD`) | `/logout` | `SecurityController::logout` | **Public (GAP -> `AUTH-01.2`)** | Destroys `$_SESSION`, redirects `302 /login`. **Gaps (`AUTH-01.2`):** must become `POST /logout` with CSRF, expire session cookie, use `303`. |
+| `POST` | `/login` | `SecurityController::login` | Public + CSRF | Always sets `Cache-Control: no-store, private`. Invalid CSRF -> `403` inline render; missing/malformed fields -> `422` inline render; invalid creds -> `401` inline render (`$debugPayload` removed); success -> `session_regenerate_id(true)` + `rotateCsrfToken()` + `303 /`. |
+| `POST` | `/logout` | `SecurityController::logout` | Authenticated + CSRF | Unauthenticated -> `303 /login`; authenticated without/invalid CSRF -> `403` (`csrf_invalid`); valid CSRF -> clears `$_SESSION`, expires `PHPSESSID` cookie, calls `session_destroy()`, sends `Cache-Control: no-store, private`, redirects `303 /login`. `GET`/`HEAD /logout` -> `405` (`Allow: POST`). |
 | `POST` | `/locale` | `LocaleController::switch` | Public + CSRF | Validates hidden `csrf_token` (`403`) and allowlisted `locale` (`pl`/`en`, `400`), updates `$_SESSION['locale']`, sends `Cache-Control: no-store, private`, and redirects `303` to sanitized internal/same-origin path (fallback `/`). `GET /locale` -> `405` (`Allow: POST`). |
 | `*` | *(unmatched path)* | `ErrorHandler` / `DefaultController::notFound` | Public | `404 Not Found` (localized HTML `not-found.html.php` on SSR; localized JSON `{ "error": { "code": "not_found", ... } }` on `/api/*`). |
 | `*` | *(wrong HTTP method on known path)* | `ErrorHandler` | Public | `405 Method Not Allowed` with `Allow` header (localized HTML fallback on SSR; localized JSON `{ "error": { "code": "method_not_allowed", ... } }` on `/api/*`). |
@@ -116,7 +116,7 @@ Routes below are **planned** unless marked `(Exists)` in Section 1. Exact payloa
 | `POST` | `/login` | Public + CSRF | Authenticate via `(dormitory_id, identifier, password)`, rate-limited, audited |
 | `GET` | `/register` | Public | Resident registration form |
 | `POST` | `/register` | Public + CSRF | Create `student` account, Argon2id hash, send welcome mail via Mailpit |
-| `POST` | `/logout` | Authenticated + CSRF | Destroy session, expire cookie, `303 /login` |
+| `POST` | `/logout` *(Exists)* | Authenticated + CSRF | Destroy session, expire cookie, `303 /login` |
 | `POST` | `/locale` *(Exists)* | Public + CSRF | Switch UI language (`pl` / `en`) in session, redirect back (`303`) |
 | `GET` | `/` | Authenticated | Resident/staff dashboard (`main.html.php` backed by live DB) |
 
