@@ -2,7 +2,7 @@
 
 Detailed module-level inventory verified directly against live files in `public/`, `src/`, `docker/`, `.agents/`, and root configuration files. Extracted from [`AGENTS.md`](../AGENTS.md) so the root rule file stays concise.
 
-> **Last verified against codebase:** 2026-12-17 (`INFRA-05.1` complete, ready for `feat/infra-05-i18n`). Always re-check live files before editing; never import or describe planned modules as existing.
+> **Last verified against codebase:** 2026-12-18 (`UI-01.1` complete, ready for `feat/ui-01-anti-fouc-theme`). Always re-check live files before editing; never import or describe planned modules as existing.
 
 ---
 
@@ -49,10 +49,10 @@ Detailed module-level inventory verified directly against live files in `public/
 - `003_seed_demo.sql`: Idempotent `ON CONFLICT DO NOTHING` seed of 4 dormitories (`DS-1 Rumcajs`, `DS-2 Leon`, `DS-3 Bartek`, `DS-4 Balon`) and 4 demo accounts (`123456` student, `portier1` porter, `adm1` administration, `root` admin) with bcrypt (`$2y$10$`) hashes.
 
 ### Frontend (`public/views/`, `public/css/`, `public/scripts/`, `public/img/`)
-- **Layout & views:** `layout.html.php`, `login.html.php`, `main.html.php`, `not-found.html.php`, plus Lab 2 leftovers `home.html.php`, `projects.html.php`, `project.html.php`.
+- **Layout & views:** `layout.html.php` (dynamic `<html lang>`, `<meta name="csrf-token">`, pre-CSS `theme-init.js`, deferred `theme.js` + optional `$scripts`), `login.html.php`, `main.html.php`, `not-found.html.php`, plus Lab 2 leftovers `home.html.php`, `projects.html.php`, `project.html.php`.
 - **Dashboard partials (`public/views/partials/`):** `navigation.php`, `greeting.php`, `schedule.php`, `rooms.php`, `sidebar.php`, `footer.php`, `mobile-nav.php`.
 - **CSS (`public/css/`):** `tokens.css` (Light/Dark palettes, semantic theme tokens, SVG data-URI icon masks), `globals.css` (reset, typography, `.ikona-mask`, `.przelacznik-motywu`, brand styles), `login.css` (`860px`/`360px` breakpoints), `main.css` (`1120px`/`860px` breakpoints).
-- **JS (`public/scripts/`):** `theme.js` (`data-theme` on `<html>`, `body.light-mode` class toggle, `localStorage['theme']`, `prefers-color-scheme: light` fallback and live listener).
+- **JS (`public/scripts/`):** `theme-init.js` (synchronous pre-CSS anti-FOUC `<html data-theme>` bootstrap) and `theme.js` (`defer` toggle controller reading localized `data-*` attributes, syncing `data-theme`, `body.light-mode`, `localStorage['theme']`, `aria-pressed`, `prefers-color-scheme: light` changes, and cross-tab `storage` events).
 - **Assets (`public/img/`):** `ds4-balon.jpg`, 6 common-room photos (`room-billiards.jpg`, `room-boardgames.jpg`, `room-cinema.jpg`, `room-coworking.jpg`, `room-laundry.jpg`, `room-tabletennis.jpg`), and 4 SSO icon SVGs (`red.svg`, `blue.svg`, `green.svg`, `yellow.svg`).
 
 ---
@@ -68,7 +68,6 @@ Tracked in the initial section backlogs (`platform-infra`, `auth-rbac`, `ui-shel
 | **Auth / Debug leak** | `SecurityController::login()` passes `$debugPayload` to `login.html.php`, which runs an inline `<script>` calling `console.log('Login POST received data:', ...)` (violates external `defer` JS rule & cleanliness). | `AUTH-01`, `UI-02` |
 | **Auth / Security** | Demo seed uses bcrypt (`$2y$10$`) instead of `PASSWORD_ARGON2ID`; `users` lacks `is_blocked`; `remember` checkbox is ignored; no registration, rate limit, input length cap, password strength rule, timing-safe dummy verify, audit log, or RBAC guard. | `AUTH-02`–`AUTH-06` |
 | **UI / Leftovers** | Unreachable Lab 2 leftover views (`home.html.php`, `projects.html.php`, `project.html.php`) remain on disk until styled error/view cleanup (`ProjectController`, `DefaultController::index`, and `/projects*` routes removed in `INFRA-03.1`). | `UI-04` |
-| **UI / FOUC & i18n** | `public/views/layout.html.php` loads `theme.js` **after** CSS stylesheets (causes FOUC) and lacks `<meta name="csrf-token">`; `theme.js` still overwrites `#theme-toggle` with hardcoded Polish strings (`<html lang="...">` is now dynamic via `Translator`). | `UI-01` |
 | **UI / WCAG** | `login.html.php` puts `hidden` on `<input type="checkbox" name="remember">` (unreachable via keyboard/screen readers); `globals.css` styles `button:focus-visible` only (missing `a:focus-visible` and input focus); no skip-to-content link. | `UI-02`, `UI-05` |
 | **UI / Mock data drift** | Dashboard partials (`greeting`, `schedule`, `rooms`, `sidebar`, `footer`) are static mock HTML; `rooms.php` and `schedule.php` name DS-3 `"DS-3 Akropol"` while `003_seed_demo.sql` seeds `"DS-3 Bartek"`. | `UI-03` |
 
@@ -80,7 +79,7 @@ Do not import, reference as live, or assume these exist until implemented:
 
 - **Platform & infra (`INFRA`):** incremental SQL migration runner & clean `database/dump.sql`, `MailService` (SMTP/Mailpit), idempotent CRON job (`bin/cron-reservations.php`), `UploadService` + Docker upload volume, PHPUnit (`require-dev`, Phase 4), `compose.production.yaml` + `Caddyfile`, full 14-section `README.md`.
 - **Auth & RBAC (`AUTH`):** `AuthService`, default-deny `Authorization` module, `POST /logout` + CSRF, resident registration (`/register`), `PASSWORD_ARGON2ID` migration, `is_blocked` enforcement, login rate limiter + audit log table, full Security Bingo `A1–E5` test suite.
-- **UI shell (`UI`):** Anti-FOUC pre-CSS script (`theme-init.js`), external `login.js`, PL/EN switcher + logout form in nav, styled `403`/`404` & shared loading/empty/error partials, WCAG 2.1 AA audit report, 5 mobile + 5 desktop README screenshots.
+- **UI shell (`UI`):** External `login.js` + accessible checkbox (`UI-02`), PL/EN switcher + logout form in nav (`UI-03`), styled `403`/`404` & shared loading/empty/error partials (`UI-04`), WCAG 2.1 AA audit report, 5 mobile + 5 desktop README screenshots.
 - **Domain modules (incremental sections created when started):**
   - `reservations` (`RES`): Common-room & laundry catalog, room photos, Fetch API booking/cancellation, transactional conflict checks.
   - `schedules-info` (`SCH`): Live resident schedule, segment cleaning duties, dormitory directory, announcements, maintenance fault reports with photo upload.
