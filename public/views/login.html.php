@@ -34,9 +34,19 @@
         <?php endforeach; ?>
       </section>
 
-      <button id="theme-toggle" class="przelacznik-motywu" type="button" aria-label="<?= htmlspecialchars($t('theme.toggle_aria'), ENT_QUOTES, 'UTF-8') ?>">
-        <span class="ikona-motyw ikona-mask ikona-slonce"></span>
-        <span class="ikona-motyw ikona-mask ikona-ksiezyc"></span>
+      <button
+        id="theme-toggle"
+        class="przelacznik-motywu"
+        type="button"
+        aria-pressed="false"
+        aria-label="<?= htmlspecialchars($t('theme.toggle_aria'), ENT_QUOTES, 'UTF-8') ?>"
+        data-label-light="<?= htmlspecialchars($t('theme.light'), ENT_QUOTES, 'UTF-8') ?>"
+        data-label-dark="<?= htmlspecialchars($t('theme.dark'), ENT_QUOTES, 'UTF-8') ?>"
+        data-aria-to-light="<?= htmlspecialchars($t('theme.switch_to_light'), ENT_QUOTES, 'UTF-8') ?>"
+        data-aria-to-dark="<?= htmlspecialchars($t('theme.switch_to_dark'), ENT_QUOTES, 'UTF-8') ?>"
+      >
+        <span class="ikona-motyw ikona-mask ikona-slonce" aria-hidden="true"></span>
+        <span class="ikona-motyw ikona-mask ikona-ksiezyc" aria-hidden="true"></span>
         <span class="etykieta-motywu"><?= htmlspecialchars($t('theme.dark'), ENT_QUOTES, 'UTF-8') ?></span>
       </button>
     </aside>

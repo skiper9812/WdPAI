@@ -7,21 +7,26 @@ $assetUrl = static function (string $path): string {
 };
 ?>
 <!DOCTYPE html>
-<html lang="<?= htmlspecialchars($locale ?? 'pl', ENT_QUOTES, 'UTF-8') ?>">
+<html lang="<?= htmlspecialchars((string) ($locale ?? 'pl'), ENT_QUOTES, 'UTF-8') ?>">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($pageTitle ?? (isset($t) ? $t('app.name') : 'Portal Mieszkańca PK'), ENT_QUOTES, 'UTF-8') ?></title>
+    <meta name="csrf-token" content="<?= htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8') ?>" />
+    <title><?= htmlspecialchars((string) ($pageTitle ?? (isset($t) ? $t('app.name') : 'Portal Mieszkańca PK')), ENT_QUOTES, 'UTF-8') ?></title>
     <?php if (!empty($metaDescription)): ?>
-        <meta name="description" content="<?= htmlspecialchars($metaDescription, ENT_QUOTES, 'UTF-8') ?>" />
+        <meta name="description" content="<?= htmlspecialchars((string) $metaDescription, ENT_QUOTES, 'UTF-8') ?>" />
     <?php endif; ?>
+    <script src="<?= $assetUrl('/scripts/theme-init.js') ?>"></script>
     <link rel="stylesheet" href="<?= $assetUrl('/css/tokens.css') ?>">
     <link rel="stylesheet" href="<?= $assetUrl('/css/globals.css') ?>">
     <?php foreach ($stylesheets ?? [] as $stylesheet): ?>
         <link rel="stylesheet" href="<?= $assetUrl($stylesheet) ?>">
     <?php endforeach; ?>
-    <script src="<?= $assetUrl('/scripts/theme.js') ?>"></script>
+    <script src="<?= $assetUrl('/scripts/theme.js') ?>" defer></script>
+    <?php foreach ($scripts ?? [] as $script): ?>
+        <script src="<?= $assetUrl($script) ?>" defer></script>
+    <?php endforeach; ?>
 </head>
 
 <body>
