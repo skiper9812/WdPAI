@@ -18,7 +18,7 @@ Local rules for the `ui-shell` (`UI`) section. Root [`AGENTS.md`](../../../AGENT
 
 - **Shared layout & shell views:** `public/views/layout.html.php`, `public/views/not-found.html.php`, `public/views/forbidden.html.php` *(planned)*, `public/views/partials/` (`navigation.php`, `mobile-nav.php`, `footer.php`, `greeting.php`, `sidebar.php`, `rooms.php`, `schedule.php`, plus planned `flash.php` / state partials).
 - **Stylesheets & design tokens:** `public/css/tokens.css`, `public/css/globals.css`, `public/css/login.css`, `public/css/main.css`, and shared component CSS.
-- **Shell & shared client scripts:** `public/scripts/theme-init.js` *(planned pre-CSS anti-FOUC)*, `public/scripts/theme.js`, `public/scripts/login.js` *(planned)*, shared Fetch/DOM helpers.
+- **Shell & shared client scripts:** `public/scripts/theme-init.js`, `public/scripts/theme.js`, `public/scripts/login.js`, shared Fetch/DOM helpers *(planned)*.
 - **Static visual assets:** `public/img/`.
 
 ## Section checks

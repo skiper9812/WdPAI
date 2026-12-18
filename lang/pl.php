@@ -83,6 +83,7 @@ return [
     'auth.login.subtitle' => 'Zaloguj się kontem uczelnianym PK lub danymi kwaterunkowymi DS',
     'auth.login.sso_microsoft' => 'Konto Microsoft 365 PK',
     'auth.login.sso_national' => 'Węzeł Krajowy (login.gov.pl / mObywatel)',
+    'auth.login.sso_unavailable_title' => 'Logowanie SSO jest niedostępne w obecnej wersji (wkrótce)',
     'auth.login.divider' => 'LUB ZALOGUJ SIĘ DANYMI KWATERUNKOWYMI',
     'auth.login.dormitory_label' => 'Wybierz Twój Dom Studencki',
     'auth.login.dormitory_placeholder' => 'Wybierz dom studencki...',

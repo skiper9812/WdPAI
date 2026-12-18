@@ -83,6 +83,7 @@ return [
     'auth.login.subtitle' => 'Sign in with your CUT university account or dormitory housing credentials',
     'auth.login.sso_microsoft' => 'CUT Microsoft 365 Account',
     'auth.login.sso_national' => 'National Node (login.gov.pl / mObywatel)',
+    'auth.login.sso_unavailable_title' => 'SSO sign-in is unavailable in the current version (coming soon)',
     'auth.login.divider' => 'OR SIGN IN WITH HOUSING CREDENTIALS',
     'auth.login.dormitory_label' => 'Select your student dormitory',
     'auth.login.dormitory_placeholder' => 'Select a dormitory...',

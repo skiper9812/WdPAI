@@ -29,6 +29,7 @@ final class SecurityController extends AppController
         $dormitories = $this->dormitoryRepository->findAll();
 
         $error = null;
+        $invalidFields = [];
         $oldInput = [
             'dormitory_id' => '',
             'identifier' => '',
@@ -57,6 +58,15 @@ final class SecurityController extends AppController
             } elseif ($dormitoryId === false || $dormitoryId <= 0 || $identifier === '' || $password === '') {
                 http_response_code(422);
                 $error = $this->trans('auth.error.missing_fields');
+                if ($dormitoryId === false || $dormitoryId <= 0) {
+                    $invalidFields[] = 'dormitory_id';
+                }
+                if ($identifier === '') {
+                    $invalidFields[] = 'identifier';
+                }
+                if ($password === '') {
+                    $invalidFields[] = 'password';
+                }
             } else {
                 $user = $this->userRepository->findByDormitoryAndIdentifier($dormitoryId, $identifier);
 
@@ -71,6 +81,7 @@ final class SecurityController extends AppController
 
                 http_response_code(401);
                 $error = $this->trans('auth.error.invalid_credentials');
+                $invalidFields = ['dormitory_id', 'identifier', 'password'];
             }
         }
 
@@ -78,9 +89,11 @@ final class SecurityController extends AppController
             'pageTitle' => $this->trans('auth.login.page_title'),
             'metaDescription' => $this->trans('auth.login.meta_description'),
             'stylesheets' => ['/css/login.css'],
+            'scripts' => ['/scripts/login.js'],
             'dormitories' => $dormitories,
             'csrfToken' => $this->csrfToken(),
             'error' => $error,
+            'invalidFields' => $invalidFields,
             'oldInput' => $oldInput,
         ]);
     }

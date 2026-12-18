@@ -272,6 +272,41 @@
 
 .logowanie-dark .konto-microsoft:hover { background-color: #163a66; }
 
+.logowanie-dark .sso-placeholder:disabled {
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+.logowanie-dark .konto-microsoft:disabled:hover {
+  background-color: var(--accent-navy);
+}
+
+.logowanie-dark .wze-krajowy:disabled:hover {
+  background-color: var(--bg-soft);
+}
+
+.logowanie-dark .sso-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.logowanie-dark .konto-microsoft .sso-badge {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #f3f6fc;
+}
+
+.logowanie-dark .wze-krajowy .sso-badge {
+  background-color: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+
 .logowanie-dark .microsoft { position: relative; width: 20px; height: 20px; flex-shrink: 0; }
 .logowanie-dark .img { top: 1px; left: 1px; position: absolute; width: 7px; height: 7px; }
 .logowanie-dark .microsoft-2 { top: 1px; left: 9px; position: absolute; width: 7px; height: 7px; }
@@ -285,7 +320,7 @@
 
 .logowanie-dark .wze-krajowy {
   display: flex;
-  height: 40px;
+  min-height: 40px;
   align-items: center;
   justify-content: center;
   gap: 12px;
@@ -342,6 +377,16 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
 
 .logowanie-dark .pole-danych:focus-within {
   border-color: var(--text-light-blue);
+}
+
+.logowanie-dark .pole-danych.field-invalid {
+  border-color: var(--accent-crimson);
+}
+
+.logowanie-dark .pole-danych.field-invalid:focus-within {
+  border-color: var(--accent-crimson);
+  outline: 2px solid var(--accent-crimson);
+  outline-offset: 2px;
 }
 
 .logowanie-dark .pole-danych .ikona-mask { color: var(--text-muted); }
@@ -427,11 +472,24 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
 
 .logowanie-dark .tre-5 { font-weight: 600; color: var(--text-light-blue); font-size: 11px; white-space: nowrap; }
 .logowanie-dark .tre-5:hover { text-decoration: underline; }
-.logowanie-dark .ikona-7 { cursor: pointer; }
+.logowanie-dark .ikona-7 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.logowanie-dark .ikona-7 .ikona-mask { color: inherit; }
+.logowanie-dark .ikona-7[aria-pressed="true"] { color: var(--text-light-blue); }
 .logowanie-dark .tre-5-desktop { display: block; }
 .logowanie-dark .odzyskaj-haso { display: none; }
 
 .logowanie-dark .zapamitaj-urzdzenie {
+  position: relative;
   display: flex;
   min-height: 36px;
   align-items: center;
@@ -450,6 +508,12 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
   border-radius: 2.5px;
   border: 1px solid var(--text-muted);
   flex-shrink: 0;
+}
+
+.logowanie-dark .pole-wyboru-input:focus-visible + .pole-wyboru {
+  outline: 2px solid var(--text-light-blue);
+  outline-offset: 2px;
+  border-color: var(--text-light-blue);
 }
 
 .logowanie-dark .pole-wyboru-input:checked + .pole-wyboru {
