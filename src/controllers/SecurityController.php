@@ -20,6 +20,11 @@ final class SecurityController extends AppController
 
     public function login(): void
     {
+        if (($this->isGet() || $this->requestMethod() === 'HEAD') && $this->isAuthenticated()) {
+            $this->setNoStoreHeader();
+            $this->redirect('/');
+        }
+
         $dormitories = $this->dormitoryRepository->findAll();
 
         $error = null;
@@ -63,6 +68,7 @@ final class SecurityController extends AppController
                     session_regenerate_id(true);
                     $_SESSION['user'] = $user->toSessionArray();
 
+                    $this->setNoStoreHeader();
                     $this->redirect('/');
                 }
 

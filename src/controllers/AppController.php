@@ -181,6 +181,17 @@ abstract class AppController
         exit;
     }
 
+    protected function isAuthenticated(): bool
+    {
+        if (!isset($_SESSION['user']) || !is_array($_SESSION['user'])) {
+            return false;
+        }
+
+        $userId = $_SESSION['user']['id'] ?? null;
+
+        return is_int($userId) && $userId > 0;
+    }
+
     protected function setNoStoreHeader(bool $private = true): void
     {
         if (!headers_sent()) {
@@ -190,13 +201,16 @@ abstract class AppController
 
     protected function requireLogin(): void
     {
-        if (empty($_SESSION['user']['id'])) {
+        if (!$this->isAuthenticated()) {
             if ($this->isApiRequest()) {
                 throw HttpException::unauthenticated();
             }
 
+            $this->setNoStoreHeader();
             $this->redirect('/login');
         }
+
+        $this->setNoStoreHeader();
     }
 
     protected function csrfToken(): string
@@ -374,6 +388,10 @@ abstract class AppController
 
         if (!is_file($layoutPath)) {
             throw new RuntimeException('Layout not found');
+        }
+
+        if ($this->isAuthenticated()) {
+            $this->setNoStoreHeader();
         }
 
         $viewVariables = array_merge([
