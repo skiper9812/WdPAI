@@ -60,8 +60,8 @@ Overview of the containerized modular-monolith architecture across sections. Eac
 
 | Flow | Path | Status | Sections |
 | --- | --- | --- | --- |
-| **Login & session bootstrap** | `GET/POST /login` -> `SecurityController` -> `UserRepository` (`PDO`) -> `password_verify()` -> `session_regenerate_id(true)` -> `303 /` | Exists (hardening queued) | `auth-rbac`, `ui-shell` |
-| **Safe logout** | `POST /logout` (CSRF) -> destroy `$_SESSION` + expire cookie -> `303 /login` | Planned (currently `GET /logout`) | `auth-rbac`, `ui-shell` |
+| **Login & session bootstrap** | `GET/POST /login` -> `SecurityController` -> `UserRepository` (`PDO`) -> `password_verify()` -> `session_regenerate_id(true)` + CSRF rotation -> `303 /` | Exists (Argon2id & rate-limit queued) | `auth-rbac`, `ui-shell` |
+| **Safe logout** | `POST /logout` (Authenticated + CSRF) -> destroy `$_SESSION` + expire cookie -> `303 /login` | Exists (`POST /logout` live; nav form queued in `UI-03`) | `auth-rbac`, `ui-shell` |
 | **Resident registration & welcome e-mail** | `GET/POST /register` (CSRF) -> server validation -> `PASSWORD_ARGON2ID` -> `UserRepository` -> `MailService` -> Mailpit (`:1025`) | Planned | `auth-rbac`, `platform-infra` |
 | **Common-room & laundry reservations (Fetch API)** | `/reservations` SSR shell -> `fetch('/api/rooms?...')` + `fetch('/api/reservations', POST/DELETE + X-CSRF-Token)` -> transactional overlap check -> JSON `201`/`204`/`409` -> DOM update | Planned | `reservations`, `ui-shell`, `auth-rbac` |
 | **Admin user management & blocking (Fetch API)** | `/admin/users` SSR shell -> `fetch('/api/admin/users')` + `PATCH /{id}/block` / `DELETE /{id}` (`X-CSRF-Token`) -> RBAC check (`admin`) -> immediate session rejection for blocked user | Planned | `admin-panel`, `auth-rbac`, `ui-shell` |

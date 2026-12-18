@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Container;
+use App\Controller\AppController;
 use App\Controller\DashboardController;
 use App\Controller\LocaleController;
 use App\Controller\SecurityController;
@@ -67,7 +68,7 @@ register_shutdown_function(static function () use ($errorHandler, $requestMethod
 });
 
 try {
-    $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $isHttps = AppController::isHttpsRequest();
 
     session_set_cookie_params([
         'lifetime' => 0,
@@ -83,12 +84,11 @@ try {
 
     $routing = new Routing($container);
 
-    // AUTH-01 switches /, /main to Routing::ACCESS_AUTHENTICATED and /logout to POST + CSRF
-    $routing->get('/', DashboardController::class, 'index', Routing::ACCESS_PUBLIC);
-    $routing->get('/main', DashboardController::class, 'index', Routing::ACCESS_PUBLIC);
+    $routing->get('/', DashboardController::class, 'index', Routing::ACCESS_AUTHENTICATED);
+    $routing->get('/main', DashboardController::class, 'index', Routing::ACCESS_AUTHENTICATED);
     $routing->get('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
     $routing->post('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
-    $routing->get('/logout', SecurityController::class, 'logout', Routing::ACCESS_PUBLIC);
+    $routing->post('/logout', SecurityController::class, 'logout', Routing::ACCESS_AUTHENTICATED);
     $routing->post('/locale', LocaleController::class, 'switch', Routing::ACCESS_PUBLIC);
 
     $routing->dispatch($requestMethod, $requestUri);

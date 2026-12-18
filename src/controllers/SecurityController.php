@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Http\HttpException;
 use App\Repository\DormitoryRepository;
 use App\Repository\UserRepository;
 use App\Service\Translator;
@@ -20,10 +21,14 @@ final class SecurityController extends AppController
 
     public function login(): void
     {
+        if (($this->isGet() || $this->requestMethod() === 'HEAD') && $this->isAuthenticated()) {
+            $this->setNoStoreHeader();
+            $this->redirect('/');
+        }
+
         $dormitories = $this->dormitoryRepository->findAll();
 
         $error = null;
-        $debugPayload = null;
         $oldInput = [
             'dormitory_id' => '',
             'identifier' => '',
@@ -31,11 +36,13 @@ final class SecurityController extends AppController
         ];
 
         if ($this->isPost()) {
-            $csrfToken = (string) ($_POST['csrf_token'] ?? '');
-            $dormitoryIdRaw = (string) ($_POST['dormitory_id'] ?? '');
+            $this->setNoStoreHeader();
+
+            $csrfToken = $_POST['csrf_token'] ?? '';
+            $dormitoryIdRaw = is_string($_POST['dormitory_id'] ?? null) ? $_POST['dormitory_id'] : '';
             $dormitoryId = filter_var($dormitoryIdRaw, FILTER_VALIDATE_INT);
-            $identifier = trim((string) ($_POST['identifier'] ?? ''));
-            $password = (string) ($_POST['password'] ?? '');
+            $identifier = is_string($_POST['identifier'] ?? null) ? trim($_POST['identifier']) : '';
+            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
             $remember = isset($_POST['remember']);
 
             $oldInput = [
@@ -44,28 +51,25 @@ final class SecurityController extends AppController
                 'remember' => $remember,
             ];
 
-            $debugPayload = [
-                'dormitory_id' => $dormitoryId !== false ? $dormitoryId : null,
-                'identifier' => $identifier,
-                'remember' => $remember,
-                'password_provided' => $password !== '',
-            ];
-
-            if (!$this->isCsrfTokenValid($csrfToken)) {
+            if (!is_string($csrfToken) || !$this->isCsrfTokenValid($csrfToken)) {
                 http_response_code(403);
                 $error = $this->trans('auth.error.csrf_expired');
             } elseif ($dormitoryId === false || $dormitoryId <= 0 || $identifier === '' || $password === '') {
+                http_response_code(422);
                 $error = $this->trans('auth.error.missing_fields');
             } else {
                 $user = $this->userRepository->findByDormitoryAndIdentifier($dormitoryId, $identifier);
 
                 if ($user !== null && $user->verifyPassword($password)) {
                     session_regenerate_id(true);
+                    $this->rotateCsrfToken();
                     $_SESSION['user'] = $user->toSessionArray();
 
+                    $this->setNoStoreHeader();
                     $this->redirect('/');
                 }
 
+                http_response_code(401);
                 $error = $this->trans('auth.error.invalid_credentials');
             }
         }
@@ -78,15 +82,20 @@ final class SecurityController extends AppController
             'csrfToken' => $this->csrfToken(),
             'error' => $error,
             'oldInput' => $oldInput,
-            'debugPayload' => $debugPayload,
         ]);
     }
 
     public function logout(): void
     {
-        $_SESSION = [];
-        session_destroy();
+        $this->requireLogin();
 
-        $this->redirect('/login', 302);
+        $csrfToken = $_POST['csrf_token'] ?? '';
+        if (!is_string($csrfToken) || !$this->isCsrfTokenValid($csrfToken)) {
+            throw HttpException::forbidden('csrf_invalid', messageKey: 'error.csrf_invalid');
+        }
+
+        $this->destroySession();
+        $this->setNoStoreHeader();
+        $this->redirect('/login', 303);
     }
 }
