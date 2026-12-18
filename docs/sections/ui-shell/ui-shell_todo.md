@@ -3,12 +3,12 @@
 Section: `ui-shell` (`UI`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-No active task in progress (Phase 2 documentation baseline ready). Next step: UI-01 (move anti-FOUC script before CSS in `layout.html.php` and localize `theme.js`).
+Task completed: UI-01.1 · Branch: `feat/ui-01-anti-fouc-theme` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: UI-02.1 (extract `public/scripts/login.js`, replace `hidden` checkbox with `.sr-only`, wire `aria-invalid`/`aria-describedby`, disable non-MVP SSO placeholders; coordinate with `AUTH-01.2`).
 
 ## Steps
 
 ### UI-01 Anti-FOUC theme bootstrap & dynamic `<html lang>`
-- [ ] UI-01.1 Extract tiny pre-CSS `public/scripts/theme-init.js` and load it **before** `<link rel="stylesheet">` in `public/views/layout.html.php`; load interactive `public/scripts/theme.js` with `defer`, read toggle labels/aria strings from `data-*` attributes, expose `<meta name="csrf-token">`, and bind dynamic `<html lang="...">`
+- [x] UI-01.1 Extract tiny pre-CSS `public/scripts/theme-init.js` and load it **before** `<link rel="stylesheet">` in `public/views/layout.html.php`; load interactive `public/scripts/theme.js` with `defer`, read toggle labels/aria strings from `data-*` attributes, expose `<meta name="csrf-token">`, and bind dynamic `<html lang="...">`
   - Files: `public/views/layout.html.php`, `public/scripts/theme-init.js`, `public/scripts/theme.js`, `public/views/login.html.php`, `public/views/partials/navigation.php`
   - Done when: hard reload in light mode shows zero dark-theme flash (FOUC), theme toggle updates `data-theme` + `localStorage` + `aria-pressed`, and `php -l` passes
   - Depends on: none
@@ -49,6 +49,11 @@ No active task in progress (Phase 2 documentation baseline ready). Next step: UI
 - [ ] **Theme toggle placement on mobile dashboard:** Confirm whether `#theme-toggle` remains in the top navigation bar on mobile (`375px`) alongside the new `PL`/`EN` switcher and logout button without crowding the header (`UI-03`).
 
 ## Handoff log
+### 2026-12-18 · UI-01.1
+- Done: Created pre-CSS anti-FOUC bootstrap `public/scripts/theme-init.js` (`localStorage` + `prefers-color-scheme: light` fallback -> `<html data-theme>`); updated `public/views/layout.html.php` to load `theme-init.js` synchronously before CSS, expose `<meta name="csrf-token">`, load `public/scripts/theme.js` (and optional `$scripts`) with `defer`, and bind dynamic `<html lang="...">`; refactored `public/scripts/theme.js` to read localized toggle labels and ARIA copy strictly from `data-label-*` / `data-aria-to-*` attributes (zero hardcoded strings, `textContent` only, plus cross-tab `storage` sync); updated `#theme-toggle` markup in `public/views/login.html.php` and `public/views/partials/navigation.php` with `aria-pressed="false"`, `aria-hidden="true"` on decorative icon spans, and `Translator`-backed `data-*` attributes; synced `AGENTS.md` and `docs/project-status.md`. Passed `docker compose exec -T php php -l` on all 3 modified PHP templates, `node --check` on both JS files, `ui-standards-reviewer` subagent review (`COMPLIANT`, 0 required changes), and live Chrome DevTools browser verification on `http://localhost:8080/login` and `http://localhost:8080/` (verified pre-CSS `theme-init.js` order, `defer` `theme.js`, `<meta name="csrf-token">`, zero-FOUC reload persistence in light mode, Dark/Light toggle syncing `data-theme`/`light-mode`/`aria-pressed`/`aria-label`, `PL` and `EN` locale switching via `POST /locale`, and zero JS console errors).
+- Next conversation needs to know: Next step in `ui-shell` is `UI-02.1` (coordinate with `AUTH-01.2` for `$debugPayload` removal). `layout.html.php` now already supports an optional `$scripts` array rendered with `defer`, ready for `public/scripts/login.js`. Two optional polish notes from `ui-standards-reviewer`: consider harmonizing `aria-pressed` + dynamic action `aria-label` on `#theme-toggle` during `UI-05`/`UI-06` WCAG audit, and use `[data-theme-toggle]` if `UI-03` ever introduces multiple toggles on one page.
+- Fragile / not covered: Unrelated `GET /favicon.ico` returns `404` (existing asset gap, not introduced by `UI-01.1`); can be addressed when adding shell polish/assets in `UI-04`/`UI-05`.
+
 ### 2026-12-14 · Phase 2 baseline
 - Done: Audited `layout.html.php`, `login.html.php`, `main.html.php`, all 7 dashboard partials, `tokens.css`, `globals.css`, `login.css`, `main.css`, and `theme.js`; documented pre-CSS anti-FOUC plan, legacy Figma Polish CSS class preservation rule, WCAG defects (hidden checkbox, inline JS, missing link focus ring), and `"DS-3 Akropol"` vs `"DS-3 Bartek"` drift.
 - Next conversation needs to know: `UI-01` (anti-FOUC bootstrap before CSS in `layout.html.php` + localized `theme.js`) can be executed independently at any time; `UI-02` coordinates with `AUTH-01.2` (`$debugPayload` removal).
