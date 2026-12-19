@@ -6,7 +6,7 @@ VALUES
     ('DS-4', 'Balon', 'Czyżyny', 'ul. Skarżyńskiego 9', 'Nowoczesna pralnia automatyczna • Ping-pong • Sala wielofunkcyjna')
 ON CONFLICT (code) DO NOTHING;
 
--- Demo passwords (bcrypt):
+-- Demo passwords (PASSWORD_ARGON2ID):
 --   student (123456)       -> student123
 --   porter (portier1)      -> portier123
 --   administration (adm1)  -> admin123
@@ -17,7 +17,7 @@ VALUES
         (SELECT id FROM dormitories WHERE code = 'DS-4'),
         '123456',
         'piotr.katniak@student.pk.edu.pl',
-        '$2y$10$ApmfOVVotRZHCPgedwayee9jUERHOqvsfoR2w4YVXS8zbDLBqYiLm',
+        '$argon2id$v=19$m=65536,t=4,p=1$UnVvYjhLVVNsTW1vbWUwNw$Y0XHHrV4LzDq1lok3VF8Ti857hpyOMoodb4JWfzOGcY',
         'Piotr Kątniak',
         '330',
         'student'
@@ -26,7 +26,7 @@ VALUES
         (SELECT id FROM dormitories WHERE code = 'DS-4'),
         'portier1',
         'portiernia.ds4@pk.edu.pl',
-        '$2y$10$zrGBSQuAbCtDxssmMccSRuQ2Wo0ob802psqv5nt3GA45.Y.zIwfGG',
+        '$argon2id$v=19$m=65536,t=4,p=1$L0tPdHFTNEYwSmJja2FoZA$Hdrsb0WariuORS67VZBcLZhh5klnCSHF0NB1C5D2QFY',
         'Marek Nowak',
         'Portiernia',
         'porter'
@@ -35,7 +35,7 @@ VALUES
         (SELECT id FROM dormitories WHERE code = 'DS-1'),
         'adm1',
         'administracja.osiedle@pk.edu.pl',
-        '$2y$10$dtaeiVYaVH3GkR5qfoSXfeJ/Dga/fOJIC6MkWJ0jF8uRk8VJ8aSb6',
+        '$argon2id$v=19$m=65536,t=4,p=1$NmVEWFhxSThyNlNmdXFQRQ$cPCLYu7NnwyNA2cGIdlTz/1mQrcoD3PmAFB6lOypAmE',
         'Anna Kowalska',
         'Biuro 101',
         'administration'
@@ -44,7 +44,7 @@ VALUES
         (SELECT id FROM dormitories WHERE code = 'DS-4'),
         'root',
         'admin.osiedle@pk.edu.pl',
-        '$2y$10$iQgL.c0QRnykH90Ihyjb0.3UV5sl.7qLAGiyF9HebyHi1OM5p8HKy',
+        '$argon2id$v=19$m=65536,t=4,p=1$QmtObzNOcTZXWGcyT3cwWQ$Jdq44z8I8JoG/2i1FEPybN2LldAzYcv8bKrAByXq4X0',
         'Administrator Systemu',
         NULL,
         'admin'
