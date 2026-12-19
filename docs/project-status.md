@@ -2,7 +2,7 @@
 
 Detailed module-level inventory verified directly against live files in `public/`, `src/`, `docker/`, `.agents/`, and root configuration files. Extracted from [`AGENTS.md`](../AGENTS.md) so the root rule file stays concise.
 
-> **Last verified against codebase:** 2026-12-19 (`AUTH-03.1` complete — pure default-deny `App\Auth\Authorization` + `App\Auth\Caller` covering all 24 actions × 4 roles, authoritative `Routing::enforceAccess()` auth/CSRF/RBAC guard, and `AppController` RBAC/CSRF helpers). Always re-check live files before editing; never import or describe planned modules as existing.
+> **Last verified against codebase:** 2026-12-19 (`RES-05.2` complete — live common-room & laundry reservations SSR + REST `/api/*` JSON + Fetch API `reservations.js` with `SELECT ... FOR UPDATE` and `btree_gist` conflict protection). Always re-check live files before editing; never import or describe planned modules as existing.
 
 ---
 
@@ -80,7 +80,7 @@ Do not import, reference as live, or assume these exist until implemented:
 - **Auth & RBAC (`AUTH`):** Resident registration (`/register`, `AUTH-04`), login rate limiter + input length caps + timing-safe dummy verify + audit log table (`AUTH-05`), and full Security Bingo `A1–E5` PHPUnit test suite (`AUTH-06`).
 - **UI shell (`UI`):** cross-view WCAG hardening (`UI-05`), WCAG 2.1 AA audit report & 5 mobile + 5 desktop README screenshots (`UI-06`).
 - **Domain modules (incremental sections created when started):**
-  - `reservations` (`RES`): Common-room & laundry catalog, room photos, Fetch API booking/cancellation, transactional conflict checks.
+  - `reservations` (`RES`): Implemented (`RES-01`–`RES-05`) — Common-room & laundry catalog, Fetch API booking/cancellation (`ApiReservationController`, `ReservationController`, `ReservationService`, `reservations.js`), `room_booking_rules`, `SELECT ... FOR UPDATE` + `btree_gist` conflict checks. *(Room photo uploads delegated to `ADM-02.1` + `INFRA-07.1`.)*
   - `schedules-info` (`SCH`): Live resident schedule, segment cleaning duties, dormitory directory, announcements, maintenance fault reports with photo upload.
   - `notifications-comms` (`NOTIF`): Resident notification inbox, staff-to-staff operational messages, CRON/Mailpit reminders.
   - `admin-panel` (`ADM`): Admin user management & blocking via Fetch API (`/admin/users`, `/api/admin/users/*`), room/announcement/report moderation.

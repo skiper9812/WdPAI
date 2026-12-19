@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Verified existing schema (`database/migrations/0001..0004`, `docker/db/init/001..003`)
+## 1. Verified existing schema (`database/migrations/0001..0008`, `docker/db/init/001..003`)
 
-Verified line-by-line against `database/migrations/0001_init_dormitories.sql`, `0002_init_users.sql`, `0003_users_blocking.sql`, `0004_users_email_verification.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
+Verified line-by-line against `database/migrations/0001_init_dormitories.sql` through `0008_init_reservations.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
 
 ### `dormitories` (`0001_init_dormitories.sql` / `001_create_dormitories.sql`)
 Catalog of Politechnika Krakowska dormitories in the Czyżyny campus.
@@ -234,8 +234,6 @@ Tables and columns below will be added incrementally through versioned SQL migra
 
 | Table | Purpose | Key FKs & `ON DELETE` policy (Criterion 26) |
 | --- | --- | --- |
-| `common_rooms` | Laundry rooms and recreation spaces bookable across OSPK (`code`, `name`, `category`, `location`, `capacity`, `slot_minutes`, `photo_path`, `is_active`) | `dormitory_id -> dormitories(id) ON DELETE RESTRICT` (cannot drop active dormitory with rooms) |
-| `reservations` | Resident room/laundry bookings (`starts_at`, `ends_at`, `status` `CHECK ('confirmed','cancelled','expired','completed')`, `key_pin`, `reminder_sent_at`, `notes`) | `room_id -> common_rooms(id) ON DELETE RESTRICT`; `user_id -> users(id) ON DELETE CASCADE` (removing an account clears their bookings) |
 | `cleaning_duties` | Segment cleaning roster (`segment`, `due_date`, `status` `CHECK ('pending','completed','verified')`, `completed_at`, `reminder_sent_at`) | `dormitory_id -> dormitories(id) ON DELETE RESTRICT`; `assigned_user_id -> users(id) ON DELETE SET NULL`; `verified_by -> users(id) ON DELETE SET NULL` |
 | `announcements` | Official dormitory or campus-wide notices (`title`, `body`, `category`, `is_pinned`, `published_at`) | `dormitory_id -> dormitories(id) ON DELETE CASCADE` (`NULL` = campus-wide); `author_id -> users(id) ON DELETE SET NULL` (preserve notice history if staff account is removed) |
 | `maintenance_reports` | Resident room/facility fault reports with optional photo attachment (`title`, `description`, `location`, `status` `CHECK ('open','in_progress','resolved','rejected')`, `photo_path`, `resolved_at`) | `dormitory_id -> dormitories(id) ON DELETE RESTRICT`; `reporter_id -> users(id) ON DELETE SET NULL`; `handled_by -> users(id) ON DELETE SET NULL` |
@@ -244,10 +242,10 @@ Tables and columns below will be added incrementally through versioned SQL migra
 | `auth_audit_logs` | Security Bingo `E5` failed/blocked login audit & admin moderation events (`event_type`, `identifier_attempted`, `ip_address`, `user_agent`, `created_at` — **never stores passwords**) | `user_id -> users(id) ON DELETE SET NULL`; `dormitory_id -> dormitories(id) ON DELETE SET NULL` |
 | `cron_runs` | Idempotent CRON execution log (`job_name`, `started_at`, `finished_at`, `status`, `expired_count`, `reminders_sent`, `error_summary`) | None (standalone operational table) |
 
-### Planned PostgreSQL DB objects & invariants (Criterion 25)
-1. **Transactional reservation booking:** `BEGIN` -> `SELECT id FROM common_rooms WHERE id = :room_id AND is_active = TRUE FOR UPDATE` -> overlap check (`status = 'confirmed' AND starts_at < :ends_at AND ends_at > :starts_at`) -> `INSERT` -> `COMMIT` (prevents race-condition double booking; returns `409 Conflict` on overlap). Optionally backed by a PostgreSQL `btree_gist` `EXCLUDE USING gist` constraint as defense-in-depth.
-2. **Trigger function `set_updated_at()`:** Active on `users` (`0003_users_blocking.sql`); reuse the same `BEFORE UPDATE` trigger function on upcoming mutable tables (`common_rooms`, `reservations`, `maintenance_reports`).
-3. **Reporting view `v_active_reservations`:** Joins `reservations`, `common_rooms`, `dormitories`, and `users` for active upcoming reservations used by resident schedules, porter key checks, and CRON reminder queries.
+### Active & planned PostgreSQL DB objects (Criterion 25)
+1. **Transactional reservation booking *(Exists, `RES-02.1`)*:** `BEGIN` -> `SELECT ... FOR UPDATE OF cr` on `common_rooms` -> overlap check + `btree_gist` `excl_reservations_no_overlap` constraint -> `INSERT` -> `COMMIT` (`409 reservation_conflict` on overlap).
+2. **Trigger function `set_updated_at()` *(Exists)*:** Active on `users`, `common_rooms`, `room_booking_rules`, and `reservations`; reuse on upcoming mutable tables (`maintenance_reports`).
+3. **Reporting view `v_active_reservations` *(Exists, `0008_init_reservations.sql`)*:** Joins `reservations`, `common_rooms`, `dormitories`, and `users` for active upcoming reservations used by resident schedules, porter key checks, and CRON reminder queries.
 
 ### Planned Target MVP ERD (Mermaid)
 *(Shows the 10 relational domain tables; standalone operational tables `schema_migrations` [active] and `cron_runs` [planned] have no foreign keys and are documented in the tables above.)*

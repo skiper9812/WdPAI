@@ -64,7 +64,7 @@ Overview of the containerized modular-monolith architecture across sections. Eac
 | **Login & session bootstrap** | `GET/POST /login` -> `SecurityController` -> `AuthService` -> `UserRepository::findForAuthentication()` -> `PASSWORD_ARGON2ID` + transparent rehash + `is_blocked` check -> `session_regenerate_id(true)` + CSRF rotation -> `303 /` | Exists (rate-limit & audit queued in `AUTH-05`) | `auth-rbac`, `ui-shell` |
 | **Safe logout** | `POST /logout` (Authenticated + CSRF) -> `AuthService::destroySession()` (clear `$_SESSION` + expire cookie) -> `303 /login` | Exists | `auth-rbac`, `ui-shell` |
 | **Resident registration & welcome e-mail** | `GET/POST /register` (CSRF) -> server validation -> `PASSWORD_ARGON2ID` -> `UserRepository` -> `MailService` -> Mailpit (`:1025`) | Planned | `auth-rbac`, `platform-infra` |
-| **Common-room & laundry reservations (Fetch API)** | `/reservations` SSR shell -> `fetch('/api/rooms?...')` + `fetch('/api/reservations', POST/DELETE + X-CSRF-Token)` -> transactional overlap check -> JSON `201`/`204`/`409` -> DOM update | Planned | `reservations`, `ui-shell`, `auth-rbac` |
+| **Common-room & laundry reservations (Fetch API)** | `/reservations` SSR shell -> `fetch('/api/rooms?...')` + `fetch('/api/reservations', POST/DELETE + X-CSRF-Token)` -> transactional overlap check -> JSON `201`/`204`/`409` -> DOM update | Exists (`RES-01`–`RES-05`) | `reservations`, `ui-shell`, `auth-rbac` |
 | **Admin user management & blocking (Fetch API)** | `/admin/users` SSR shell -> `fetch('/api/admin/users')` + `PATCH /{id}/block` / `DELETE /{id}` (`X-CSRF-Token`) -> RBAC check (`admin`) -> immediate session rejection for blocked user | Planned | `admin-panel`, `auth-rbac`, `ui-shell` |
 | **Photo uploads (rooms & fault reports)** | Multipart `POST` (CSRF) -> `UploadService` (size, `finfo` MIME, allowlisted extension, random filename) -> uploads volume -> relative path stored in PostgreSQL | Planned | `platform-infra`, `reservations`, `schedules-info` |
 | **CRON reminders & reservation expiry** | Scheduled `php bin/cron-reservations.php` -> expire overdue rows -> query unreminded bookings/duties -> `MailService` -> log run idempotently in `cron_runs` | Planned | `platform-infra`, `notifications-comms`, `reservations` |
@@ -88,7 +88,7 @@ Full ADR table with rejected alternatives lives in [`docs/decisions.md`](./decis
 
 ## 4. Data model & HTTP contracts
 
-- **Physical schema & ERD:** [`docs/database/schema.md`](./database/schema.md) — currently **3 tables** (`dormitories`, `users`, `schema_migrations`) managed via `database/migrations/`, `src/Database/MigrationRunner.php` + `bin/migrate.php`, idempotent `database/seed.sql`, clean-import `database/dump.sql`, and fresh-volume `docker/db/init/001..003`, with planned migrations extending to the full MVP schema.
+- **Physical schema & ERD:** [`docs/database/schema.md`](./database/schema.md) — currently **6 tables** (`dormitories`, `users`, `common_rooms`, `room_booking_rules`, `reservations`, `schema_migrations`) + `v_active_reservations` view managed via `database/migrations/`, `src/Database/MigrationRunner.php` + `bin/migrate.php`, idempotent `database/seed.sql`, clean-import `database/dump.sql`, and fresh-volume `docker/db/init/001..003`, with planned migrations extending to the full MVP schema.
 - **HTTP & API contract:** [`docs/contracts/http-contract.md`](./contracts/http-contract.md) — live verified routes, target SSR/PRG/CSRF rules, and `/api/*` JSON envelope and status code rules.
 
 ---

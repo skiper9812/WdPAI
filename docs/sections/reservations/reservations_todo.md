@@ -3,7 +3,7 @@
 Section: `reservations` (`RES`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task completed: RES-03.1 · Branch: `feat/res-01-backend-reservations` (ready to commit and merge via **Create a merge commit** into `main`) · Next step: `SCH-01` or `RES` follow-up review (`review-and-handoff`).
+Task completed: RES-05.2 · Branch: `fix/res-04-reservations-hardening` (ready to commit and merge via **Create a merge commit** into `main`) · Next step: `INFRA-06.2` (idempotent CRON job `bin/cron-reservations.php`, unblocked for `reservations` expiry & reminders).
 
 ## Steps
 
@@ -25,7 +25,35 @@ Task completed: RES-03.1 · Branch: `feat/res-01-backend-reservations` (ready to
   - Done when: `/reservations` loads live DB rooms & availability, books and cancels slots via Fetch API without page reload, and passes `401`/`403`/`409`/`422` checks
   - Depends on: RES-02.1
 
+### RES-04 Backend RBAC, slot-time consistency, live UI & role views
+- [x] RES-04.1 Fix `buildDaySlots()` past-slot cutoff consistency (`$cursor < $now`), route `scope=dorm` and `reservation_id` visibility through `Authorization::can()`, remove dead `getReservationForCaller()`, standardize `409 reservation_conflict`, wire `DormitoryRepository` + `?dormitory=&category=&room=` in `ReservationController`, and add `GET /rooms/{id}`
+  - Files: `src/Model/Dormitory.php`, `src/Service/ReservationService.php`, `src/controllers/ApiReservationController.php`, `src/controllers/ReservationController.php`, `src/Container.php`, `public/index.php`
+  - Done when: `porter` sees `reservation_id` only for own dorm, `student` `scope=dorm` returns `403`, `/rooms/{id}` returns `303`/`404`, and ongoing slots are marked `past`
+  - Depends on: RES-03.1
+- [x] RES-04.2 Wire `AbortController` + `aria-busy` loading states in `reservations.js`, replace static dorm cards, rules list, and live spotlight with DB data, add `porter`/`administration`/`admin` `scope=dorm` UI + disabled booking state for `porter`, and link dashboard `rooms.php`/`schedule.php` buttons to `/reservations`
+  - Files: `public/views/reservations.html.php`, `public/scripts/reservations.js`, `public/css/reservations.css`, `public/views/partials/rooms.php`, `public/views/partials/schedule.php`, `public/css/main.css`, `lang/pl.php`, `lang/en.php`
+  - Done when: `reservations.js` handles loading/empty/success/error states without race conditions, staff can view/cancel dorm bookings, and dashboard buttons navigate to `/reservations`
+  - Depends on: RES-04.1
+
+### RES-05 Verification, reviews & documentation sync
+- [x] RES-05.1 Run multi-role HTTP checks, ephemeral `database/dump.sql` clean-import smoke test, and `security-auditor`, `contract-checker`, and `ui-standards-reviewer` reviews (fixing CSS token/contrast issues)
+  - Files: `public/css/reservations.css`, `public/scripts/reservations.js`, `public/views/reservations.html.php`, `src/controllers/ApiReservationController.php`
+  - Done when: `dump.sql` imports cleanly on empty DB, all 3 reviewer subagents have 0 open required changes, and `php -l` / `node --check` pass
+  - Depends on: RES-04.2
+- [x] RES-05.2 Create `docs/sections/reservations/{AGENTS.md,architecture.md}`, update `reservations_todo.md`, and sync `http-contract.md`, `schema.md`, `project-status.md`, `architecture.md`, and `AGENTS.md`
+  - Files: `docs/sections/reservations/{AGENTS.md,architecture.md,reservations_todo.md}`, `docs/contracts/http-contract.md`, `docs/database/schema.md`, `docs/project-status.md`, `docs/architecture.md`, `AGENTS.md`
+  - Done when: all contracts, schema docs, and section docs match live `RES` code
+  - Depends on: RES-05.1
+
+## Open questions
+- [x] **Room photo uploads (Criterion 34):** Delegated to `ADM-02.1` (`/admin/rooms` in `docs/sections/admin-panel/admin-panel_todo.md`) and `INFRA-07.1` (`UploadService`).
+- [ ] **Staff key-handover status (`completed` vs `confirmed`):** Confirm during `ADM-02` / `SCH` whether porters need a dedicated "Key handed over / Completed" button on `/reservations` or if `INFRA-06.2` CRON expiry + `DELETE` cancellation suffices for MVP.
+
 ## Handoff log
+### 2026-12-19 · RES-04 & RES-05
+- Done: Completed `RES-04.1` (fixed `buildDaySlots()` `$cursor < $now` past-slot consistency, enforced `Authorization::can()` for `scope=dorm` and `reservation_id` visibility, removed dead `getReservationForCaller()`, standardized `409 reservation_conflict`, added `Dormitory::toArray()`, wired `?dormitory=&category=&room=` in `ReservationController`, and added `GET /rooms/{id}`), `RES-04.2` (added `AbortController` + `aria-busy` loading states in `reservations.js`, DB-backed `dormCards`/`rules`/`liveSpotlight`, `porter`/`staff` `scope=dorm` UI + disabled booking state for `porter`, `08:00 - 22:00` hours, and dashboard links in `rooms.php`/`schedule.php`), `RES-05.1` (fixed `reservations.css` `--bg-card` / `--status-error-*` / selected badge contrast, `reservations.js` scope-tab error surfacing, SSR `$canBookFlag` gating, and `ApiReservationController` `400` on invalid `scope`), and `RES-05.2` (created `docs/sections/reservations/{AGENTS.md,architecture.md}` and synced `http-contract.md`, `schema.md`, `project-status.md`, `architecture.md`, and `AGENTS.md`).
+- Verified: `php -l` on all touched PHP files, `node --check public/scripts/reservations.js`, PL/EN `546`/`546` parity, live HTTP checks (`401`/`303`/`404`/`400`/`403`/`201`/`409`/`204` across `student` and `porter`), ephemeral `database/dump.sql` clean-import smoke test (`4|47|15|15`), and `security-auditor` (`PASS`), `contract-checker` (`CONSISTENT`), and `ui-standards-reviewer` (3 required CSS fixes applied and re-linted).
+- Next conversation needs to know: `INFRA-06.2` (`bin/cron-reservations.php`) can now proceed on `reservations` (`v_active_reservations`, `reminder_sent_at`, `status = 'expired'`). Note `cleaning_duties` (`SCH`) is not yet created, so `INFRA-06.2` should handle reservation expiry/reminders cleanly and leave duty reminders guarded or queued for `SCH`.
 ### 2026-12-19 · RES-03.1
 - Done: Implemented `src/controllers/ApiReservationController.php` (`GET /api/rooms`, `GET /api/rooms/{id}`, `GET /api/reservations`, `POST /api/reservations`, `DELETE /api/reservations/{id}`) registered in `src/Container.php` and `public/index.php` with `X-CSRF-Token` validation and server-side RBAC/ownership checks. Updated `src/controllers/ReservationController.php` and `public/views/reservations.html.php` to render live DB rooms, day tabs, slots, and active user reservations (removing mock catalog/slots), added `.res-my-*` styles to `public/css/reservations.css` and PL/EN keys to `lang/{pl,en}.php`, rewired `public/scripts/reservations.js` to live Fetch API calls using `textContent`/`createElement` only, and updated `docs/contracts/http-contract.md`.
 - Verified: `docker compose exec -T php php -l` passed on all 7 touched PHP files; end-to-end HTTP checks against `http://localhost:8080` verified unauthenticated `401`, student login `303`, `/reservations` `200`, `GET /api/rooms` `200`, `GET /api/rooms/{id}` `200`, missing `X-CSRF-Token` `403`, invalid payload `422`, `POST /api/reservations` `201`, rule limit `422`, `GET /api/reservations?scope=dorm` as student `403`, `GET /api/reservations?scope=mine` `200`, and `DELETE /api/reservations/{id}` `204`.
