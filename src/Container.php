@@ -12,6 +12,7 @@ use App\Database\MigrationRunner;
 use App\Http\ErrorHandler;
 use App\Repository\DormitoryRepository;
 use App\Repository\UserRepository;
+use App\Service\AuthService;
 use App\Service\Translator;
 use Closure;
 use PDO;
@@ -56,6 +57,13 @@ final class Container
         );
 
         $container->singleton(
+            AuthService::class,
+            static fn (self $c): AuthService => new AuthService(
+                $c->get(UserRepository::class),
+            ),
+        );
+
+        $container->singleton(
             Translator::class,
             static fn (): Translator => new Translator(dirname(__DIR__) . '/lang'),
         );
@@ -63,7 +71,7 @@ final class Container
         $container->singleton(
             DashboardController::class,
             static fn (self $c): DashboardController => new DashboardController(
-                $c->get(UserRepository::class),
+                $c->get(AuthService::class),
                 $c->get(Translator::class),
             ),
         );
@@ -83,7 +91,7 @@ final class Container
             SecurityController::class,
             static fn (self $c): SecurityController => new SecurityController(
                 $c->get(DormitoryRepository::class),
-                $c->get(UserRepository::class),
+                $c->get(AuthService::class),
                 $c->get(Translator::class),
             ),
         );

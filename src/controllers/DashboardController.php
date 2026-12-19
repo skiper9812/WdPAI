@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Repository\UserRepository;
+use App\Service\AuthService;
 use App\Service\Translator;
 
 final class DashboardController extends AppController
 {
     public function __construct(
-        private readonly UserRepository $userRepository,
+        private readonly AuthService $authService,
         Translator $translator,
     ) {
         parent::__construct($translator);
@@ -20,11 +20,8 @@ final class DashboardController extends AppController
     {
         $this->requireLogin();
 
-        $userId = (int) ($_SESSION['user']['id'] ?? 0);
-        $user = $userId > 0 ? $this->userRepository->findById($userId) : null;
-
+        $user = $this->authService->currentPrincipal();
         if ($user === null) {
-            $this->destroySession();
             $this->setNoStoreHeader();
             $this->redirect('/login', 303);
         }

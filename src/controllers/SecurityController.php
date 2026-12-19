@@ -6,14 +6,14 @@ namespace App\Controller;
 
 use App\Http\HttpException;
 use App\Repository\DormitoryRepository;
-use App\Repository\UserRepository;
+use App\Service\AuthService;
 use App\Service\Translator;
 
 final class SecurityController extends AppController
 {
     public function __construct(
         private readonly DormitoryRepository $dormitoryRepository,
-        private readonly UserRepository $userRepository,
+        private readonly AuthService $authService,
         Translator $translator,
     ) {
         parent::__construct($translator);
@@ -22,8 +22,15 @@ final class SecurityController extends AppController
     public function login(): void
     {
         if (($this->isGet() || $this->requestMethod() === 'HEAD') && $this->isAuthenticated()) {
+            $sessionState = $this->authService->revalidateSession();
             $this->setNoStoreHeader();
-            $this->redirect('/');
+
+            if ($sessionState['status'] === AuthService::SESSION_VALID) {
+                $this->redirect('/');
+            }
+
+            // Session was destroyed for a blocked or missing user; redirect to start a clean CSRF session.
+            $this->redirect('/login');
         }
 
         $dormitories = $this->dormitoryRepository->findAll();
@@ -68,20 +75,24 @@ final class SecurityController extends AppController
                     $invalidFields[] = 'password';
                 }
             } else {
-                $user = $this->userRepository->findByDormitoryAndIdentifier($dormitoryId, $identifier);
+                $authResult = $this->authService->authenticate($dormitoryId, $identifier, $password);
 
-                if ($user !== null && $user->verifyPassword($password)) {
-                    session_regenerate_id(true);
-                    $this->rotateCsrfToken();
-                    $_SESSION['user'] = $user->toSessionArray();
+                if ($authResult->isAuthenticated() && $authResult->user !== null) {
+                    $this->authService->establishSession($authResult->user);
 
                     $this->setNoStoreHeader();
                     $this->redirect('/');
                 }
 
-                http_response_code(401);
-                $error = $this->trans('auth.error.invalid_credentials');
-                $invalidFields = ['dormitory_id', 'identifier', 'password'];
+                if ($authResult->isBlocked()) {
+                    unset($_SESSION['user']);
+                    http_response_code(403);
+                    $error = $this->trans('error.account_blocked');
+                } else {
+                    http_response_code(401);
+                    $error = $this->trans('auth.error.invalid_credentials');
+                    $invalidFields = ['dormitory_id', 'identifier', 'password'];
+                }
             }
         }
 
@@ -107,7 +118,7 @@ final class SecurityController extends AppController
             throw HttpException::forbidden('csrf_invalid', messageKey: 'error.csrf_invalid');
         }
 
-        $this->destroySession();
+        $this->authService->destroySession();
         $this->setNoStoreHeader();
         $this->redirect('/login', 303);
     }
