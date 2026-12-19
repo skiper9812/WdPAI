@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Auth\Authorization;
+use App\Controller\ApiReservationController;
 use App\Controller\DashboardController;
 use App\Controller\DefaultController;
 use App\Controller\LocaleController;
@@ -118,6 +119,15 @@ final class Container
             ReservationController::class,
             static fn (self $c): ReservationController => new ReservationController(
                 $c->get(AuthService::class),
+                $c->get(ReservationService::class),
+                $c->get(Translator::class),
+                $c->get(Authorization::class),
+            ),
+        );
+        $container->singleton(
+            ApiReservationController::class,
+            static fn (self $c): ApiReservationController => new ApiReservationController(
+                $c->get(ReservationService::class),
                 $c->get(Translator::class),
                 $c->get(Authorization::class),
             ),
