@@ -76,7 +76,7 @@ Tracked in the initial section backlogs (`platform-infra`, `auth-rbac`, `ui-shel
 
 Do not import, reference as live, or assume these exist until implemented:
 
-- **Platform & infra (`INFRA`):** `MailService` (SMTP/Mailpit), idempotent CRON job (`bin/cron-reservations.php`), `UploadService` + Docker upload volume, PHPUnit (`require-dev`, Phase 4), `compose.production.yaml` + `Caddyfile`, full 14-section `README.md`.
+- **Platform & infra (`INFRA`):** idempotent CRON job (`bin/cron-reservations.php`), `UploadService` + Docker upload volume, PHPUnit (`require-dev`, Phase 4), `compose.production.yaml` + `Caddyfile`, full 14-section `README.md`. *(Implemented: `MailService` custom PHP socket SMTP client wired in `Container`.)*
 - **Auth & RBAC (`AUTH`):** Resident registration (`/register`, `AUTH-04`), login rate limiter + input length caps + timing-safe dummy verify + audit log table (`AUTH-05`), and full Security Bingo `A1–E5` PHPUnit test suite (`AUTH-06`).
 - **UI shell (`UI`):** cross-view WCAG hardening (`UI-05`), WCAG 2.1 AA audit report & 5 mobile + 5 desktop README screenshots (`UI-06`).
 - **Domain modules (incremental sections created when started):**

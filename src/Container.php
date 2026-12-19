@@ -14,6 +14,7 @@ use App\Http\ErrorHandler;
 use App\Repository\DormitoryRepository;
 use App\Repository\UserRepository;
 use App\Service\AuthService;
+use App\Service\MailService;
 use App\Service\Translator;
 use Closure;
 use PDO;
@@ -72,6 +73,11 @@ final class Container
         $container->singleton(
             Translator::class,
             static fn (): Translator => new Translator(dirname(__DIR__) . '/lang'),
+        );
+
+        $container->singleton(
+            MailService::class,
+            static fn (): MailService => MailService::fromEnv(),
         );
 
         $container->singleton(
