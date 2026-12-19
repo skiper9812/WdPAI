@@ -3,7 +3,7 @@
 Section: `reservations` (`RES`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task completed: RES-01.1 · Branch: `feat/res-01-backend-reservations` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: `RES-02.1` (implement `CommonRoom`, `Reservation`, `CommonRoomRepository`, `ReservationRepository`, and transactional `ReservationService`).
+Task completed: RES-02.1 · Branch: `feat/res-01-backend-reservations` (continue or merge via **Create a merge commit** before `RES-03.1`) · Next step: `RES-03.1` (implement `/api/rooms`, `/api/reservations`, `/api/reservations/{id}`, and wire `public/scripts/reservations.js`).
 
 ## Steps
 
@@ -14,7 +14,7 @@ Task completed: RES-01.1 · Branch: `feat/res-01-backend-reservations` (create b
   - Depends on: `INFRA-04.1`
 
 ### RES-02 Domain models, repositories & transactional booking service
-- [ ] RES-02.1 Implement `CommonRoom`, `Reservation`, `CommonRoomRepository`, `ReservationRepository`, and `ReservationService` (evaluating configurable `room_booking_rules` — max duration/daily limits and cross-dormitory restrictions like own-dorm-only laundry — plus per-slot availability filtering and `SELECT ... FOR UPDATE` conflict transactions returning `409` / `422`)
+- [x] RES-02.1 Implement `CommonRoom`, `Reservation`, `CommonRoomRepository`, `ReservationRepository`, and `ReservationService` (evaluating configurable `room_booking_rules` — max duration/daily limits and cross-dormitory restrictions like own-dorm-only laundry — plus per-slot availability filtering and `SELECT ... FOR UPDATE` conflict transactions returning `409` / `422`)
   - Files: `src/Model/CommonRoom.php`, `src/Model/Reservation.php`, `src/Repository/CommonRoomRepository.php`, `src/Repository/ReservationRepository.php`, `src/Service/ReservationService.php`, `src/Container.php`
   - Done when: room queries compute live per-day availability (`available`, `full`, `maintenance`), booking creation enforces all active room/category rules, and concurrent bookings are transactionally safe against double-booking
   - Depends on: RES-01.1
@@ -26,6 +26,11 @@ Task completed: RES-01.1 · Branch: `feat/res-01-backend-reservations` (create b
   - Depends on: RES-02.1
 
 ## Handoff log
+### 2026-12-19 · RES-02.1
+- Done: Implemented `src/Model/CommonRoom.php` and `src/Model/Reservation.php`, `src/Repository/CommonRoomRepository.php` (`findAllFiltered`, `findById`, `findByIdForUpdate`, `findByCode`, `findEffectiveRulesForRoom`) and `src/Repository/ReservationRepository.php` (`findById`, `findByIdForUpdate`, `findFiltered`, batch `findConfirmedForRoomsInRange`, `hasOverlappingConfirmedBooking`, `sumUserConfirmedMinutesInRange`, `countUserConfirmedBookingsInRange`, `create`, `cancel`), and `src/Service/ReservationService.php` (live per-day availability computation across `available`/`full`/`maintenance`, `Europe/Warsaw` 08:00–22:00 slot generation, `room_booking_rules` enforcement including `restrict_to_resident_dormitory`, `max_duration_hours`, `max_daily_hours`, `max_weekly_bookings`, `min_advance_minutes`, `max_advance_days`, and `SELECT ... FOR UPDATE` transactional booking/cancellation with `409`/`422` `HttpException` mapping). Registered repositories and service in `src/Container.php` and added PL/EN error keys to `lang/pl.php` and `lang/en.php`.
+- Verified: `php -l` passed on all 8 touched PHP files; live PDO integration check in the `php` container verified `listRooms()` (`47` rooms: `42` available, `2` full, `3` maintenance; `10` DS-4 laundry rooms), cross-dorm laundry `422`, maintenance `409`, max-duration `422`, valid booking creation with 4-digit PIN, overlap conflict `409`, cancellation, and cleanup.
+- Next conversation needs to know: `RES-03.1` (`/api/rooms`, `/api/reservations`, `/api/reservations/{id}` + `reservations.js` wiring) is now unblocked.
+
 ### 2026-12-19 · RES-01.1
 - Done: Added PostgreSQL 18 migrations `database/migrations/0007_init_common_rooms.sql` (`common_rooms`, `room_booking_rules`, `set_updated_at()` triggers, partial unique rule indexes) and `database/migrations/0008_init_reservations.sql` (`btree_gist` extension, `reservations` with `excl_reservations_no_overlap` exclusion constraint on `(room_id, tstzrange(starts_at, ends_at, '[)')) WHERE (status = 'confirmed')`, and `v_active_reservations` reporting view). Extended `database/seed.sql` idempotently with 47 common rooms (7 recreation/study + 10 laundry rooms per DS-1..DS-4, 3 in `maintenance`), 15 category `room_booking_rules` (including `restrict_to_resident_dormitory` for `laundry`), and 15 sample confirmed reservations (full-day today slots for `ds4-laundry-4` and `ds1-laundry-2` + 1 upcoming student booking). Verified repeated `bin/migrate.php --seed` idempotency, PDO counts (`47` rooms, `15` rules, `15` reservations), `SQLSTATE 23P01` exclusion rejection on overlapping confirmed slots, exported UTF-8 `database/dump.sql`, and synced `docs/database/schema.md`.
 - Next conversation needs to know: Create branch `feat/res-01-backend-reservations` from `main` before committing (or continue `RES-02.1` on it). `RES-02.1` (`CommonRoom`, `Reservation`, repositories, and transactional `ReservationService`) is now unblocked.
