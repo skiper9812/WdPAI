@@ -8,6 +8,7 @@ use App\Controller\DashboardController;
 use App\Controller\DefaultController;
 use App\Controller\LocaleController;
 use App\Controller\SecurityController;
+use App\Database\MigrationRunner;
 use App\Http\ErrorHandler;
 use App\Repository\DormitoryRepository;
 use App\Repository\UserRepository;
@@ -35,6 +36,15 @@ final class Container
         $container = new self();
 
         $container->singleton(PDO::class, static fn (): PDO => Database::createConnection());
+
+        $container->singleton(
+            MigrationRunner::class,
+            static fn (self $c): MigrationRunner => new MigrationRunner(
+                $c->get(PDO::class),
+                dirname(__DIR__) . '/database/migrations',
+                dirname(__DIR__) . '/database/seed.sql',
+            ),
+        );
 
         $container->singleton(
             DormitoryRepository::class,

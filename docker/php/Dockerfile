@@ -33,6 +33,8 @@ RUN sed -i 's/\r$//' /usr/local/bin/portal-entrypoint.sh \
     && chmod +x /usr/local/bin/portal-entrypoint.sh
 
 COPY composer.json composer.lock ./
+COPY bin ./bin
+COPY database/migrations ./database/migrations
 COPY lang ./lang
 COPY public ./public
 COPY src ./src
