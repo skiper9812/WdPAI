@@ -701,3 +701,44 @@ body.light-mode .ikona-ksiezyc {
     animation: none;
   }
 }
+
+/* Reusable themed scrollbar for scrollable containers */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-action) var(--bg-soft);
+}
+
+[data-theme="light"] .custom-scrollbar,
+body.light-mode .custom-scrollbar {
+  scrollbar-color: var(--text-muted) var(--bg-soft);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background-color: var(--bg-soft);
+  border-radius: 999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--bg-action);
+  border-radius: 999px;
+  border: 2px solid var(--bg-soft);
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-muted);
+}
+
+[data-theme="light"] .custom-scrollbar::-webkit-scrollbar-thumb,
+body.light-mode .custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--text-muted);
+}
+
+[data-theme="light"] .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+body.light-mode .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--accent-navy);
+}

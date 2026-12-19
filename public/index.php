@@ -7,6 +7,7 @@ use App\Container;
 use App\Controller\AppController;
 use App\Controller\DashboardController;
 use App\Controller\LocaleController;
+use App\Controller\ReservationController;
 use App\Controller\SecurityController;
 use App\Http\ErrorHandler;
 use App\Routing;
@@ -94,6 +95,10 @@ try {
     $routing->get('/main', DashboardController::class, 'index', [
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_DASHBOARD_VIEW,
+    ]);
+    $routing->get('/reservations', ReservationController::class, 'index', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'action' => Authorization::ACTION_ROOM_READ,
     ]);
     $routing->get('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
     $routing->post('/login', SecurityController::class, 'login', [
