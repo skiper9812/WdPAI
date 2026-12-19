@@ -100,6 +100,8 @@ try {
         'mode' => Routing::ACCESS_PUBLIC,
         'csrf' => false, // Validated inline in SecurityController::login() to render 403 form error.
     ]);
+    $routing->get('/register', SecurityController::class, 'register', Routing::ACCESS_PUBLIC);
+    $routing->post('/register', SecurityController::class, 'register', Routing::ACCESS_PUBLIC);
     $routing->post('/logout', SecurityController::class, 'logout', [
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_AUTH_LOGOUT,
