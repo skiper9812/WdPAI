@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Auth\Authorization;
 use App\Service\AuthService;
 use App\Service\Translator;
 
@@ -12,13 +13,14 @@ final class DashboardController extends AppController
     public function __construct(
         private readonly AuthService $authService,
         Translator $translator,
+        ?Authorization $authorization = null,
     ) {
-        parent::__construct($translator);
+        parent::__construct($translator, $authorization);
     }
 
     public function index(): void
     {
-        $this->requireLogin();
+        $this->authorize(Authorization::ACTION_DASHBOARD_VIEW);
 
         $user = $this->authService->currentPrincipal();
         if ($user === null) {

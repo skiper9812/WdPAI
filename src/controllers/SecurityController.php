@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Http\HttpException;
+use App\Auth\Authorization;
 use App\Repository\DormitoryRepository;
 use App\Service\AuthService;
 use App\Service\Translator;
@@ -15,8 +15,9 @@ final class SecurityController extends AppController
         private readonly DormitoryRepository $dormitoryRepository,
         private readonly AuthService $authService,
         Translator $translator,
+        ?Authorization $authorization = null,
     ) {
-        parent::__construct($translator);
+        parent::__construct($translator, $authorization);
     }
 
     public function login(): void
@@ -111,12 +112,8 @@ final class SecurityController extends AppController
 
     public function logout(): void
     {
-        $this->requireLogin();
-
-        $csrfToken = $_POST['csrf_token'] ?? '';
-        if (!is_string($csrfToken) || !$this->isCsrfTokenValid($csrfToken)) {
-            throw HttpException::forbidden('csrf_invalid', messageKey: 'error.csrf_invalid');
-        }
+        $this->authorize(Authorization::ACTION_AUTH_LOGOUT);
+        $this->requireFormCsrf();
 
         $this->authService->destroySession();
         $this->setNoStoreHeader();

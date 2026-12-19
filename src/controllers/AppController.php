@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Auth\Authorization;
+use App\Auth\Caller;
 use App\Http\HttpException;
 use App\Routing;
 use App\Service\Translator;
@@ -17,6 +19,8 @@ abstract class AppController
 {
     private const DEFAULT_MAX_JSON_BYTES = 65536;
 
+    private readonly Authorization $authorization;
+
     private string $requestMethod = '';
 
     private string $requestPath = '/';
@@ -24,9 +28,18 @@ abstract class AppController
     /** @var array<string, mixed> */
     private array $queryParams = [];
 
+    private ?Caller $caller = null;
+
     public function __construct(
         private readonly Translator $translator,
+        ?Authorization $authorization = null,
     ) {
+        $this->authorization = $authorization ?? new Authorization();
+    }
+
+    protected function authorization(): Authorization
+    {
+        return $this->authorization;
     }
 
     protected function translator(): Translator
@@ -48,15 +61,88 @@ abstract class AppController
     }
 
     /**
-     * Inject parsed HTTP request metadata from the router before action invocation.
+     * Inject parsed HTTP request metadata and verified caller principal from the router
+     * before action invocation.
      *
      * @param array<string, mixed> $queryParams
      */
-    public function setRequestContext(string $method, string $path, array $queryParams): void
-    {
+    public function setRequestContext(
+        string $method,
+        string $path,
+        array $queryParams,
+        ?Caller $caller = null,
+    ): void {
         $this->requestMethod = strtoupper($method);
         $this->requestPath = $path;
         $this->queryParams = $queryParams;
+        $this->caller = $caller;
+    }
+
+    protected function caller(): ?Caller
+    {
+        return $this->caller;
+    }
+
+    protected function requireCaller(): Caller
+    {
+        if ($this->caller === null) {
+            throw HttpException::unauthenticated();
+        }
+
+        if (!$this->caller->isActive()) {
+            if ($this->caller->isBlocked) {
+                if ($this->isApiRequest()) {
+                    throw HttpException::forbidden(
+                        'account_blocked',
+                        messageKey: 'error.account_blocked',
+                    );
+                }
+
+                throw HttpException::unauthenticated(messageKey: 'error.account_blocked');
+            }
+
+            throw HttpException::forbidden();
+        }
+
+        $this->setNoStoreHeader();
+
+        return $this->caller;
+    }
+
+    /**
+     * @param array<string, mixed> $resource
+     */
+    protected function can(string $action, array $resource = []): bool
+    {
+        return $this->caller !== null
+            && $this->authorization->can($this->caller, $action, $resource);
+    }
+
+    /**
+     * Enforce default-deny RBAC and resource ownership server-side.
+     *
+     * @param array<string, mixed> $resource
+     */
+    protected function authorize(string $action, array $resource = []): Caller
+    {
+        $caller = $this->requireCaller();
+
+        if (!$this->authorization->can($caller, $action, $resource)) {
+            throw HttpException::forbidden();
+        }
+
+        return $caller;
+    }
+
+    protected function requireRole(string ...$roles): Caller
+    {
+        $caller = $this->requireCaller();
+
+        if ($roles === [] || !$caller->hasRole(...$roles)) {
+            throw HttpException::forbidden();
+        }
+
+        return $caller;
     }
 
     protected function requestMethod(): string
@@ -239,16 +325,7 @@ abstract class AppController
 
     protected function requireLogin(): void
     {
-        if (!$this->isAuthenticated()) {
-            if ($this->isApiRequest()) {
-                throw HttpException::unauthenticated();
-            }
-
-            $this->setNoStoreHeader();
-            $this->redirect('/login');
-        }
-
-        $this->setNoStoreHeader();
+        $this->requireCaller();
     }
 
     protected function csrfToken(): string
@@ -260,45 +337,7 @@ abstract class AppController
         return (string) $_SESSION['csrf_token'];
     }
 
-    protected function rotateCsrfToken(): string
-    {
-        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-
-        return $_SESSION['csrf_token'];
-    }
-
-    protected function destroySession(): void
-    {
-        $_SESSION = [];
-
-        if (filter_var(ini_get('session.use_cookies'), FILTER_VALIDATE_BOOLEAN)) {
-            $sessionName = session_name();
-            if (is_string($sessionName) && $sessionName !== '') {
-                $params = session_get_cookie_params();
-                $cookieOptions = [
-                    'expires' => time() - 42000,
-                    'path' => $params['path'],
-                    'domain' => $params['domain'],
-                    'secure' => (bool) $params['secure'],
-                    'httponly' => (bool) $params['httponly'],
-                ];
-
-                if ($params['samesite'] !== '') {
-                    $cookieOptions['samesite'] = $params['samesite'];
-                }
-
-                if (!headers_sent()) {
-                    setcookie($sessionName, '', $cookieOptions);
-                }
-            }
-        }
-
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_destroy();
-        }
-    }
-
-    protected function isCsrfTokenValid(string $token): bool
+    public static function verifyCsrfToken(string $token): bool
     {
         return isset($_SESSION['csrf_token'])
             && is_string($_SESSION['csrf_token'])
@@ -306,9 +345,27 @@ abstract class AppController
             && hash_equals($_SESSION['csrf_token'], $token);
     }
 
+    protected function isCsrfTokenValid(string $token): bool
+    {
+        return self::verifyCsrfToken($token);
+    }
+
     protected function csrfHeaderToken(): string
     {
-        return (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        $rawToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+
+        return is_string($rawToken) ? $rawToken : '';
+    }
+
+    protected function requireFormCsrf(): void
+    {
+        $rawToken = $_POST['csrf_token'] ?? '';
+        if (!is_string($rawToken) || !$this->isCsrfTokenValid($rawToken)) {
+            throw HttpException::forbidden(
+                'csrf_invalid',
+                messageKey: 'error.csrf_invalid',
+            );
+        }
     }
 
     protected function requireApiCsrf(): void
@@ -319,6 +376,17 @@ abstract class AppController
                 messageKey: 'error.csrf_invalid',
             );
         }
+    }
+
+    protected function requireCsrf(): void
+    {
+        if ($this->isApiRequest()) {
+            $this->requireApiCsrf();
+
+            return;
+        }
+
+        $this->requireFormCsrf();
     }
 
     /**
@@ -536,10 +604,10 @@ abstract class AppController
             ? $roomLabel . ' • ' . $dormitoryLabel
             : ($dormitoryLabel !== '' ? $dormitoryLabel : $roomLabel);
 
-        $role = (string) ($rawUser['role'] ?? 'student');
-        $roleKey = in_array($role, ['student', 'porter', 'administration', 'admin'], true)
+        $role = (string) ($rawUser['role'] ?? Caller::ROLE_STUDENT);
+        $roleKey = in_array($role, Caller::CANONICAL_ROLES, true)
             ? $role
-            : 'student';
+            : Caller::ROLE_STUDENT;
 
         return [
             'id' => isset($rawUser['id']) ? (int) $rawUser['id'] : 0,
@@ -551,8 +619,16 @@ abstract class AppController
             'role' => $role,
             'role_label' => $this->trans('role.' . $roleKey),
             'status_badge' => $this->trans('greeting.status_' . $roleKey),
-            'is_staff' => in_array($role, ['porter', 'administration', 'admin'], true),
-            'can_access_admin_panel' => in_array($role, ['administration', 'admin'], true),
+            'is_staff' => in_array(
+                $role,
+                [Caller::ROLE_PORTER, Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+                true,
+            ),
+            'can_access_admin_panel' => in_array(
+                $role,
+                [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+                true,
+            ),
             'dormitory_id' => isset($rawUser['dormitory_id']) ? (int) $rawUser['dormitory_id'] : 0,
             'dormitory_code' => $dormitoryCode,
             'dormitory_name' => $dormitoryName,
