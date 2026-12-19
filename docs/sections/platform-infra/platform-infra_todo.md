@@ -63,7 +63,7 @@ Task completed: INFRA-06.1 · Branch: `feat/infra-06-mail-service` (create branc
 
 ## Open questions
 - [x] Confirm SMTP transport implementation for `MailService`: custom PHP socket SMTP client (no external packages) against Mailpit (`mailpit:1025` in dev), per owner decision (`https://ii.pk.edu.pl/~awidlak/content/45`).
-- [ ] Confirm CRON scheduling topology in Docker Compose: separate lightweight `cron` service using the built `php` image running `crond -f` vs host/VPS crontab calling `docker compose exec -T php php bin/cron-reservations.php` (Owner decision needed before `INFRA-06.2`).
+- [x] Confirm CRON scheduling topology in Docker Compose: separate lightweight `cron` service using the built `php` image running `crond -f` (decided by owner before `RES-01.1` / `INFRA-06.2`).
 - [ ] Confirm public deployment target (VPS provider + domain for `Caddyfile` automatic HTTPS) before `INFRA-09.1`.
 
 ## Handoff log
