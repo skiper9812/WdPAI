@@ -26,6 +26,7 @@ final class UserRepository extends Repository
                 users.role,
                 users.is_blocked,
                 users.email_verified_at,
+                users.session_version,
                 dormitories.code AS dormitory_code,
                 dormitories.name AS dormitory_name,
                 dormitories.campus AS dormitory_campus
@@ -60,6 +61,7 @@ final class UserRepository extends Repository
                 users.role,
                 users.is_blocked,
                 users.email_verified_at,
+                users.session_version,
                 dormitories.code AS dormitory_code,
                 dormitories.name AS dormitory_name,
                 dormitories.campus AS dormitory_campus
@@ -199,6 +201,200 @@ final class UserRepository extends Repository
     }
 
     /**
+     * Find an active, verified account by e-mail for password reset requests.
+     * Strictly omits password_hash (Security Bingo C5).
+     */
+    public function findActiveAccountByEmail(string $email): ?User
+    {
+        $statement = $this->connection->prepare(
+            'SELECT
+                users.id,
+                users.dormitory_id,
+                users.identifier,
+                users.email,
+                users.full_name,
+                users.room_number,
+                users.role,
+                users.is_blocked,
+                users.email_verified_at,
+                users.session_version,
+                dormitories.code AS dormitory_code,
+                dormitories.name AS dormitory_name,
+                dormitories.campus AS dormitory_campus
+             FROM users
+             INNER JOIN dormitories ON dormitories.id = users.dormitory_id
+             WHERE LOWER(users.email) = LOWER(:email)
+               AND users.is_blocked = FALSE
+               AND users.email_verified_at IS NOT NULL
+             LIMIT 1',
+        );
+        $statement->bindValue(':email', $email, PDO::PARAM_STR);
+        $statement->execute();
+
+        $row = $statement->fetch();
+
+        return $row === false ? null : $this->mapUser($row, includePasswordHash: false);
+    }
+
+    /**
+     * Find an active, verified account by dormitory + identifier for magic-link login.
+     * Strictly omits password_hash (Security Bingo C5).
+     */
+    public function findActiveAccountForMagicLogin(int $dormitoryId, string $identifier): ?User
+    {
+        $statement = $this->connection->prepare(
+            'SELECT
+                users.id,
+                users.dormitory_id,
+                users.identifier,
+                users.email,
+                users.full_name,
+                users.room_number,
+                users.role,
+                users.is_blocked,
+                users.email_verified_at,
+                users.session_version,
+                dormitories.code AS dormitory_code,
+                dormitories.name AS dormitory_name,
+                dormitories.campus AS dormitory_campus
+             FROM users
+             INNER JOIN dormitories ON dormitories.id = users.dormitory_id
+             WHERE users.dormitory_id = :dormitory_id
+               AND users.identifier = :identifier
+               AND users.email IS NOT NULL
+               AND users.is_blocked = FALSE
+               AND users.email_verified_at IS NOT NULL
+             LIMIT 1',
+        );
+        $statement->bindValue(':dormitory_id', $dormitoryId, PDO::PARAM_INT);
+        $statement->bindValue(':identifier', $identifier, PDO::PARAM_STR);
+        $statement->execute();
+
+        $row = $statement->fetch();
+
+        return $row === false ? null : $this->mapUser($row, includePasswordHash: false);
+    }
+
+    public function setPasswordResetToken(int $userId, string $tokenHash, string $expiresAt): bool
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE users
+             SET password_reset_token_hash = :token_hash,
+                 password_reset_expires_at = :expires_at
+             WHERE id = :id
+               AND is_blocked = FALSE
+               AND email_verified_at IS NOT NULL',
+        );
+        $statement->bindValue(':token_hash', $tokenHash, PDO::PARAM_STR);
+        $statement->bindValue(':expires_at', $expiresAt, PDO::PARAM_STR);
+        $statement->bindValue(':id', $userId, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->rowCount() > 0;
+    }
+
+    public function hasValidPasswordResetToken(string $tokenHash): bool
+    {
+        $statement = $this->connection->prepare(
+            'SELECT 1
+             FROM users
+             WHERE password_reset_token_hash = :token_hash
+               AND password_reset_expires_at > CURRENT_TIMESTAMP
+               AND is_blocked = FALSE
+               AND email_verified_at IS NOT NULL
+             LIMIT 1',
+        );
+        $statement->bindValue(':token_hash', $tokenHash, PDO::PARAM_STR);
+        $statement->execute();
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    public function resetPasswordByTokenHash(string $tokenHash, string $passwordHash): bool
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE users
+             SET password_hash = :password_hash,
+                 password_reset_token_hash = NULL,
+                 password_reset_expires_at = NULL,
+                 magic_login_token_hash = NULL,
+                 magic_login_expires_at = NULL,
+                 session_version = session_version + 1
+             WHERE password_reset_token_hash = :token_hash
+               AND password_reset_expires_at > CURRENT_TIMESTAMP
+               AND is_blocked = FALSE
+               AND email_verified_at IS NOT NULL',
+        );
+        $statement->bindValue(':password_hash', $passwordHash, PDO::PARAM_STR);
+        $statement->bindValue(':token_hash', $tokenHash, PDO::PARAM_STR);
+        $statement->execute();
+
+        return $statement->rowCount() > 0;
+    }
+
+    public function setMagicLoginToken(int $userId, string $tokenHash, string $expiresAt): bool
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE users
+             SET magic_login_token_hash = :token_hash,
+                 magic_login_expires_at = :expires_at
+             WHERE id = :id
+               AND is_blocked = FALSE
+               AND email_verified_at IS NOT NULL
+               AND email IS NOT NULL',
+        );
+        $statement->bindValue(':token_hash', $tokenHash, PDO::PARAM_STR);
+        $statement->bindValue(':expires_at', $expiresAt, PDO::PARAM_STR);
+        $statement->bindValue(':id', $userId, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->rowCount() > 0;
+    }
+
+    public function hasValidMagicLoginToken(string $tokenHash): bool
+    {
+        $statement = $this->connection->prepare(
+            'SELECT 1
+             FROM users
+             WHERE magic_login_token_hash = :token_hash
+               AND magic_login_expires_at > CURRENT_TIMESTAMP
+               AND is_blocked = FALSE
+               AND email_verified_at IS NOT NULL
+             LIMIT 1',
+        );
+        $statement->bindValue(':token_hash', $tokenHash, PDO::PARAM_STR);
+        $statement->execute();
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /**
+     * Atomically consume a single-use magic-link token and return the hash-free principal.
+     */
+    public function consumeMagicLoginToken(string $tokenHash): ?User
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE users
+             SET magic_login_token_hash = NULL,
+                 magic_login_expires_at = NULL
+             WHERE magic_login_token_hash = :token_hash
+               AND magic_login_expires_at > CURRENT_TIMESTAMP
+               AND is_blocked = FALSE
+               AND email_verified_at IS NOT NULL
+             RETURNING id',
+        );
+        $statement->bindValue(':token_hash', $tokenHash, PDO::PARAM_STR);
+        $statement->execute();
+
+        $userId = $statement->fetchColumn();
+        if ($userId === false) {
+            return null;
+        }
+
+        return $this->findAuthPrincipalById((int) $userId);
+    }
+
+    /**
      * @param array<string, mixed> $row
      */
     private function mapUser(array $row, bool $includePasswordHash): User
@@ -224,6 +420,7 @@ final class UserRepository extends Repository
             emailVerifiedAt: isset($row['email_verified_at']) && $row['email_verified_at'] !== null
                 ? (string) $row['email_verified_at']
                 : null,
+            sessionVersion: isset($row['session_version']) ? max(1, (int) $row['session_version']) : 1,
         );
     }
 

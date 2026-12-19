@@ -149,6 +149,18 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
           </div>
         <?php endif; ?>
 
+        <?php if (!empty($showMagicLinkOption)): ?>
+          <form class="login-magic-box" action="/login/magic-link" method="post">
+            <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
+            <input type="hidden" name="dormitory_id" value="<?= htmlspecialchars((string) ($oldInput['dormitory_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" />
+            <input type="hidden" name="identifier" value="<?= htmlspecialchars((string) ($oldInput['identifier'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" />
+            <p class="login-magic-text"><?= htmlspecialchars($t('auth.login.magic_link_prompt'), ENT_QUOTES, 'UTF-8') ?></p>
+            <button type="submit" class="login-magic-btn">
+              <?= htmlspecialchars($t('auth.login.magic_link_cta'), ENT_QUOTES, 'UTF-8') ?>
+            </button>
+          </form>
+        <?php endif; ?>
+
         <form class="dane-kwaterunkowe-2" action="/login" method="post" novalidate>
           <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
 
@@ -199,7 +211,7 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
           <div class="pole-logowania haso-i-odzyskiwanie">
             <div class="etykieta-wiersz">
               <label for="password" class="tre-2"><?= htmlspecialchars($t('auth.login.password_label'), ENT_QUOTES, 'UTF-8') ?></label>
-              <a href="#" class="tre-5 tre-5-desktop"><?= htmlspecialchars($t('auth.login.forgot_password'), ENT_QUOTES, 'UTF-8') ?></a>
+              <a href="/forgot-password" class="tre-5 tre-5-desktop"><?= htmlspecialchars($t('auth.login.forgot_password'), ENT_QUOTES, 'UTF-8') ?></a>
             </div>
             <div class="pole-danych<?= $isFieldInvalid('password') ? ' field-invalid' : '' ?>">
               <span class="ikona-6 ikona-mask ikona-lock" aria-hidden="true"></span>
@@ -225,7 +237,7 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                 <span class="ikona-mask ikona-eye" aria-hidden="true"></span>
               </button>
             </div>
-            <a href="#" class="tre-5 odzyskaj-haso nie-pami-tasz-has-a"><?= htmlspecialchars($t('auth.login.forgot_password'), ENT_QUOTES, 'UTF-8') ?></a>
+            <a href="/forgot-password" class="tre-5 odzyskaj-haso nie-pami-tasz-has-a"><?= htmlspecialchars($t('auth.login.forgot_password'), ENT_QUOTES, 'UTF-8') ?></a>
           </div>
 
           <label class="zapamitaj-urzdzenie" for="remember">

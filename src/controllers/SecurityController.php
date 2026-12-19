@@ -39,6 +39,7 @@ final class SecurityController extends AppController
         $flash = $this->consumeFlash('login_flash');
         $error = null;
         $invalidFields = [];
+        $showMagicLinkOption = false;
         $oldInput = [
             'dormitory_id' => '',
             'identifier' => '',
@@ -98,6 +99,7 @@ final class SecurityController extends AppController
                     http_response_code(401);
                     $error = $this->trans('auth.error.invalid_credentials');
                     $invalidFields = ['dormitory_id', 'identifier', 'password'];
+                    $showMagicLinkOption = true;
                 }
             }
         }
@@ -112,6 +114,7 @@ final class SecurityController extends AppController
             'flash' => $flash,
             'error' => $error,
             'invalidFields' => $invalidFields,
+            'showMagicLinkOption' => $showMagicLinkOption,
             'oldInput' => $oldInput,
         ]);
     }
@@ -232,11 +235,187 @@ final class SecurityController extends AppController
             ],
             'error' => null,
             'invalidFields' => [],
+            'showMagicLinkOption' => false,
             'oldInput' => [
                 'dormitory_id' => '',
                 'identifier' => '',
                 'remember' => false,
             ],
+        ]);
+    }
+
+    public function forgotPassword(): void
+    {
+        if (($this->isGet() || $this->requestMethod() === 'HEAD') && $this->isAuthenticated()) {
+            $sessionState = $this->authService->revalidateSession();
+            $this->setNoStoreHeader();
+
+            if ($sessionState['status'] === AuthService::SESSION_VALID) {
+                $this->redirect('/');
+            }
+
+            $this->redirect('/forgot-password');
+        }
+
+        $flash = $this->consumeFlash('forgot_password_flash');
+        $error = null;
+        $invalidFields = [];
+        $oldEmail = '';
+
+        if ($this->isPost()) {
+            $this->setNoStoreHeader();
+
+            $csrfToken = $_POST['csrf_token'] ?? '';
+            $email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+            $oldEmail = $email;
+
+            if (!is_string($csrfToken) || !$this->isCsrfTokenValid($csrfToken)) {
+                http_response_code(403);
+                $error = $this->trans('auth.error.csrf_expired');
+            } else {
+                $result = $this->authService->requestPasswordReset($email, $this->resolveAppBaseUrl());
+                if ($result['submitted']) {
+                    $_SESSION['forgot_password_flash'] = [
+                        'type' => 'success',
+                        'message' => $this->trans('auth.forgot_password.submitted_notice'),
+                    ];
+                    $this->redirect('/forgot-password', 303);
+                }
+
+                http_response_code(422);
+                $error = $this->trans($result['errorKey'] ?? 'error.validation_failed');
+                $invalidFields = $result['invalidFields'];
+            }
+        }
+
+        $this->render('forgot-password', [
+            'pageTitle' => $this->trans('auth.forgot_password.page_title'),
+            'metaDescription' => $this->trans('auth.forgot_password.meta_description'),
+            'csrfToken' => $this->csrfToken(),
+            'flash' => $flash,
+            'error' => $error,
+            'invalidFields' => $invalidFields,
+            'oldEmail' => $oldEmail,
+        ]);
+    }
+
+    public function resetPassword(): void
+    {
+        $this->setNoStoreHeader();
+
+        $rawToken = $this->isPost()
+            ? (is_string($_POST['token'] ?? null) ? $_POST['token'] : '')
+            : (is_string($_GET['token'] ?? null) ? $_GET['token'] : '');
+
+        $error = null;
+        $invalidFields = [];
+        $tokenValid = $this->authService->isPasswordResetTokenValid($rawToken);
+
+        if ($this->isPost()) {
+            $csrfToken = $_POST['csrf_token'] ?? '';
+            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+            $passwordConfirm = is_string($_POST['password_confirm'] ?? null) ? $_POST['password_confirm'] : '';
+
+            if (!is_string($csrfToken) || !$this->isCsrfTokenValid($csrfToken)) {
+                http_response_code(403);
+                $error = $this->trans('auth.error.csrf_expired');
+            } else {
+                $result = $this->authService->resetPasswordWithToken($rawToken, $password, $passwordConfirm);
+
+                if ($result['status'] === 'success') {
+                    $_SESSION['login_flash'] = [
+                        'type' => 'success',
+                        'message' => $this->trans('auth.reset_password.success'),
+                    ];
+                    $this->redirect('/login', 303);
+                }
+
+                if ($result['status'] === 'invalid_token') {
+                    $tokenValid = false;
+                    http_response_code(400);
+                    $error = $this->trans($result['errorKey'] ?? 'auth.reset_password.invalid_token');
+                } else {
+                    http_response_code(422);
+                    $error = $this->trans($result['errorKey'] ?? 'error.validation_failed');
+                    $invalidFields = $result['invalidFields'];
+                }
+            }
+        } elseif (!$tokenValid) {
+            http_response_code(400);
+            $error = $this->trans('auth.reset_password.invalid_token');
+        }
+
+        $this->render('reset-password', [
+            'pageTitle' => $this->trans('auth.reset_password.page_title'),
+            'metaDescription' => $this->trans('auth.reset_password.meta_description'),
+            'scripts' => ['/scripts/reset-password.js'],
+            'csrfToken' => $this->csrfToken(),
+            'token' => $rawToken,
+            'tokenValid' => $tokenValid,
+            'error' => $error,
+            'invalidFields' => $invalidFields,
+        ]);
+    }
+
+    public function requestMagicLogin(): void
+    {
+        $this->setNoStoreHeader();
+        $this->requireFormCsrf();
+
+        $dormitoryIdRaw = is_string($_POST['dormitory_id'] ?? null) ? $_POST['dormitory_id'] : '';
+        $dormitoryId = filter_var($dormitoryIdRaw, FILTER_VALIDATE_INT);
+        $identifier = is_string($_POST['identifier'] ?? null) ? trim($_POST['identifier']) : '';
+
+        if ($dormitoryId !== false && $dormitoryId > 0 && $identifier !== '') {
+            $this->authService->requestMagicLoginLink($dormitoryId, $identifier, $this->resolveAppBaseUrl());
+        }
+
+        $_SESSION['login_flash'] = [
+            'type' => 'info',
+            'message' => $this->trans('auth.magic_login.submitted_notice'),
+        ];
+        $this->redirect('/login', 303);
+    }
+
+    public function magicLogin(): void
+    {
+        $this->setNoStoreHeader();
+
+        $rawToken = $this->isPost()
+            ? (is_string($_POST['token'] ?? null) ? $_POST['token'] : '')
+            : (is_string($_GET['token'] ?? null) ? $_GET['token'] : '');
+
+        $error = null;
+        $tokenValid = $this->authService->isMagicLoginTokenValid($rawToken);
+
+        if ($this->isPost()) {
+            $csrfToken = $_POST['csrf_token'] ?? '';
+            if (!is_string($csrfToken) || !$this->isCsrfTokenValid($csrfToken)) {
+                http_response_code(403);
+                $error = $this->trans('auth.error.csrf_expired');
+            } else {
+                $user = $this->authService->authenticateWithMagicToken($rawToken);
+                if ($user !== null) {
+                    $this->authService->establishSession($user);
+                    $this->redirect('/', 303);
+                }
+
+                $tokenValid = false;
+                http_response_code(400);
+                $error = $this->trans('auth.magic_login.invalid_token');
+            }
+        } elseif (!$tokenValid) {
+            http_response_code(400);
+            $error = $this->trans('auth.magic_login.invalid_token');
+        }
+
+        $this->render('magic-login', [
+            'pageTitle' => $this->trans('auth.magic_login.page_title'),
+            'metaDescription' => $this->trans('auth.magic_login.meta_description'),
+            'csrfToken' => $this->csrfToken(),
+            'token' => $rawToken,
+            'tokenValid' => $tokenValid,
+            'error' => $error,
         ]);
     }
 
