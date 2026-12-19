@@ -101,6 +101,10 @@ try {
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_ROOM_READ,
     ]);
+    $routing->get('/rooms/{id}', ReservationController::class, 'showRoom', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'action' => Authorization::ACTION_ROOM_READ,
+    ]);
     $routing->get('/api/rooms', ApiReservationController::class, 'listRooms', [
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_ROOM_READ,

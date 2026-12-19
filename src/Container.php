@@ -120,6 +120,7 @@ final class Container
             static fn (self $c): ReservationController => new ReservationController(
                 $c->get(AuthService::class),
                 $c->get(ReservationService::class),
+                $c->get(DormitoryRepository::class),
                 $c->get(Translator::class),
                 $c->get(Authorization::class),
             ),
