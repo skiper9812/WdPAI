@@ -1,12 +1,12 @@
 # Database Schema & ERD — Portal Mieszkańca Domów Studenckich PK
 
 > **Engine:** PostgreSQL 18 (`postgres:18-alpine`, service `db`, port `5432` internal / `${POSTGRES_PORT:-5433}` host).
-> **Verified live schema (`database/migrations/0001..0008` + `schema_migrations`):** **6 tables** (`dormitories`, `users`, `common_rooms`, `room_booking_rules`, `reservations`, `schema_migrations`) + 1 view (`v_active_reservations`) + `set_updated_at()` triggers + `excl_reservations_no_overlap` (`btree_gist`), Argon2id + reservations idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
-> **Planned MVP target:** **9 additional domain/ops tables** (12 total) + 1 view + transactional reservation lock.
+> **Verified live schema (`database/migrations/0001..0009` + `schema_migrations`):** **7 tables** (`dormitories`, `users`, `common_rooms`, `room_booking_rules`, `reservations`, `cron_runs`, `schema_migrations`) + 1 view (`v_active_reservations`) + `set_updated_at()` triggers + `excl_reservations_no_overlap` (`btree_gist`), Argon2id + reservations idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
+> **Planned MVP target:** **6 additional domain/ops tables** (13 total) + 1 view + transactional reservation lock.
 
 ---
 
-## 1. Verified existing schema (`database/migrations/0001..0008`, `docker/db/init/001..003`)
+## 1. Verified existing schema (`database/migrations/0001..0009`, `docker/db/init/001..003`)
 
 Verified line-by-line against `database/migrations/0001_init_dormitories.sql` through `0008_init_reservations.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
 
@@ -218,6 +218,17 @@ erDiagram
         varchar version PK
         timestamptz applied_at
     }
+
+    cron_runs {
+        bigint id PK
+        varchar job_name
+        timestamptz started_at
+        timestamptz finished_at
+        varchar status
+        int expired_count
+        int reminders_sent
+        varchar error_summary
+    }
 ```
 
 ---
@@ -240,7 +251,6 @@ Tables and columns below will be added incrementally through versioned SQL migra
 | `notifications` | In-app resident & staff alerts (`type`, `title`, `body`, `link_url`, `read_at`) | `user_id -> users(id) ON DELETE CASCADE` |
 | `staff_messages` | Operational shift messages between `porter`, `administration`, and `admin` (`subject`, `body`, `is_read`) | `dormitory_id -> dormitories(id) ON DELETE CASCADE`; `sender_id -> users(id) ON DELETE SET NULL`; `recipient_id -> users(id) ON DELETE CASCADE` (`NULL` = dormitory staff channel) |
 | `auth_audit_logs` | Security Bingo `E5` failed/blocked login audit & admin moderation events (`event_type`, `identifier_attempted`, `ip_address`, `user_agent`, `created_at` — **never stores passwords**) | `user_id -> users(id) ON DELETE SET NULL`; `dormitory_id -> dormitories(id) ON DELETE SET NULL` |
-| `cron_runs` | Idempotent CRON execution log (`job_name`, `started_at`, `finished_at`, `status`, `expired_count`, `reminders_sent`, `error_summary`) | None (standalone operational table) |
 
 ### Active & planned PostgreSQL DB objects (Criterion 25)
 1. **Transactional reservation booking *(Exists, `RES-02.1`)*:** `BEGIN` -> `SELECT ... FOR UPDATE OF cr` on `common_rooms` -> overlap check + `btree_gist` `excl_reservations_no_overlap` constraint -> `INSERT` -> `COMMIT` (`409 reservation_conflict` on overlap).
@@ -248,7 +258,7 @@ Tables and columns below will be added incrementally through versioned SQL migra
 3. **Reporting view `v_active_reservations` *(Exists, `0008_init_reservations.sql`)*:** Joins `reservations`, `common_rooms`, `dormitories`, and `users` for active upcoming reservations used by resident schedules, porter key checks, and CRON reminder queries.
 
 ### Planned Target MVP ERD (Mermaid)
-*(Shows the 10 relational domain tables; standalone operational tables `schema_migrations` [active] and `cron_runs` [planned] have no foreign keys and are documented in the tables above.)*
+*(Shows the 10 relational domain tables; standalone operational tables `schema_migrations` [active] and `cron_runs` [active, `0009_init_cron_runs.sql`] have no foreign keys and are documented above.)*
 
 ```mermaid
 erDiagram
