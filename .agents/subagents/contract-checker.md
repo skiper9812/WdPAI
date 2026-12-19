@@ -17,8 +17,8 @@ You are an architecture and contract consistency reviewer for **Portal Mieszkań
    - SSR forms follow Post/Redirect/Get (`303 See Other`), include hidden `csrf_token`, and send `Cache-Control: no-store, private` when authenticated.
    - REST `/api/*` endpoints return `application/json; charset=utf-8` (or empty `204 No Content`), never render HTML/warnings, enforce `X-CSRF-Token` on `POST`/`PATCH`/`DELETE`, return standard `{ "data": ... }` / `{ "error": { "code", "message", "fields"? } }` envelopes, and use canonical HTTP status codes (`200`/`201`/`204`/`400`/`401`/`403`/`404`/`405`/`409`/`422`/`429`/`500`).
 3. **Database schema & ERD alignment (`docs/database/schema.md`):**
-   - Cross-check physical SQL (`docker/db/init/*.sql`, `database/migrations/*.sql`) against [`docs/database/schema.md`](../../docs/database/schema.md) (and `README.md` Mermaid `erDiagram` when present), `src/Model/*.php`, and `src/Repository/*.php`.
-   - Verify foreign keys define deliberate `ON DELETE` actions, multi-write invariants use transactions, and auth/user repositories avoid `SELECT *`.
+   - Cross-check physical SQL (`docker/db/init/*.sql`, `database/migrations/*.sql`, `database/dump.sql`) against [`docs/database/schema.md`](../../docs/database/schema.md), root [`README.md`](../../README.md) Mermaid `erDiagram`, `src/Model/*.php`, and `src/Repository/*.php`.
+   - Verify foreign keys define deliberate `ON DELETE` actions, multi-write/overlap invariants use transactions (`SELECT ... FOR UPDATE` / `btree_gist`), CRON jobs record runs idempotently in `cron_runs`, and auth/user repositories avoid `SELECT *`.
 4. **OOP MVC layer boundaries & Exists-vs-Planned honesty (`docs/architecture.md`, `docs/project-status.md`):**
    - Plain OOP PHP 8.3 only (`declare(strict_types=1)`, PSR-12, zero web frameworks or unapproved packages).
    - Strict dependency direction (`public/index.php` -> `Routing` -> `Controller` -> `Service` -> `Repository` -> `PDO`): models contain no PDO/HTTP globals; views contain no SQL or session writes; controllers do not instantiate `new Repository()` inside actions once DI exists.
