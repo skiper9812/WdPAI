@@ -23,6 +23,7 @@ final class User
         private readonly ?int $blockedBy = null,
         private readonly ?string $blockedReason = null,
         private readonly ?string $emailVerifiedAt = null,
+        private readonly int $sessionVersion = 1,
     ) {
     }
 
@@ -106,6 +107,11 @@ final class User
         return $this->emailVerifiedAt !== null && $this->emailVerifiedAt !== '';
     }
 
+    public function sessionVersion(): int
+    {
+        return $this->sessionVersion;
+    }
+
     public function verifyPassword(string $plainPassword): bool
     {
         if ($this->passwordHash === null || $this->passwordHash === '') {
@@ -153,6 +159,7 @@ final class User
             blockedBy: $this->blockedBy,
             blockedReason: $this->blockedReason,
             emailVerifiedAt: $this->emailVerifiedAt,
+            sessionVersion: $this->sessionVersion,
         );
     }
 
@@ -198,6 +205,7 @@ final class User
             'dormitory_name' => $this->dormitoryName,
             'dormitory_campus' => $this->dormitoryCampus,
             'location_label' => $this->locationLabel(),
+            'session_version' => $this->sessionVersion,
         ];
     }
 

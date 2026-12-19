@@ -31,6 +31,8 @@ final class AuthService
     private const MIN_PASSWORD_LENGTH = 8;
     private const MAX_PASSWORD_LENGTH = 128;
     private const VERIFICATION_TTL_HOURS = 24;
+    private const PASSWORD_RESET_TTL_MINUTES = 60;
+    private const MAGIC_LOGIN_TTL_MINUTES = 15;
 
     private ?User $currentPrincipal = null;
 
@@ -125,6 +127,16 @@ final class AuthService
         }
 
         if (!$principal->isEmailVerified()) {
+            $this->destroySession();
+
+            return [
+                'status' => self::SESSION_UNAUTHENTICATED,
+                'user' => null,
+            ];
+        }
+
+        $sessionVersion = $_SESSION['user']['session_version'] ?? null;
+        if (!is_int($sessionVersion) || $sessionVersion !== $principal->sessionVersion()) {
             $this->destroySession();
 
             return [
@@ -315,6 +327,287 @@ final class AuthService
         $tokenHash = hash('sha256', $normalizedToken);
 
         return $this->userRepository->verifyEmailByTokenHash($tokenHash);
+    }
+
+    /**
+     * @return array{submitted: bool, errorKey: ?string, invalidFields: list<string>}
+     */
+    public function requestPasswordReset(string $email, string $baseUrl): array
+    {
+        if (str_contains($email, "\0")) {
+            return [
+                'submitted' => false,
+                'errorKey' => 'auth.register.error.invalid_input',
+                'invalidFields' => ['email'],
+            ];
+        }
+
+        $cleanEmail = mb_strtolower(trim($email), 'UTF-8');
+        if ($cleanEmail === ''
+            || strlen($cleanEmail) > self::MAX_EMAIL_LENGTH
+            || filter_var($cleanEmail, FILTER_VALIDATE_EMAIL) === false
+        ) {
+            return [
+                'submitted' => false,
+                'errorKey' => 'auth.register.error.invalid_email',
+                'invalidFields' => ['email'],
+            ];
+        }
+
+        $user = $this->userRepository->findActiveAccountByEmail($cleanEmail);
+        if ($user !== null && $user->email() !== null) {
+            $rawToken = bin2hex(random_bytes(32));
+            $tokenHash = hash('sha256', $rawToken);
+            $expiresAt = (new DateTimeImmutable(
+                sprintf('+%d minutes', self::PASSWORD_RESET_TTL_MINUTES),
+                new DateTimeZone('UTC'),
+            ))->format('Y-m-d H:i:sP');
+
+            if ($this->userRepository->setPasswordResetToken($user->id(), $tokenHash, $expiresAt)) {
+                $this->sendPasswordResetEmail($user->email(), $user->fullName(), $rawToken, $baseUrl);
+            }
+        }
+
+        return [
+            'submitted' => true,
+            'errorKey' => null,
+            'invalidFields' => [],
+        ];
+    }
+
+    public function isPasswordResetTokenValid(string $rawToken): bool
+    {
+        $normalizedToken = strtolower(trim($rawToken));
+        if (preg_match('/^[a-f0-9]{64}$/', $normalizedToken) !== 1) {
+            return false;
+        }
+
+        return $this->userRepository->hasValidPasswordResetToken(hash('sha256', $normalizedToken));
+    }
+
+    /**
+     * @return array{status: string, errorKey: ?string, invalidFields: list<string>}
+     */
+    public function resetPasswordWithToken(
+        string $rawToken,
+        string $password,
+        string $passwordConfirm,
+    ): array {
+        if (str_contains($rawToken, "\0") || str_contains($password, "\0") || str_contains($passwordConfirm, "\0")) {
+            return [
+                'status' => 'validation_failed',
+                'errorKey' => 'auth.register.error.invalid_input',
+                'invalidFields' => [],
+            ];
+        }
+
+        $normalizedToken = strtolower(trim($rawToken));
+        if (preg_match('/^[a-f0-9]{64}$/', $normalizedToken) !== 1) {
+            return [
+                'status' => 'invalid_token',
+                'errorKey' => 'auth.reset_password.invalid_token',
+                'invalidFields' => [],
+            ];
+        }
+
+        $missingFields = [];
+        if ($password === '') {
+            $missingFields[] = 'password';
+        }
+        if ($passwordConfirm === '') {
+            $missingFields[] = 'password_confirm';
+        }
+        if ($missingFields !== []) {
+            return [
+                'status' => 'validation_failed',
+                'errorKey' => 'auth.register.error.missing_fields',
+                'invalidFields' => $missingFields,
+            ];
+        }
+
+        $passwordLength = mb_strlen($password, 'UTF-8');
+        if ($passwordLength < self::MIN_PASSWORD_LENGTH || strlen($password) > self::MAX_PASSWORD_LENGTH) {
+            return [
+                'status' => 'validation_failed',
+                'errorKey' => 'auth.register.error.password_length',
+                'invalidFields' => ['password'],
+            ];
+        }
+
+        if (preg_match('/\p{L}/u', $password) !== 1 || preg_match('/[0-9]/', $password) !== 1) {
+            return [
+                'status' => 'validation_failed',
+                'errorKey' => 'auth.register.error.password_strength',
+                'invalidFields' => ['password'],
+            ];
+        }
+
+        if (!hash_equals($password, $passwordConfirm)) {
+            return [
+                'status' => 'validation_failed',
+                'errorKey' => 'auth.register.error.password_mismatch',
+                'invalidFields' => ['password_confirm'],
+            ];
+        }
+
+        $passwordHash = $this->hashPassword($password);
+        $updated = $this->userRepository->resetPasswordByTokenHash(hash('sha256', $normalizedToken), $passwordHash);
+        if (!$updated) {
+            return [
+                'status' => 'invalid_token',
+                'errorKey' => 'auth.reset_password.invalid_token',
+                'invalidFields' => [],
+            ];
+        }
+
+        return [
+            'status' => 'success',
+            'errorKey' => null,
+            'invalidFields' => [],
+        ];
+    }
+
+    public function requestMagicLoginLink(int $dormitoryId, string $identifier, string $baseUrl): void
+    {
+        $cleanIdentifier = trim($identifier);
+        if ($dormitoryId <= 0 || $cleanIdentifier === '' || str_contains($cleanIdentifier, "\0")
+            || strlen($cleanIdentifier) > self::MAX_IDENTIFIER_LENGTH
+        ) {
+            return;
+        }
+
+        $user = $this->userRepository->findActiveAccountForMagicLogin($dormitoryId, $cleanIdentifier);
+        if ($user === null || $user->email() === null) {
+            return;
+        }
+
+        $rawToken = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $rawToken);
+        $expiresAt = (new DateTimeImmutable(
+            sprintf('+%d minutes', self::MAGIC_LOGIN_TTL_MINUTES),
+            new DateTimeZone('UTC'),
+        ))->format('Y-m-d H:i:sP');
+
+        if ($this->userRepository->setMagicLoginToken($user->id(), $tokenHash, $expiresAt)) {
+            $this->sendMagicLoginEmail($user->email(), $user->fullName(), $rawToken, $baseUrl);
+        }
+    }
+
+    public function isMagicLoginTokenValid(string $rawToken): bool
+    {
+        $normalizedToken = strtolower(trim($rawToken));
+        if (preg_match('/^[a-f0-9]{64}$/', $normalizedToken) !== 1) {
+            return false;
+        }
+
+        return $this->userRepository->hasValidMagicLoginToken(hash('sha256', $normalizedToken));
+    }
+
+    public function authenticateWithMagicToken(string $rawToken): ?User
+    {
+        $normalizedToken = strtolower(trim($rawToken));
+        if (preg_match('/^[a-f0-9]{64}$/', $normalizedToken) !== 1) {
+            return null;
+        }
+
+        return $this->userRepository->consumeMagicLoginToken(hash('sha256', $normalizedToken));
+    }
+
+    private function sendPasswordResetEmail(
+        string $email,
+        string $fullName,
+        string $rawToken,
+        string $baseUrl,
+    ): void {
+        if ($this->mailService === null) {
+            return;
+        }
+
+        $resetUrl = rtrim($baseUrl, '/') . '/reset-password?token=' . urlencode($rawToken);
+        $subject = $this->translate('auth.forgot_password.mail_subject', [], 'Portal Mieszkańca PK — Reset hasła');
+        $textBody = $this->translate(
+            'auth.forgot_password.mail_text',
+            [
+                'name' => $fullName,
+                'url' => $resetUrl,
+                'minutes' => (string) self::PASSWORD_RESET_TTL_MINUTES,
+            ],
+            sprintf(
+                "Cześć %s,\n\nOtrzymaliśmy prośbę o zmianę hasła w Portalu Mieszkańca PK.\n"
+                . "Aby ustawić nowe hasło, otwórz poniższy link (ważny przez %d min):\n%s\n",
+                $fullName,
+                self::PASSWORD_RESET_TTL_MINUTES,
+                $resetUrl,
+            ),
+        );
+
+        $escapedName = htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8');
+        $escapedUrl = htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8');
+        $htmlBody = $this->translate(
+            'auth.forgot_password.mail_html',
+            [
+                'name' => $escapedName,
+                'url' => $escapedUrl,
+                'minutes' => (string) self::PASSWORD_RESET_TTL_MINUTES,
+            ],
+            sprintf(
+                '<p>Cześć <strong>%s</strong>,</p><p>Aby ustawić nowe hasło, kliknij poniższy link (ważny przez %d min):</p>'
+                . '<p><a href="%s">Ustaw nowe hasło</a></p>',
+                $escapedName,
+                self::PASSWORD_RESET_TTL_MINUTES,
+                $escapedUrl,
+            ),
+        );
+
+        $this->mailService->send($email, $subject, $textBody, $htmlBody);
+    }
+
+    private function sendMagicLoginEmail(
+        string $email,
+        string $fullName,
+        string $rawToken,
+        string $baseUrl,
+    ): void {
+        if ($this->mailService === null) {
+            return;
+        }
+
+        $magicUrl = rtrim($baseUrl, '/') . '/login/magic?token=' . urlencode($rawToken);
+        $subject = $this->translate('auth.magic_login.mail_subject', [], 'Portal Mieszkańca PK — Jednorazowy link logowania');
+        $textBody = $this->translate(
+            'auth.magic_login.mail_text',
+            [
+                'name' => $fullName,
+                'url' => $magicUrl,
+                'minutes' => (string) self::MAGIC_LOGIN_TTL_MINUTES,
+            ],
+            sprintf(
+                "Cześć %s,\n\nOto Twój jednorazowy link do logowania w Portalu Mieszkańca PK (ważny przez %d min):\n%s\n",
+                $fullName,
+                self::MAGIC_LOGIN_TTL_MINUTES,
+                $magicUrl,
+            ),
+        );
+
+        $escapedName = htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8');
+        $escapedUrl = htmlspecialchars($magicUrl, ENT_QUOTES, 'UTF-8');
+        $htmlBody = $this->translate(
+            'auth.magic_login.mail_html',
+            [
+                'name' => $escapedName,
+                'url' => $escapedUrl,
+                'minutes' => (string) self::MAGIC_LOGIN_TTL_MINUTES,
+            ],
+            sprintf(
+                '<p>Cześć <strong>%s</strong>,</p><p>Kliknij poniższy jednorazowy link, aby się zalogować (ważny przez %d min):</p>'
+                . '<p><a href="%s">Zaloguj się do portalu</a></p>',
+                $escapedName,
+                self::MAGIC_LOGIN_TTL_MINUTES,
+                $escapedUrl,
+            ),
+        );
+
+        $this->mailService->send($email, $subject, $textBody, $htmlBody);
     }
 
     private function sendVerificationEmail(
