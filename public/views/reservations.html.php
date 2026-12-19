@@ -29,28 +29,41 @@ $userLocation = $roomLabel !== '' ? ($dormLabel . ' • ' . $roomLabel) : $dormL
 $userLocationPipe = $roomLabel !== '' ? ($dormLabel . ' | ' . $roomLabel) : $dormLabel;
 
 $roomsList = is_array($initialRooms ?? null) ? $initialRooms : [];
+$dormitoriesList = is_array($dormitories ?? null) ? $dormitories : [];
 $roomDetails = is_array($initialRoomDetails ?? null) ? $initialRoomDetails : null;
 $activeRoomData = is_array($roomDetails['room'] ?? null) ? $roomDetails['room'] : ($roomsList[0] ?? null);
 $initialSlots = is_array($roomDetails['slots'] ?? null) ? $roomDetails['slots'] : [];
+$initialRules = is_array($roomDetails['rules'] ?? null) ? $roomDetails['rules'] : [];
 $myReservations = is_array($initialMyReservations ?? null) ? $initialMyReservations : [];
+$dormReservations = is_array($initialDormReservations ?? null) ? $initialDormReservations : [];
+$canBookFlag = isset($canBook) ? (bool) $canBook : true;
+$canManageDormFlag = isset($canManageDormReservations) ? (bool) $canManageDormReservations : false;
+$userRole = strtolower(trim((string) ($user['role'] ?? 'student')));
+$defaultResScope = ($canManageDormFlag && !$canBookFlag) ? 'dorm' : 'mine';
 $days = is_array($dayTabs ?? null) ? $dayTabs : [];
 $activeDate = is_string($todayDate ?? null) ? $todayDate : date('Y-m-d');
 
-$dormCounts = ['DS-1' => 0, 'DS-2' => 0, 'DS-3' => 0, 'DS-4' => 0];
+$dormCounts = [];
 foreach ($roomsList as $roomItem) {
     $code = strtoupper((string) ($roomItem['dormitory_code'] ?? ''));
-    if (array_key_exists($code, $dormCounts)) {
-        $dormCounts[$code]++;
+    if ($code !== '') {
+        $dormCounts[$code] = ($dormCounts[$code] ?? 0) + 1;
     }
 }
 $totalRoomsCount = count($roomsList);
 
-$defaultDormCode = $activeRoomData !== null
-    ? strtoupper((string) ($activeRoomData['dormitory_code'] ?? $dormCode))
-    : $dormCode;
-$defaultCategory = $activeRoomData !== null
-    ? (string) ($activeRoomData['category'] ?? 'all')
-    : 'all';
+$resolvedDefaultDorm = is_string($defaultDormCode ?? null) ? $defaultDormCode : '';
+if ($resolvedDefaultDorm === '') {
+    $resolvedDefaultDorm = $activeRoomData !== null
+        ? strtoupper((string) ($activeRoomData['dormitory_code'] ?? $dormCode))
+        : $dormCode;
+}
+$defaultDormCode = $resolvedDefaultDorm !== 'all' ? strtoupper($resolvedDefaultDorm) : 'all';
+
+$resolvedDefaultCategory = is_string($defaultCategory ?? null) ? $defaultCategory : '';
+$defaultCategory = $resolvedDefaultCategory !== ''
+    ? strtolower($resolvedDefaultCategory)
+    : ($activeRoomData !== null ? (string) ($activeRoomData['category'] ?? 'all') : 'all');
 
 $categories = [
     ['id' => 'all', 'emoji' => '', 'label' => $t('reservations.cat_all')],
@@ -72,45 +85,32 @@ $dormCards = [
         'iconClass' => 'ikona-dorm-all',
         'isYourDorm' => false,
     ],
-    [
-        'id' => 'DS-1',
-        'title' => 'DS-1 Rumcajs',
-        'subtitle' => 'Czyżyny • Skarżyńskiego 3',
-        'badge' => $t('reservations.room_count_badge', ['count' => (string) $dormCounts['DS-1']]),
-        'iconClass' => 'ikona-dorm-1',
-        'isYourDorm' => $dormCode === 'DS-1',
-    ],
-    [
-        'id' => 'DS-2',
-        'title' => 'DS-2 Leon',
-        'subtitle' => 'Czyżyny • Skarżyńskiego 5',
-        'badge' => $t('reservations.room_count_badge', ['count' => (string) $dormCounts['DS-2']]),
-        'iconClass' => 'ikona-dorm-2',
-        'isYourDorm' => $dormCode === 'DS-2',
-    ],
-    [
-        'id' => 'DS-3',
-        'title' => 'DS-3 Bartek',
-        'subtitle' => 'Czyżyny • Skarżyńskiego 7',
-        'badge' => $t('reservations.room_count_badge', ['count' => (string) $dormCounts['DS-3']]),
-        'iconClass' => 'ikona-dorm-3',
-        'isYourDorm' => $dormCode === 'DS-3',
-    ],
-    [
-        'id' => 'DS-4',
-        'title' => 'DS-4 Balon',
-        'subtitle' => 'Czyżyny • Skarżyńskiego 9',
-        'badge' => $t('reservations.room_count_badge', ['count' => (string) $dormCounts['DS-4']]),
-        'iconClass' => 'ikona-dorm-4',
-        'isYourDorm' => $dormCode === 'DS-4',
-    ],
 ];
+foreach ($dormitoriesList as $dormIndex => $dormItem) {
+    $dCode = strtoupper((string) ($dormItem['code'] ?? ''));
+    $dName = trim((string) ($dormItem['name'] ?? ''));
+    $dCampus = trim((string) ($dormItem['campus'] ?? ''));
+    $dAddress = trim((string) ($dormItem['address'] ?? ''));
+    $shortAddr = preg_replace('/^ul\.\s*/iu', '', $dAddress) ?? $dAddress;
+    $iconNum = min(4, max(1, $dormIndex + 1));
+
+    $dormCards[] = [
+        'id' => $dCode,
+        'title' => trim($dCode . ' ' . $dName),
+        'subtitle' => $dCampus !== '' ? ($dCampus . ' • ' . $shortAddr) : $shortAddr,
+        'badge' => $t('reservations.room_count_badge', ['count' => (string) ($dormCounts[$dCode] ?? 0)]),
+        'iconClass' => 'ikona-dorm-' . $iconNum,
+        'isYourDorm' => $dormCode === $dCode,
+    ];
+}
 
 $firstAvailableSlot = null;
-foreach ($initialSlots as $slotItem) {
-    if (($slotItem['status'] ?? '') === 'available') {
-        $firstAvailableSlot = $slotItem;
-        break;
+if ($canBookFlag) {
+    foreach ($initialSlots as $slotItem) {
+        if (($slotItem['status'] ?? '') === 'available') {
+            $firstAvailableSlot = $slotItem;
+            break;
+        }
     }
 }
 
@@ -140,19 +140,38 @@ $i18nPayload = [
     'matchingRoomsTpl' => $t('reservations.matching_rooms_heading'),
     'roomStatusFull' => $t('reservations.room_status_full'),
     'roomStatusMaintenance' => $t('reservations.room_status_maintenance'),
+    'roomStatusAvailable' => $t('reservations.room_status_available'),
     'mySectionEmpty' => $t('reservations.my_section_empty'),
+    'dormSectionEmpty' => $t('reservations.dorm_section_empty'),
     'myPinLabel' => $t('reservations.my_pin_label'),
     'btnCancelBooking' => $t('reservations.btn_cancel_booking'),
     'loadingRooms' => $t('reservations.loading_rooms'),
     'loadingSlots' => $t('reservations.loading_slots'),
     'errorNetwork' => $t('reservations.error_network'),
     'errorUnauthenticated' => $t('reservations.error_unauthenticated'),
+    'slotDurationTpl' => $t('reservations.slot_duration_badge'),
+    'freeSlotsTpl' => $t('reservations.free_slots_badge'),
+    'noFreeSlotsBadge' => $t('reservations.no_free_slots_badge'),
+    'rulesEmpty' => $t('reservations.rules_empty'),
+    'liveDynamicDescTpl' => $t('reservations.live_dynamic_desc'),
+    'liveDynamicFooter' => $t('reservations.live_dynamic_footer'),
+    'liveDynamicCta' => $t('reservations.live_dynamic_cta'),
+    'catLabels' => [
+        'laundry' => $t('reservations.cat_laundry'),
+        'billiards' => $t('reservations.cat_billiards'),
+        'tabletennis' => $t('reservations.cat_tabletennis'),
+        'cinema' => $t('reservations.cat_cinema'),
+        'boardgames' => $t('reservations.cat_boardgames'),
+        'chillout' => $t('reservations.cat_chillout'),
+        'study' => $t('reservations.cat_study'),
+    ],
 ];
 
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
 $roomsJson = json_encode($roomsList, $jsonFlags);
 $roomDetailsJson = json_encode($roomDetails, $jsonFlags);
 $myReservationsJson = json_encode($myReservations, $jsonFlags);
+$dormReservationsJson = json_encode($dormReservations, $jsonFlags);
 $i18nJson = json_encode($i18nPayload, $jsonFlags);
 
 $activeRoomPhoto = ($activeRoomData['photo_path'] ?? '') !== '' && $activeRoomData['photo_path'] !== null
@@ -164,6 +183,7 @@ $activeRoomDormLabel = trim((string) ($activeRoomData['dormitory_code'] ?? '') .
 $activeRoomTitle = (string) ($activeRoomData['name'] ?? '');
 $activeRoomDesc = (string) ($activeRoomData['description'] ?? '');
 $activeRoomCapacity = (string) ($activeRoomData['capacity'] ?? '8');
+$activeRoomSlotMinutes = (string) ($activeRoomData['slot_minutes'] ?? '120');
 $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle, $activeRoomNumber) : '—';
 ?>
 <?php require __DIR__ . '/partials/navigation.php'; ?>
@@ -174,6 +194,10 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
     data-rooms="<?= htmlspecialchars((string) $roomsJson, ENT_QUOTES, 'UTF-8') ?>"
     data-initial-details="<?= htmlspecialchars((string) $roomDetailsJson, ENT_QUOTES, 'UTF-8') ?>"
     data-my-reservations="<?= htmlspecialchars((string) $myReservationsJson, ENT_QUOTES, 'UTF-8') ?>"
+    data-dorm-reservations="<?= htmlspecialchars((string) $dormReservationsJson, ENT_QUOTES, 'UTF-8') ?>"
+    data-can-book="<?= $canBookFlag ? '1' : '0' ?>"
+    data-can-manage-dorm="<?= $canManageDormFlag ? '1' : '0' ?>"
+    data-default-scope="<?= htmlspecialchars($defaultResScope, ENT_QUOTES, 'UTF-8') ?>"
     data-active-date="<?= htmlspecialchars($activeDate, ENT_QUOTES, 'UTF-8') ?>"
     data-default-dorm="<?= htmlspecialchars($defaultDormCode, ENT_QUOTES, 'UTF-8') ?>"
     data-default-category="<?= htmlspecialchars($defaultCategory, ENT_QUOTES, 'UTF-8') ?>"
@@ -331,8 +355,8 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                             <span class="res-pill res-pill--info" id="res-room-capacity">
                                 <?= htmlspecialchars($t('reservations.room_capacity', ['max' => $activeRoomCapacity]), ENT_QUOTES, 'UTF-8') ?>
                             </span>
-                            <span class="res-pill res-pill--info">
-                                <?= htmlspecialchars($t('reservations.room_duration'), ENT_QUOTES, 'UTF-8') ?>
+                            <span class="res-pill res-pill--info" id="res-room-duration">
+                                <?= htmlspecialchars($t('reservations.slot_duration_badge', ['minutes' => $activeRoomSlotMinutes]), ENT_QUOTES, 'UTF-8') ?>
                             </span>
                             <span class="res-pill res-pill--info">
                                 <?= htmlspecialchars($t('reservations.room_hygiene'), ENT_QUOTES, 'UTF-8') ?>
@@ -348,6 +372,7 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                     <div class="res-schedule-title-wrap">
                         <span class="ikona-mask ikona-calendar" aria-hidden="true"></span>
                         <h2 id="res-schedule-heading" class="res-section-h2"><?= htmlspecialchars($t('reservations.schedule_title'), ENT_QUOTES, 'UTF-8') ?></h2>
+                        <span class="res-loading-indicator" id="res-loading-indicator" role="status" aria-live="polite" hidden></span>
                     </div>
 
                     <div class="res-day-tabs" role="tablist" aria-label="<?= htmlspecialchars($t('reservations.schedule_title'), ENT_QUOTES, 'UTF-8') ?>">
@@ -405,7 +430,7 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                             'past' => 'maintenance',
                             default => $isSelectedSlot ? 'selected' : 'available',
                         };
-                        $isDisabled = $uiState === 'occupied' || $uiState === 'maintenance';
+                        $isDisabled = !$canBookFlag || $uiState === 'occupied' || $uiState === 'maintenance';
                         $badgeText = match (true) {
                             $uiState === 'selected' => $t('reservations.slot_selected_badge'),
                             $rawStatus === 'booked' && $isOwn => $t('reservations.slot_own_badge'),
@@ -556,10 +581,16 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                         </label>
                     </div>
 
+                    <?php if (!$canBookFlag): ?>
+                        <div class="res-feedback res-feedback--info" role="status">
+                            <?= htmlspecialchars($t('reservations.porter_booking_disabled'), ENT_QUOTES, 'UTF-8') ?>
+                        </div>
+                    <?php endif; ?>
+
                     <div id="res-feedback" class="res-feedback" role="status" aria-live="polite" hidden></div>
 
                     <div class="res-form-actions">
-                        <button type="submit" class="res-btn-primary" id="res-submit-btn">
+                        <button type="submit" class="res-btn-primary" id="res-submit-btn"<?= !$canBookFlag ? ' disabled aria-disabled="true"' : '' ?>>
                             <span class="ikona-mask ikona-check" aria-hidden="true"></span>
                             <span><?= htmlspecialchars($t('reservations.btn_confirm'), ENT_QUOTES, 'UTF-8') ?></span>
                         </button>
@@ -575,24 +606,57 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                     <span class="ikona-mask ikona-document" aria-hidden="true"></span>
                     <h2 id="res-rules-heading" class="res-section-h2"><?= htmlspecialchars($t('reservations.rules_title'), ENT_QUOTES, 'UTF-8') ?></h2>
                 </div>
-                <ul class="res-rules-list">
-                    <li><?= htmlspecialchars($t('reservations.rule_1'), ENT_QUOTES, 'UTF-8') ?></li>
-                    <li><?= htmlspecialchars($t('reservations.rule_2'), ENT_QUOTES, 'UTF-8') ?></li>
-                    <li><?= htmlspecialchars($t('reservations.rule_3'), ENT_QUOTES, 'UTF-8') ?></li>
+                <ul class="res-rules-list" id="res-rules-list">
+                    <?php if ($initialRules !== []): ?>
+                        <?php foreach ($initialRules as $ruleItem): ?>
+                            <?php $ruleDesc = trim((string) ($ruleItem['description'] ?? '')); ?>
+                            <?php if ($ruleDesc !== ''): ?>
+                                <li><?= htmlspecialchars($ruleDesc, ENT_QUOTES, 'UTF-8') ?></li>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <li><?= htmlspecialchars($t('reservations.rules_empty'), ENT_QUOTES, 'UTF-8') ?></li>
+                    <?php endif; ?>
                 </ul>
             </section>
         </aside>
     </div>
 
-    <!-- My Active Reservations (live Fetch API list + cancellation) -->
+    <!-- Active Reservations (My bookings + Staff Dormitory bookings via Fetch API) -->
     <section class="res-my-section" id="res-my-reservations-section" aria-labelledby="res-my-heading">
         <div class="res-step-header">
-            <h2 id="res-my-heading" class="res-section-h2"><?= htmlspecialchars($t('reservations.my_section_title'), ENT_QUOTES, 'UTF-8') ?></h2>
+            <h2 id="res-my-heading" class="res-section-h2">
+                <?= htmlspecialchars($defaultResScope === 'dorm' ? $t('reservations.dorm_section_title') : $t('reservations.my_section_title'), ENT_QUOTES, 'UTF-8') ?>
+            </h2>
+            <?php if ($canManageDormFlag): ?>
+                <div class="res-scope-tabs" role="tablist" aria-label="<?= htmlspecialchars($t('reservations.my_section_title'), ENT_QUOTES, 'UTF-8') ?>">
+                    <?php if ($canBookFlag): ?>
+                        <button
+                            type="button"
+                            role="tab"
+                            class="res-scope-tab<?= $defaultResScope === 'mine' ? ' is-selected' : '' ?>"
+                            data-res-scope="mine"
+                            aria-selected="<?= $defaultResScope === 'mine' ? 'true' : 'false' ?>"
+                        >
+                            <?= htmlspecialchars($t('reservations.scope_mine_tab'), ENT_QUOTES, 'UTF-8') ?>
+                        </button>
+                    <?php endif; ?>
+                    <button
+                        type="button"
+                        role="tab"
+                        class="res-scope-tab<?= $defaultResScope === 'dorm' ? ' is-selected' : '' ?>"
+                        data-res-scope="dorm"
+                        aria-selected="<?= $defaultResScope === 'dorm' ? 'true' : 'false' ?>"
+                    >
+                        <?= htmlspecialchars($t('reservations.scope_dorm_tab'), ENT_QUOTES, 'UTF-8') ?>
+                    </button>
+                </div>
+            <?php endif; ?>
         </div>
         <div id="res-my-reservations-list" class="res-my-grid"></div>
     </section>
 
-    <!-- Live Occupancy of Other Campus Spaces -->
+    <!-- Live Occupancy of Other Campus Spaces (hydrated from DB rooms) -->
     <section class="res-live-section" aria-labelledby="res-live-heading">
         <div class="res-live-header">
             <div>
@@ -605,55 +669,7 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
             </div>
         </div>
 
-        <div class="res-live-grid">
-            <article class="res-live-card">
-                <div class="res-live-card-top">
-                    <span class="res-pill res-pill--info"><?= htmlspecialchars($t('reservations.live_card1_loc'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <span class="res-pill res-pill--success">● <?= htmlspecialchars($t('reservations.live_card1_badge'), ENT_QUOTES, 'UTF-8') ?></span>
-                </div>
-                <h3 class="res-live-card-title"><?= htmlspecialchars($t('reservations.live_card1_title'), ENT_QUOTES, 'UTF-8') ?></h3>
-                <p class="res-live-card-desc"><?= htmlspecialchars($t('reservations.live_card1_desc'), ENT_QUOTES, 'UTF-8') ?></p>
-                <div class="res-divider" aria-hidden="true"></div>
-                <div class="res-live-card-footer">
-                    <span class="res-live-card-note"><?= htmlspecialchars($t('reservations.live_card1_footer'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="res-live-cta" data-jump-room="ds2-billiards">
-                        <?= htmlspecialchars($t('reservations.live_card1_cta'), ENT_QUOTES, 'UTF-8') ?>
-                    </button>
-                </div>
-            </article>
-
-            <article class="res-live-card">
-                <div class="res-live-card-top">
-                    <span class="res-pill res-pill--info"><?= htmlspecialchars($t('reservations.live_card2_loc'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <span class="res-pill res-pill--warning">● <?= htmlspecialchars($t('reservations.live_card2_badge'), ENT_QUOTES, 'UTF-8') ?></span>
-                </div>
-                <h3 class="res-live-card-title"><?= htmlspecialchars($t('reservations.live_card2_title'), ENT_QUOTES, 'UTF-8') ?></h3>
-                <p class="res-live-card-desc"><?= htmlspecialchars($t('reservations.live_card2_desc'), ENT_QUOTES, 'UTF-8') ?></p>
-                <div class="res-divider" aria-hidden="true"></div>
-                <div class="res-live-card-footer">
-                    <span class="res-live-card-note"><?= htmlspecialchars($t('reservations.live_card2_footer'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="res-live-cta" data-jump-room="ds3-boardgames">
-                        <?= htmlspecialchars($t('reservations.live_card2_cta'), ENT_QUOTES, 'UTF-8') ?>
-                    </button>
-                </div>
-            </article>
-
-            <article class="res-live-card">
-                <div class="res-live-card-top">
-                    <span class="res-pill res-pill--info"><?= htmlspecialchars($t('reservations.live_card3_loc'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <span class="res-pill res-pill--success">● <?= htmlspecialchars($t('reservations.live_card3_badge'), ENT_QUOTES, 'UTF-8') ?></span>
-                </div>
-                <h3 class="res-live-card-title"><?= htmlspecialchars($t('reservations.live_card3_title'), ENT_QUOTES, 'UTF-8') ?></h3>
-                <p class="res-live-card-desc"><?= htmlspecialchars($t('reservations.live_card3_desc'), ENT_QUOTES, 'UTF-8') ?></p>
-                <div class="res-divider" aria-hidden="true"></div>
-                <div class="res-live-card-footer">
-                    <span class="res-live-card-note"><?= htmlspecialchars($t('reservations.live_card3_footer'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="res-live-cta res-live-cta--crimson" data-jump-room="ds4-laundry-1">
-                        <?= htmlspecialchars($t('reservations.live_card3_cta'), ENT_QUOTES, 'UTF-8') ?>
-                    </button>
-                </div>
-            </article>
-        </div>
+        <div class="res-live-grid" id="res-live-grid"></div>
     </section>
 </main>
 
