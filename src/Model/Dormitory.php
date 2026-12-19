@@ -50,4 +50,19 @@ final class Dormitory
     {
         return sprintf('%s %s (%s)', $this->code, $this->name, $this->address);
     }
+
+    /**
+     * @return array{id: int, code: string, name: string, campus: string, address: string, description: string}
+     */
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'code' => $this->code,
+            'name' => $this->name,
+            'campus' => $this->campus,
+            'address' => $this->address,
+            'description' => $this->description,
+        ];
+    }
 }

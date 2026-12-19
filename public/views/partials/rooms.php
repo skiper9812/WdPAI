@@ -28,7 +28,7 @@ $ds4Label = 'DS-4 Balon' . ($userDormCode === 'DS-4' ? $yourDormSuffix : '');
                 <p class="room-desc"><?= htmlspecialchars($t('rooms.laundry_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
                     <span class="room-price"><?= htmlspecialchars($t('rooms.laundry_price'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_reserve'), ENT_QUOTES, 'UTF-8') ?></button>
+                    <a href="/reservations?category=laundry" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_reserve'), ENT_QUOTES, 'UTF-8') ?></a>
                 </div>
             </div>
         </article>
@@ -43,7 +43,7 @@ $ds4Label = 'DS-4 Balon' . ($userDormCode === 'DS-4' ? $yourDormSuffix : '');
                 <p class="room-desc"><?= htmlspecialchars($t('rooms.billiards_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
                     <span class="room-price-free"><?= htmlspecialchars($t('rooms.billiards_price'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_select_slot'), ENT_QUOTES, 'UTF-8') ?></button>
+                    <a href="/reservations?category=billiards" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_select_slot'), ENT_QUOTES, 'UTF-8') ?></a>
                 </div>
             </div>
         </article>
@@ -58,7 +58,7 @@ $ds4Label = 'DS-4 Balon' . ($userDormCode === 'DS-4' ? $yourDormSuffix : '');
                 <p class="room-desc"><?= htmlspecialchars($t('rooms.boardgames_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
                     <span class="room-price"><?= htmlspecialchars($t('rooms.boardgames_price'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_reserve'), ENT_QUOTES, 'UTF-8') ?></button>
+                    <a href="/reservations?category=boardgames" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_reserve'), ENT_QUOTES, 'UTF-8') ?></a>
                 </div>
             </div>
         </article>
@@ -73,7 +73,7 @@ $ds4Label = 'DS-4 Balon' . ($userDormCode === 'DS-4' ? $yourDormSuffix : '');
                 <p class="room-desc"><?= htmlspecialchars($t('rooms.cinema_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
                     <span class="room-price-free"><?= htmlspecialchars($t('rooms.cinema_price'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_schedule'), ENT_QUOTES, 'UTF-8') ?></button>
+                    <a href="/reservations?category=cinema" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_schedule'), ENT_QUOTES, 'UTF-8') ?></a>
                 </div>
             </div>
         </article>
@@ -88,7 +88,7 @@ $ds4Label = 'DS-4 Balon' . ($userDormCode === 'DS-4' ? $yourDormSuffix : '');
                 <p class="room-desc"><?= htmlspecialchars($t('rooms.tabletennis_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
                     <span class="room-price"><?= htmlspecialchars($t('rooms.tabletennis_price'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_book'), ENT_QUOTES, 'UTF-8') ?></button>
+                    <a href="/reservations?category=tabletennis" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_book'), ENT_QUOTES, 'UTF-8') ?></a>
                 </div>
             </div>
         </article>
@@ -103,7 +103,7 @@ $ds4Label = 'DS-4 Balon' . ($userDormCode === 'DS-4' ? $yourDormSuffix : '');
                 <p class="room-desc"><?= htmlspecialchars($t('rooms.coworking_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
                     <span class="room-price"><?= htmlspecialchars($t('rooms.coworking_price'), ENT_QUOTES, 'UTF-8') ?></span>
-                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_check_occupancy'), ENT_QUOTES, 'UTF-8') ?></button>
+                    <a href="/reservations?category=study" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_check_occupancy'), ENT_QUOTES, 'UTF-8') ?></a>
                 </div>
             </div>
         </article>

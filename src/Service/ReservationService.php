@@ -207,9 +207,17 @@ final class ReservationService
         $dormitoryId = null;
 
         if ($normalizedScope === 'mine') {
+            if (!$this->authorization->can($caller, Authorization::ACTION_RESERVATION_READ, [
+                'userId' => $caller->userId,
+                'dormitoryId' => $caller->dormitoryId,
+            ])) {
+                throw HttpException::forbidden();
+            }
             $userId = $caller->userId;
         } else {
-            if ($caller->role === Caller::ROLE_STUDENT) {
+            if (!$this->authorization->can($caller, Authorization::ACTION_RESERVATION_READ, [
+                'dormitoryId' => $caller->dormitoryId,
+            ])) {
                 throw HttpException::forbidden();
             }
 
@@ -241,25 +249,6 @@ final class ReservationService
             fn (Reservation $reservation): Reservation => $this->localizeReservation($reservation),
             $reservations,
         );
-    }
-
-    public function getReservationForCaller(Caller $caller, int $reservationId): Reservation
-    {
-        $reservation = $this->reservationRepository->findById($reservationId);
-        if ($reservation === null) {
-            throw HttpException::notFound();
-        }
-
-        $allowed = $this->authorization->can($caller, Authorization::ACTION_RESERVATION_READ, [
-            'userId' => $reservation->userId(),
-            'dormitoryId' => $reservation->dormitoryId(),
-        ]);
-
-        if (!$allowed) {
-            throw HttpException::forbidden();
-        }
-
-        return $this->localizeReservation($reservation);
     }
 
     /**
@@ -352,7 +341,7 @@ final class ReservationService
                 $this->rollBackQuietly();
                 $message = $this->translator->trans('reservations.error_slot_conflict');
                 throw HttpException::conflict(
-                    'slot_already_booked',
+                    'reservation_conflict',
                     $message,
                     'reservations.error_slot_conflict',
                 );
@@ -379,7 +368,7 @@ final class ReservationService
             if ($exception->getCode() === '23P01') {
                 $message = $this->translator->trans('reservations.error_slot_conflict');
                 throw HttpException::conflict(
-                    'slot_already_booked',
+                    'reservation_conflict',
                     $message,
                     'reservations.error_slot_conflict',
                 );
@@ -666,16 +655,18 @@ final class ReservationService
                 $status = CommonRoom::STATUS_MAINTENANCE;
             } elseif ($matchedReservation !== null) {
                 $status = 'booked';
-            } elseif ($slotEnd <= $now) {
+            } elseif ($cursor < $now) {
                 $status = 'past';
             } else {
                 $status = CommonRoom::STATUS_AVAILABLE;
             }
 
-            $canSeeReservationId = $matchedReservation !== null && $caller !== null && (
-                $isOwn
-                || in_array($caller->role, [Caller::ROLE_PORTER, Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN], true)
-            );
+            $canSeeReservationId = $matchedReservation !== null
+                && $caller !== null
+                && $this->authorization->can($caller, Authorization::ACTION_RESERVATION_READ, [
+                    'userId' => $matchedReservation->userId(),
+                    'dormitoryId' => $room->dormitoryId(),
+                ]);
 
             $slots[] = [
                 'starts_at' => $cursor->format(DateTimeInterface::ATOM),
