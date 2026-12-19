@@ -199,7 +199,11 @@
   line-height: clamp(16px, 1.8vh, 20.8px);
 }
 
-.logowanie-dark .przelacznik-motywu {
+.logowanie-dark .login-controls-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-top: auto;
   align-self: flex-start;
 }
@@ -593,6 +597,51 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
 .logowanie-dark .pomoc-dyspozytora { display: inline-flex; flex-direction: column; gap: 3px; }
 .logowanie-dark .tre-11 { color: var(--text-secondary); font-size: 10px; white-space: nowrap; }
 .logowanie-dark .tre-12 { font-weight: 600; color: var(--text-light-blue); font-size: 11px; white-space: nowrap; }
+.logowanie-dark .login-locale-form {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+}
+
+.logowanie-dark .login-locale-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: var(--bg-secondary);
+  border-radius: 999px;
+}
+
+.logowanie-dark .login-locale-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--text-light-blue);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.logowanie-dark .login-locale-btn:hover:not(.is-active) {
+  background-color: var(--bg-action);
+}
+
+.logowanie-dark .login-locale-btn.is-active {
+  background-color: #ffffff;
+  color: #0b2545;
+}
+
+[data-theme="light"] .logowanie-dark .login-locale-btn.is-active,
+body.light-mode .logowanie-dark .login-locale-btn.is-active {
+  background-color: var(--accent-navy);
+  color: #ffffff;
+}
+
 .obszar-gestw { display: none; }
 
 /* ========================================================
@@ -645,11 +694,16 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
   .logowanie-dark .tre,
   .logowanie-dark .domy-studenckie-w { display: none !important; }
 
-  .logowanie-dark .przelacznik-motywu {
+  .logowanie-dark .login-controls-bar {
     position: fixed;
     bottom: 20px;
     left: 16px;
     z-index: 9999;
+    margin-top: 0;
+  }
+
+  .logowanie-dark .przelacznik-motywu,
+  .logowanie-dark .login-locale-switcher {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   }
 
@@ -657,7 +711,7 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
     width: 100%;
     flex: 1 1 auto;
     height: auto;
-    padding: 24px 20px 32px;
+    padding: 24px 20px 76px;
     gap: 24px;
     justify-content: flex-start;
     overflow-y: visible;
@@ -696,9 +750,11 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
 }
 
 @media (max-width: 360px) {
-  .logowanie-dark .uczelnia-i-domy,
-  .logowanie-dark .logowanie-i-pomoc {
+  .logowanie-dark .uczelnia-i-domy {
     padding: 16px 12px;
+  }
+  .logowanie-dark .logowanie-i-pomoc {
+    padding: 16px 12px 76px;
   }
   .logowanie-dark .text-wrapper-2 { font-size: 18px; }
   .logowanie-dark .powitanie { font-size: 21px; line-height: 28px; }
