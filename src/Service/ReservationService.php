@@ -107,7 +107,7 @@ final class ReservationService
                 continue;
             }
 
-            $result[] = $enriched;
+            $result[] = $this->localizeRoom($enriched);
         }
 
         return $result;
@@ -171,7 +171,7 @@ final class ReservationService
             : ($freeSlots === 0 ? CommonRoom::STATUS_FULL : CommonRoom::STATUS_AVAILABLE);
 
         return [
-            'room' => $room->withAvailability($computedStatus, $freeSlots, count($slots)),
+            'room' => $this->localizeRoom($room->withAvailability($computedStatus, $freeSlots, count($slots))),
             'date' => $targetDate->format('Y-m-d'),
             'slots' => $slots,
             'rules' => $this->roomRepository->findEffectiveRulesForRoom($room),
@@ -228,13 +228,18 @@ final class ReservationService
             $rangeEndIso = $dayEnd->format(DateTimeInterface::ATOM);
         }
 
-        return $this->reservationRepository->findFiltered(
+        $reservations = $this->reservationRepository->findFiltered(
             userId: $userId,
             dormitoryId: $dormitoryId,
             roomId: $roomId,
             rangeStartIso: $rangeStartIso,
             rangeEndIso: $rangeEndIso,
             status: $status,
+        );
+
+        return array_map(
+            fn (Reservation $reservation): Reservation => $this->localizeReservation($reservation),
+            $reservations,
         );
     }
 
@@ -254,7 +259,7 @@ final class ReservationService
             throw HttpException::forbidden();
         }
 
-        return $reservation;
+        return $this->localizeReservation($reservation);
     }
 
     /**
@@ -365,7 +370,7 @@ final class ReservationService
 
             $this->connection->commit();
 
-            return $reservation;
+            return $this->localizeReservation($reservation);
         } catch (HttpException $exception) {
             $this->rollBackQuietly();
             throw $exception;
@@ -435,7 +440,7 @@ final class ReservationService
 
             $this->connection->commit();
 
-            return $cancelled;
+            return $this->localizeReservation($cancelled);
         } catch (HttpException $exception) {
             $this->rollBackQuietly();
             throw $exception;
@@ -758,5 +763,68 @@ final class ReservationService
         if ($this->connection->inTransaction()) {
             $this->connection->rollBack();
         }
+    }
+
+    private function localizeRoom(CommonRoom $room): CommonRoom
+    {
+        $code = $room->code();
+        if (preg_match('/^ds\d+-laundry-(\d+)$/', $code, $matches) === 1) {
+            $dormLabel = trim($room->dormitoryCode() . ' ' . $room->dormitoryName());
+
+            return $room->withLocalizedDetails(
+                $this->translator->trans('room_catalog.laundry.name', [
+                    'num' => $matches[1],
+                    'dorm' => $dormLabel,
+                ]),
+                $this->translator->trans('room_catalog.laundry.location'),
+                $this->translator->trans('room_catalog.laundry.desc'),
+            );
+        }
+
+        $nameKey = 'room_catalog.' . $code . '.name';
+        $localizedName = $this->translator->trans($nameKey);
+        if ($localizedName === $nameKey) {
+            return $room;
+        }
+
+        $locationKey = 'room_catalog.' . $code . '.location';
+        $localizedLocation = $this->translator->trans($locationKey);
+        $descKey = 'room_catalog.' . $code . '.desc';
+        $localizedDesc = $this->translator->trans($descKey);
+
+        return $room->withLocalizedDetails(
+            $localizedName,
+            $localizedLocation !== $locationKey ? $localizedLocation : $room->location(),
+            $localizedDesc !== $descKey ? $localizedDesc : $room->description(),
+        );
+    }
+
+    private function localizeReservation(Reservation $reservation): Reservation
+    {
+        $code = (string) ($reservation->roomCode() ?? '');
+        if ($code === '') {
+            return $reservation;
+        }
+
+        if (preg_match('/^ds\d+-laundry-(\d+)$/', $code, $matches) === 1) {
+            $dormLabel = trim(
+                (string) ($reservation->dormitoryCode() ?? '') . ' ' . (string) ($reservation->dormitoryName() ?? ''),
+            );
+
+            return $reservation->withLocalizedRoomName(
+                $this->translator->trans('room_catalog.laundry.name', [
+                    'num' => $matches[1],
+                    'dorm' => $dormLabel,
+                ]),
+            );
+        }
+
+        $nameKey = 'room_catalog.' . $code . '.name';
+        $localizedName = $this->translator->trans($nameKey);
+        if ($localizedName === $nameKey) {
+            return $reservation;
+        }
+
+        return $reservation->withLocalizedRoomName($localizedName);
     }
 }

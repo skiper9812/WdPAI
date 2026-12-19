@@ -163,6 +163,35 @@ final class Reservation
         return $this->status === self::STATUS_CANCELLED;
     }
 
+    public function withLocalizedRoomName(string $roomName): self
+    {
+        return new self(
+            id: $this->id,
+            roomId: $this->roomId,
+            userId: $this->userId,
+            startsAt: $this->startsAt,
+            endsAt: $this->endsAt,
+            status: $this->status,
+            keyPin: $this->keyPin,
+            notes: $this->notes,
+            cancelledAt: $this->cancelledAt,
+            cancelledBy: $this->cancelledBy,
+            reminderSentAt: $this->reminderSentAt,
+            createdAt: $this->createdAt,
+            updatedAt: $this->updatedAt,
+            roomCode: $this->roomCode,
+            roomNumber: $this->roomNumber,
+            roomName: $roomName,
+            roomCategory: $this->roomCategory,
+            dormitoryId: $this->dormitoryId,
+            dormitoryCode: $this->dormitoryCode,
+            dormitoryName: $this->dormitoryName,
+            userIdentifier: $this->userIdentifier,
+            userFullName: $this->userFullName,
+            userRoomNumber: $this->userRoomNumber,
+        );
+    }
+
     /**
      * @return array<string, mixed>
      */

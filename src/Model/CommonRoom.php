@@ -174,6 +174,31 @@ final class CommonRoom
         );
     }
 
+    public function withLocalizedDetails(string $name, string $location, string $description): self
+    {
+        return new self(
+            id: $this->id,
+            dormitoryId: $this->dormitoryId,
+            dormitoryCode: $this->dormitoryCode,
+            dormitoryName: $this->dormitoryName,
+            dormitoryCampus: $this->dormitoryCampus,
+            code: $this->code,
+            roomNumber: $this->roomNumber,
+            name: $name,
+            category: $this->category,
+            location: $location,
+            description: $description,
+            capacity: $this->capacity,
+            slotMinutes: $this->slotMinutes,
+            availabilityStatus: $this->availabilityStatus,
+            isActive: $this->isActive,
+            photoPath: $this->photoPath,
+            computedAvailability: $this->computedAvailability,
+            freeSlotsCount: $this->freeSlotsCount,
+            totalSlotsCount: $this->totalSlotsCount,
+        );
+    }
+
     /**
      * @return array<string, mixed>
      */
