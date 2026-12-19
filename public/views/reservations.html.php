@@ -31,7 +31,7 @@ $userLocationPipe = $roomLabel !== '' ? ($dormLabel . ' | ' . $roomLabel) : $dor
 $roomsList = is_array($initialRooms ?? null) ? $initialRooms : [];
 $dormitoriesList = is_array($dormitories ?? null) ? $dormitories : [];
 $roomDetails = is_array($initialRoomDetails ?? null) ? $initialRoomDetails : null;
-$activeRoomData = is_array($roomDetails['room'] ?? null) ? $roomDetails['room'] : ($roomsList[0] ?? null);
+$activeRoomData = is_array($roomDetails['room'] ?? null) ? $roomDetails['room'] : null;
 $initialSlots = is_array($roomDetails['slots'] ?? null) ? $roomDetails['slots'] : [];
 $initialRules = is_array($roomDetails['rules'] ?? null) ? $roomDetails['rules'] : [];
 $myReservations = is_array($initialMyReservations ?? null) ? $initialMyReservations : [];
@@ -105,14 +105,18 @@ foreach ($dormitoriesList as $dormIndex => $dormItem) {
 }
 
 $firstAvailableSlot = null;
-if ($canBookFlag) {
-    foreach ($initialSlots as $slotItem) {
-        if (($slotItem['status'] ?? '') === 'available') {
+$initialHasAvailableSlot = false;
+foreach ($initialSlots as $slotItem) {
+    if (($slotItem['status'] ?? '') === 'available') {
+        $initialHasAvailableSlot = true;
+        if ($canBookFlag && $firstAvailableSlot === null) {
             $firstAvailableSlot = $slotItem;
-            break;
         }
     }
 }
+$initialRoomStatus = (string) ($activeRoomData['availability'] ?? $activeRoomData['availability_status'] ?? 'available');
+$initialScheduleUnavailable = $activeRoomData !== null && (!$initialHasAvailableSlot || $initialRoomStatus === 'maintenance');
+$initialUnavailableIsMaintenance = $initialRoomStatus === 'maintenance';
 
 $i18nPayload = [
     'capacityTpl' => $t('reservations.room_capacity'),
@@ -141,6 +145,14 @@ $i18nPayload = [
     'roomStatusFull' => $t('reservations.room_status_full'),
     'roomStatusMaintenance' => $t('reservations.room_status_maintenance'),
     'roomStatusAvailable' => $t('reservations.room_status_available'),
+    'scheduleUnavailableFullTitle' => $t('reservations.schedule_unavailable_full_title'),
+    'scheduleUnavailableFullMessage' => $t('reservations.schedule_unavailable_full_message'),
+    'scheduleUnavailableMaintenanceTitle' => $t('reservations.schedule_unavailable_maintenance_title'),
+    'scheduleUnavailableMaintenanceMessage' => $t('reservations.schedule_unavailable_maintenance_message'),
+    'cancelConfirmTitle' => $t('reservations.cancel_confirm_title'),
+    'cancelConfirmMessageTpl' => $t('reservations.cancel_confirm_message'),
+    'cancelConfirmKeep' => $t('reservations.cancel_confirm_keep'),
+    'cancelConfirmProceed' => $t('reservations.cancel_confirm_proceed'),
     'mySectionEmpty' => $t('reservations.my_section_empty'),
     'dormSectionEmpty' => $t('reservations.dorm_section_empty'),
     'myPinLabel' => $t('reservations.my_pin_label'),
@@ -153,6 +165,7 @@ $i18nPayload = [
     'freeSlotsTpl' => $t('reservations.free_slots_badge'),
     'noFreeSlotsBadge' => $t('reservations.no_free_slots_badge'),
     'rulesEmpty' => $t('reservations.rules_empty'),
+    'keyNotice' => $t('reservations.key_notice'),
     'liveDynamicDescTpl' => $t('reservations.live_dynamic_desc'),
     'liveDynamicFooter' => $t('reservations.live_dynamic_footer'),
     'liveDynamicCta' => $t('reservations.live_dynamic_cta'),
@@ -256,11 +269,12 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                         <span class="res-dorm-icon" aria-hidden="true">
                             <span class="ikona-mask <?= htmlspecialchars($card['iconClass'], ENT_QUOTES, 'UTF-8') ?>"></span>
                         </span>
-                        <?php if ($card['isYourDorm']): ?>
-                            <span class="res-pill res-pill--crimson"><?= htmlspecialchars($t('reservations.dorm_your_badge'), ENT_QUOTES, 'UTF-8') ?></span>
-                        <?php else: ?>
+                        <span class="res-dorm-badges">
+                            <?php if ($card['isYourDorm']): ?>
+                                <span class="res-pill res-pill--crimson"><?= htmlspecialchars($t('reservations.dorm_your_badge'), ENT_QUOTES, 'UTF-8') ?></span>
+                            <?php endif; ?>
                             <span class="res-pill res-pill--info"><?= htmlspecialchars($card['badge'], ENT_QUOTES, 'UTF-8') ?></span>
-                        <?php endif; ?>
+                        </span>
                     </div>
                     <div class="res-dorm-card-body">
                         <span class="res-dorm-name"><?= htmlspecialchars($card['title'], ENT_QUOTES, 'UTF-8') ?></span>
@@ -308,7 +322,7 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
             </section>
 
             <!-- Empty State (shown when 0 rooms match current filters) -->
-            <div class="res-empty-card ui-state ui-state--empty" id="res-empty-state" role="status" aria-live="polite" hidden>
+            <div class="res-empty-card ui-state ui-state--empty" id="res-empty-state" role="status" aria-live="polite"<?= $activeRoomData !== null ? ' hidden' : '' ?>>
                 <span class="ui-state-icon" aria-hidden="true">
                     <span class="ikona-mask ikona-calendar"></span>
                 </span>
@@ -418,6 +432,26 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                     </span>
                 </div>
 
+                <div
+                    class="res-schedule-notice <?= $initialUnavailableIsMaintenance ? 'res-schedule-notice--maintenance' : 'res-schedule-notice--full' ?>"
+                    id="res-schedule-unavailable-notice"
+                    role="status"
+                    aria-live="polite"
+                    <?= $initialScheduleUnavailable ? '' : 'hidden' ?>
+                >
+                    <span class="res-schedule-notice-icon" aria-hidden="true">
+                        <span class="ikona-mask <?= $initialUnavailableIsMaintenance ? 'ikona-broom' : 'ikona-calendar' ?>" id="res-schedule-unavailable-icon"></span>
+                    </span>
+                    <div class="res-schedule-notice-body">
+                        <strong class="res-schedule-notice-title" id="res-schedule-unavailable-title">
+                            <?= htmlspecialchars($t($initialUnavailableIsMaintenance ? 'reservations.schedule_unavailable_maintenance_title' : 'reservations.schedule_unavailable_full_title'), ENT_QUOTES, 'UTF-8') ?>
+                        </strong>
+                        <p class="res-schedule-notice-message" id="res-schedule-unavailable-message">
+                            <?= htmlspecialchars($t($initialUnavailableIsMaintenance ? 'reservations.schedule_unavailable_maintenance_message' : 'reservations.schedule_unavailable_full_message'), ENT_QUOTES, 'UTF-8') ?>
+                        </p>
+                    </div>
+                </div>
+
                 <div class="res-slots-grid" id="res-slots-grid">
                     <?php foreach ($initialSlots as $slot): ?>
                         <?php
@@ -477,11 +511,6 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                             </div>
                         </button>
                     <?php endforeach; ?>
-                </div>
-
-                <div class="res-key-notice">
-                    <span class="ikona-mask ikona-key" aria-hidden="true"></span>
-                    <p><?= htmlspecialchars($t('reservations.key_notice'), ENT_QUOTES, 'UTF-8') ?></p>
                 </div>
             </section>
         </div>
@@ -601,23 +630,29 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
                 </form>
             </section>
 
-            <section class="res-rules-card" aria-labelledby="res-rules-heading">
+            <section class="res-rules-card" id="res-rules-card" aria-labelledby="res-rules-heading">
                 <div class="res-rules-header">
                     <span class="ikona-mask ikona-document" aria-hidden="true"></span>
                     <h2 id="res-rules-heading" class="res-section-h2"><?= htmlspecialchars($t('reservations.rules_title'), ENT_QUOTES, 'UTF-8') ?></h2>
                 </div>
-                <ul class="res-rules-list" id="res-rules-list">
-                    <?php if ($initialRules !== []): ?>
-                        <?php foreach ($initialRules as $ruleItem): ?>
-                            <?php $ruleDesc = trim((string) ($ruleItem['description'] ?? '')); ?>
-                            <?php if ($ruleDesc !== ''): ?>
-                                <li><?= htmlspecialchars($ruleDesc, ENT_QUOTES, 'UTF-8') ?></li>
-                            <?php endif; ?>
-                        <?php endforeach; ?>
-                    <?php else: ?>
-                        <li><?= htmlspecialchars($t('reservations.rules_empty'), ENT_QUOTES, 'UTF-8') ?></li>
-                    <?php endif; ?>
-                </ul>
+                <div class="res-rules-preview" id="res-rules-preview">
+                    <ul class="res-rules-list" id="res-rules-list">
+                        <li><?= htmlspecialchars($t('reservations.key_notice'), ENT_QUOTES, 'UTF-8') ?></li>
+                        <?php if ($initialRules !== []): ?>
+                            <?php foreach ($initialRules as $ruleItem): ?>
+                                <?php $ruleDesc = trim((string) ($ruleItem['description'] ?? '')); ?>
+                                <?php if ($ruleDesc !== ''): ?>
+                                    <li><?= htmlspecialchars($ruleDesc, ENT_QUOTES, 'UTF-8') ?></li>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <li><?= htmlspecialchars($t('reservations.rules_empty'), ENT_QUOTES, 'UTF-8') ?></li>
+                        <?php endif; ?>
+                    </ul>
+                </div>
+                <span class="res-rules-more-hint" id="res-rules-more-hint" hidden>
+                    <?= htmlspecialchars($t('reservations.rules_more_hint'), ENT_QUOTES, 'UTF-8') ?>
+                </span>
             </section>
         </aside>
     </div>
@@ -671,6 +706,59 @@ $activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle
 
         <div class="res-live-grid" id="res-live-grid"></div>
     </section>
+
+    <dialog
+        id="res-cancel-dialog"
+        class="res-confirm-dialog"
+        aria-labelledby="res-cancel-dialog-title"
+        aria-describedby="res-cancel-dialog-message"
+    >
+        <div class="res-confirm-dialog-accent" aria-hidden="true"></div>
+        <div class="res-confirm-dialog-body">
+            <div class="res-confirm-dialog-header">
+                <span class="res-confirm-dialog-icon" aria-hidden="true">
+                    <span class="ikona-mask ikona-calendar"></span>
+                </span>
+                <h2 id="res-cancel-dialog-title" class="res-confirm-dialog-title">
+                    <?= htmlspecialchars($t('reservations.cancel_confirm_title'), ENT_QUOTES, 'UTF-8') ?>
+                </h2>
+            </div>
+            <p id="res-cancel-dialog-message" class="res-confirm-dialog-message"></p>
+            <div class="res-confirm-dialog-actions">
+                <button type="button" class="res-btn-secondary res-confirm-dialog-keep" id="res-cancel-dialog-keep">
+                    <?= htmlspecialchars($t('reservations.cancel_confirm_keep'), ENT_QUOTES, 'UTF-8') ?>
+                </button>
+                <button type="button" class="res-confirm-dialog-proceed" id="res-cancel-dialog-confirm">
+                    <?= htmlspecialchars($t('reservations.cancel_confirm_proceed'), ENT_QUOTES, 'UTF-8') ?>
+                </button>
+            </div>
+        </div>
+    </dialog>
+    <dialog
+        id="res-rules-dialog"
+        class="res-confirm-dialog res-rules-dialog"
+        aria-labelledby="res-rules-dialog-title"
+    >
+        <div class="res-rules-dialog-accent" aria-hidden="true"></div>
+        <div class="res-confirm-dialog-body">
+            <div class="res-confirm-dialog-header">
+                <span class="res-rules-dialog-icon" aria-hidden="true">
+                    <span class="ikona-mask ikona-document"></span>
+                </span>
+                <h2 id="res-rules-dialog-title" class="res-confirm-dialog-title">
+                    <?= htmlspecialchars($t('reservations.rules_title'), ENT_QUOTES, 'UTF-8') ?>
+                </h2>
+            </div>
+            <div class="res-rules-dialog-scroll custom-scrollbar">
+                <ul class="res-rules-list" id="res-rules-dialog-list"></ul>
+            </div>
+            <div class="res-confirm-dialog-actions">
+                <button type="button" class="res-btn-secondary res-rules-dialog-close" id="res-rules-dialog-close">
+                    <?= htmlspecialchars($t('reservations.rules_dialog_close'), ENT_QUOTES, 'UTF-8') ?>
+                </button>
+            </div>
+        </div>
+    </dialog>
 </main>
 
 <?php require __DIR__ . '/partials/footer.php'; ?>
