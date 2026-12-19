@@ -8,6 +8,7 @@ use App\Auth\Authorization;
 use App\Controller\DashboardController;
 use App\Controller\DefaultController;
 use App\Controller\LocaleController;
+use App\Controller\ReservationController;
 use App\Controller\SecurityController;
 use App\Database\MigrationRunner;
 use App\Http\ErrorHandler;
@@ -86,6 +87,14 @@ final class Container
         $container->singleton(
             DashboardController::class,
             static fn (self $c): DashboardController => new DashboardController(
+                $c->get(AuthService::class),
+                $c->get(Translator::class),
+                $c->get(Authorization::class),
+            ),
+        );
+        $container->singleton(
+            ReservationController::class,
+            static fn (self $c): ReservationController => new ReservationController(
                 $c->get(AuthService::class),
                 $c->get(Translator::class),
                 $c->get(Authorization::class),
