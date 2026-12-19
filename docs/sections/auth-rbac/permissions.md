@@ -1,6 +1,6 @@
 # Auth and RBAC: permission matrix
 
-Contract for the server-side authorization module (`App\Auth\Authorization`, planned in `AUTH-03`) covering all 4 verified roles in `docker/db/init/002_create_users.sql`: `student`, `porter`, `administration`, and `admin`. Each row maps to one action ID in code and one set of PHPUnit test cases.
+Contract for the server-side authorization module (`App\Auth\Authorization` + `App\Auth\Caller`, implemented in `AUTH-03.1`) covering all 4 verified roles in `docker/db/init/002_create_users.sql`: `student`, `porter`, `administration`, and `admin`. Each row maps to one `Authorization::ACTION_*` constant in code and one set of PHPUnit test cases (`AUTH-06.1`).
 
 ---
 
@@ -27,14 +27,24 @@ Contract for the server-side authorization module (`App\Auth\Authorization`, pla
 - `caller.isBlocked` (`bool`): `users.is_blocked` (any `true` fails closed immediately before policy evaluation).
 
 ### Resource facts (loaded by endpoint/guard)
-- `reservation.userId`, `reservation.dormitoryId` (via `common_rooms.dormitory_id`).
-- `room.dormitoryId`.
-- `duty.assignedUserId`, `duty.dormitoryId`.
-- `announcement.dormitoryId` (`int|null`, where `null` = campus-wide).
-- `report.reporterId`, `report.dormitoryId`.
-- `notification.userId`.
-- `message.dormitoryId`, `message.recipientId`.
-- `targetUser.id`, `targetUser.role`, `targetUser.dormitoryId`.
+Pass flat associative arrays into `Authorization::can($caller, $action, $resource)` / `$this->authorize($action, $resource)` using these exact canonical keys (strict `int > 0` IDs; non-int, `0`, negative, `null`, or typoed keys fail closed):
+- `room.manage`: `['dormitoryId' => int]`
+- `reservation.read`, `reservation.cancel`: `['userId' => int, 'dormitoryId' => int]` (`dormitoryId` via `common_rooms.dormitory_id`)
+- `reservation.create`: `['dormitoryId' => int]` (required for `administration`)
+- `duty.read`, `duty.complete`: `['assignedUserId' => int, 'dormitoryId' => int]`
+- `duty.manage`: `['dormitoryId' => int]`
+- `announcement.read`: `[]` (unscoped route/feed guard) or `['dormitoryId' => int|null]` (`null` = campus-wide)
+- `announcement.publish`: `['dormitoryId' => int|null]` (`null` allowed for `admin` only)
+- `report.create`: `[]` (unscoped route guard) or `['dormitoryId' => int]`
+- `report.read`: `['reporterId' => int, 'dormitoryId' => int]`
+- `report.update-status`: `['dormitoryId' => int]`
+- `notification.read`: `['userId' => int]`
+- `staff-message.use`: `['dormitoryId' => int]`
+- `admin.users.list`: `['dormitoryId' => int]` (required for `administration`)
+- `admin.users.block`: `['id' => int, 'role' => string, 'dormitoryId' => int]`
+- `admin.users.delete`, `admin.users.change-role`: `['id' => int]`
+
+> **Route vs Controller usage:** Route-level `'action'` in `Routing` evaluates `Authorization::can($caller, $action, [])`. Use route-level `'action'` for unscoped actions (`dashboard.view`, `auth.logout`, `dormitory.read`, `room.read`), and pair route-level `'roles'` with controller `$this->authorize($action, $resource)` for resource-scoped `allow-if-owner` / `allow-if-dorm` / target-user actions.
 
 ---
 
