@@ -1,32 +1,40 @@
+<?php
+$user = is_array($currentUser ?? null) ? $currentUser : [];
+$dormCode = trim((string) ($user['dormitory_code'] ?? ''));
+$dormName = trim((string) ($user['dormitory_name'] ?? ''));
+$dormLabel = trim((string) ($user['dormitory_label'] ?? trim($dormCode . ' ' . $dormName)));
+$dormShort = $dormCode !== '' ? $dormCode : 'DS';
+$dormDisplay = $dormLabel !== '' ? $dormLabel : $dormShort;
+?>
 <footer class="administracja-footer">
     <div class="footer-columns">
         <div class="footer-col">
-            <h4 class="footer-col-title">ADMINISTRACJA I PORTIERNIE</h4>
+            <h2 class="footer-col-title"><?= htmlspecialchars($t('footer.admin_heading'), ENT_QUOTES, 'UTF-8') ?></h2>
             <div class="footer-col-content">
-                <p>Portiernia DS-4 Balon: +48 12 628 35 44 (24/7)</p>
-                <p>Biuro Administracji: Skarżyńskiego 1, pok. 3</p>
-                <p>Godziny przyjęć: Pn-Pt 8:00 - 15:30</p>
-                <p>Koordynator OSPK: akademiki@pk.edu.pl</p>
+                <p><?= htmlspecialchars($t('footer.admin_porter', ['dorm' => $dormDisplay]), ENT_QUOTES, 'UTF-8') ?></p>
+                <p><?= htmlspecialchars($t('footer.admin_office'), ENT_QUOTES, 'UTF-8') ?></p>
+                <p><?= htmlspecialchars($t('footer.admin_hours'), ENT_QUOTES, 'UTF-8') ?></p>
+                <p><?= htmlspecialchars($t('footer.admin_coordinator'), ENT_QUOTES, 'UTF-8') ?></p>
             </div>
         </div>
 
         <div class="footer-col">
-            <h4 class="footer-col-title">WAŻNE DOKUMENTY</h4>
+            <h2 class="footer-col-title"><?= htmlspecialchars($t('footer.docs_heading'), ENT_QUOTES, 'UTF-8') ?></h2>
             <div class="footer-col-content">
-                <p><a href="#">Regulamin Domu Studenckiego PK</a></p>
-                <p><a href="#">Zasady Ciszy Nocnej i Rezerwacji Sal</a></p>
-                <p><a href="#">Tabela Opłat Mieszkaniowych i Kaucji</a></p>
-                <p><a href="#">Procedura Bezpieczeństwa PPOŻ i BHP</a></p>
+                <p><a href="#"><?= htmlspecialchars($t('footer.doc_regulations'), ENT_QUOTES, 'UTF-8') ?></a></p>
+                <p><a href="#"><?= htmlspecialchars($t('footer.doc_quiet_hours'), ENT_QUOTES, 'UTF-8') ?></a></p>
+                <p><a href="#"><?= htmlspecialchars($t('footer.doc_fees'), ENT_QUOTES, 'UTF-8') ?></a></p>
+                <p><a href="#"><?= htmlspecialchars($t('footer.doc_safety'), ENT_QUOTES, 'UTF-8') ?></a></p>
             </div>
         </div>
 
         <div class="footer-col">
-            <h4 class="footer-col-title">SZYBKA POMOC</h4>
+            <h2 class="footer-col-title"><?= htmlspecialchars($t('footer.help_heading'), ENT_QUOTES, 'UTF-8') ?></h2>
             <div class="footer-emergency-box">
-                <div class="emergency-title">Awaryjna usterka w nocy?</div>
-                <p class="emergency-text">Zgłoś natychmiast u dyżurującego portiera lub poprzez formularz zgłoszeń awarii.</p>
+                <div class="emergency-title"><?= htmlspecialchars($t('footer.emergency_title'), ENT_QUOTES, 'UTF-8') ?></div>
+                <p class="emergency-text"><?= htmlspecialchars($t('footer.emergency_text'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="emergency-phone">
-                    <span class="ikona-mask ikona-telephone-ring"></span>
+                    <span class="ikona-mask ikona-telephone-ring" aria-hidden="true"></span>
                     <span>12 628 35 00</span>
                 </div>
             </div>
@@ -34,11 +42,11 @@
     </div>
 
     <div class="footer-bottom">
-        <p class="legal-copy">© 2025 Osiedle Studenckie Politechniki Krakowskiej (OSPK). Wszelkie prawa zastrzeżone.</p>
+        <p class="legal-copy"><?= htmlspecialchars($t('footer.copyright'), ENT_QUOTES, 'UTF-8') ?></p>
         <div class="legal-links">
-            <a href="#">Polityka Prywatności RODO</a>
-            <a href="#">Deklaracja Dostępności</a>
-            <a href="#">Samorząd Mieszkańców DS-4</a>
+            <a href="#"><?= htmlspecialchars($t('footer.privacy'), ENT_QUOTES, 'UTF-8') ?></a>
+            <a href="#"><?= htmlspecialchars($t('footer.accessibility'), ENT_QUOTES, 'UTF-8') ?></a>
+            <a href="#"><?= htmlspecialchars($t('footer.council', ['dorm' => $dormShort]), ENT_QUOTES, 'UTF-8') ?></a>
         </div>
     </div>
 </footer>

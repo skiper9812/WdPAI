@@ -1,102 +1,109 @@
+<?php
+$user = is_array($currentUser ?? null) ? $currentUser : [];
+$userDormCode = trim((string) ($user['dormitory_code'] ?? ''));
+$yourDormSuffix = $t('rooms.your_dorm_suffix');
+$ds3Label = 'DS-3 Bartek' . ($userDormCode === 'DS-3' ? $yourDormSuffix : '');
+$ds4Label = 'DS-4 Balon' . ($userDormCode === 'DS-4' ? $yourDormSuffix : '');
+?>
 <section class="rooms-section desktop-only">
     <div class="section-header">
         <div class="section-title-group">
-            <h2 class="section-heading">Przestrzenie Wspólne &amp; Sale Osiedlowe</h2>
-            <p class="section-description">Dostępne sale specjalistyczne i rekreacyjne we wszystkich akademikach OSPK w Czyżynach.</p>
+            <h2 class="section-heading"><?= htmlspecialchars($t('rooms.heading'), ENT_QUOTES, 'UTF-8') ?></h2>
+            <p class="section-description"><?= htmlspecialchars($t('rooms.description'), ENT_QUOTES, 'UTF-8') ?></p>
         </div>
-        <a href="#" class="catalog-link">
-            <span>Katalog wszystkich sal</span>
-            <span class="ikona-mask ikona-arrow-right"></span>
+        <a href="/reservations" class="catalog-link">
+            <span><?= htmlspecialchars($t('rooms.catalog_link'), ENT_QUOTES, 'UTF-8') ?></span>
+            <span class="ikona-mask ikona-arrow-right" aria-hidden="true"></span>
         </a>
     </div>
 
     <div class="rooms-grid">
         <article class="room-card">
             <div class="room-header-visual room-bg-laundry">
-                <span class="room-availability-tag tag-green"><span class="pill-dot"></span>3 wolne teraz</span>
+                <span class="room-availability-tag tag-green"><span class="pill-dot" aria-hidden="true"></span><?= htmlspecialchars($t('rooms.laundry_tag'), ENT_QUOTES, 'UTF-8') ?></span>
                 <span class="room-dorms-tag">DS-1, DS-2, DS-3, DS-4</span>
             </div>
             <div class="room-body">
-                <h3 class="room-title">Pralnie Automatyczne</h3>
-                <p class="room-desc">Pralki Electrolux Professional 8kg, suszarki kondensacyjne. Szybki slot: 1.5h.</p>
+                <h3 class="room-title"><?= htmlspecialchars($t('rooms.laundry_title'), ENT_QUOTES, 'UTF-8') ?></h3>
+                <p class="room-desc"><?= htmlspecialchars($t('rooms.laundry_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
-                    <span class="room-price">Koszt: 7.00 PLN / cykl</span>
-                    <button type="button" class="btn-reserve-room">Rezerwuj</button>
+                    <span class="room-price"><?= htmlspecialchars($t('rooms.laundry_price'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_reserve'), ENT_QUOTES, 'UTF-8') ?></button>
                 </div>
             </div>
         </article>
 
         <article class="room-card">
             <div class="room-header-visual room-bg-billiards">
-                <span class="room-availability-tag tag-dark">Wolne od 18:00</span>
+                <span class="room-availability-tag tag-dark"><?= htmlspecialchars($t('rooms.billiards_tag'), ENT_QUOTES, 'UTF-8') ?></span>
                 <span class="room-dorms-tag">DS-2 &amp; DS-4</span>
             </div>
             <div class="room-body">
-                <h3 class="room-title">Sale Bilardowe &amp; Snooker</h3>
-                <p class="room-desc">Stoły turniejowe 9FT z suknem Turnir. Kije i bile do odbioru w portierni z legitymacją.</p>
+                <h3 class="room-title"><?= htmlspecialchars($t('rooms.billiards_title'), ENT_QUOTES, 'UTF-8') ?></h3>
+                <p class="room-desc"><?= htmlspecialchars($t('rooms.billiards_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
-                    <span class="room-price-free">Bezpłatne dla DS</span>
-                    <button type="button" class="btn-reserve-room">Wybierz slot</button>
+                    <span class="room-price-free"><?= htmlspecialchars($t('rooms.billiards_price'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_select_slot'), ENT_QUOTES, 'UTF-8') ?></button>
                 </div>
             </div>
         </article>
 
         <article class="room-card">
             <div class="room-header-visual room-bg-boardgames">
-                <span class="room-availability-tag tag-green"><span class="pill-dot"></span>Otwarte 24h</span>
-                <span class="room-dorms-tag">DS-3 Akropol</span>
+                <span class="room-availability-tag tag-green"><span class="pill-dot" aria-hidden="true"></span><?= htmlspecialchars($t('rooms.boardgames_tag'), ENT_QUOTES, 'UTF-8') ?></span>
+                <span class="room-dorms-tag"><?= htmlspecialchars($ds3Label, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
             <div class="room-body">
-                <h3 class="room-title">Pokój Gier Planszowych &amp; Kart</h3>
-                <p class="room-desc">Dedykowane stoły filcowe, ponad 60 tytułów gier planszowych oraz turniejowe zestawy kości.</p>
+                <h3 class="room-title"><?= htmlspecialchars($t('rooms.boardgames_title'), ENT_QUOTES, 'UTF-8') ?></h3>
+                <p class="room-desc"><?= htmlspecialchars($t('rooms.boardgames_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
-                    <span class="room-price">Limit: 12 osób</span>
-                    <button type="button" class="btn-reserve-room">Rezerwuj</button>
+                    <span class="room-price"><?= htmlspecialchars($t('rooms.boardgames_price'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_reserve'), ENT_QUOTES, 'UTF-8') ?></button>
                 </div>
             </div>
         </article>
 
         <article class="room-card">
             <div class="room-header-visual room-bg-cinema">
-                <span class="room-availability-tag tag-coral">Zajęta do 17:00</span>
+                <span class="room-availability-tag tag-coral"><?= htmlspecialchars($t('rooms.cinema_tag'), ENT_QUOTES, 'UTF-8') ?></span>
                 <span class="room-dorms-tag">DS-1 &amp; DS-2</span>
             </div>
             <div class="room-body">
-                <h3 class="room-title">Sala TV &amp; Projekcyjna</h3>
-                <p class="room-desc">Laserowy projektor 4K, nagłośnienie kinowe Dolby Atmos, złącza HDMI oraz Apple TV.</p>
+                <h3 class="room-title"><?= htmlspecialchars($t('rooms.cinema_title'), ENT_QUOTES, 'UTF-8') ?></h3>
+                <p class="room-desc"><?= htmlspecialchars($t('rooms.cinema_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
-                    <span class="room-price-free">Darmowa rezerwacja</span>
-                    <button type="button" class="btn-reserve-room">Grafik sali</button>
+                    <span class="room-price-free"><?= htmlspecialchars($t('rooms.cinema_price'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_schedule'), ENT_QUOTES, 'UTF-8') ?></button>
                 </div>
             </div>
         </article>
 
         <article class="room-card">
             <div class="room-header-visual room-bg-tabletennis">
-                <span class="room-availability-tag tag-green"><span class="pill-dot"></span>1 stół wolny</span>
-                <span class="room-dorms-tag">DS-4 Balon (Twój DS)</span>
+                <span class="room-availability-tag tag-green"><span class="pill-dot" aria-hidden="true"></span><?= htmlspecialchars($t('rooms.tabletennis_tag'), ENT_QUOTES, 'UTF-8') ?></span>
+                <span class="room-dorms-tag"><?= htmlspecialchars($ds4Label, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
             <div class="room-body">
-                <h3 class="room-title">Sala Tenisa Stołowego</h3>
-                <p class="room-desc">2 stoły z atestem ITTF, siatki, oświetlenie bezcieniowe. Piłeczki i rakietki na portierni DS-4.</p>
+                <h3 class="room-title"><?= htmlspecialchars($t('rooms.tabletennis_title'), ENT_QUOTES, 'UTF-8') ?></h3>
+                <p class="room-desc"><?= htmlspecialchars($t('rooms.tabletennis_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
-                    <span class="room-price">Szybki dostęp DS-4</span>
-                    <button type="button" class="btn-reserve-room">Zarezerwuj</button>
+                    <span class="room-price"><?= htmlspecialchars($t('rooms.tabletennis_price'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_book'), ENT_QUOTES, 'UTF-8') ?></button>
                 </div>
             </div>
         </article>
 
         <article class="room-card">
             <div class="room-header-visual room-bg-coworking">
-                <span class="room-availability-tag tag-green"><span class="pill-dot"></span>Cicha nauka</span>
-                <span class="room-dorms-tag">DS-3 Akropol</span>
+                <span class="room-availability-tag tag-green"><span class="pill-dot" aria-hidden="true"></span><?= htmlspecialchars($t('rooms.coworking_tag'), ENT_QUOTES, 'UTF-8') ?></span>
+                <span class="room-dorms-tag"><?= htmlspecialchars($ds3Label, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
             <div class="room-body">
-                <h3 class="room-title">Coworking &amp; Strefa Cichej Nauki</h3>
-                <p class="room-desc">Stanowiska z gniazdami 230V+USB, Wi-Fi eduroam 1Gbps, ergonomiczne fotele, strefa relaksu.</p>
+                <h3 class="room-title"><?= htmlspecialchars($t('rooms.coworking_title'), ENT_QUOTES, 'UTF-8') ?></h3>
+                <p class="room-desc"><?= htmlspecialchars($t('rooms.coworking_desc'), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="room-footer">
-                    <span class="room-price">Dostęp całodobowy</span>
-                    <button type="button" class="btn-reserve-room">Sprawdź obłożenie</button>
+                    <span class="room-price"><?= htmlspecialchars($t('rooms.coworking_price'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <button type="button" class="btn-reserve-room"><?= htmlspecialchars($t('rooms.btn_check_occupancy'), ENT_QUOTES, 'UTF-8') ?></button>
                 </div>
             </div>
         </article>
