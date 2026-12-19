@@ -588,4 +588,9 @@ return [
     'room_catalog.ds2-chillout.name' => 'Chillout Zone',
     'room_catalog.ds2-chillout.location' => '1st floor',
     'room_catalog.ds2-chillout.desc' => 'Relaxation zone with beanbags, TV, and a gaming console.',
+
+    // CRON reservation reminders
+    'cron.reservation_reminder.mail_subject' => 'CUT Resident Portal — Upcoming reservation reminder: :room',
+    'cron.reservation_reminder.mail_text' => "Hello :name,\n\nThis is a reminder about your upcoming reservation in the CUT Resident Portal:\n- Room: :room (:dormitory)\n- Time: :starts_at – :ends_at\n\nIf you cannot attend, please cancel your booking in the reservations panel.\n",
+    'cron.reservation_reminder.mail_html' => '<p>Hello <strong>:name</strong>,</p><p>This is a reminder about your upcoming reservation in the CUT Resident Portal:</p><ul><li><strong>Room:</strong> :room (:dormitory)</li><li><strong>Time:</strong> :starts_at – :ends_at</li></ul><p>If you cannot attend, please cancel your booking in the reservations panel.</p>',
 ];

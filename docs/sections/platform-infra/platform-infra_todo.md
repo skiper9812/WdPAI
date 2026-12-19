@@ -3,7 +3,7 @@
 Section: `platform-infra` (`INFRA`) · Archive: [`history.md`](./history.md) *(contains `INFRA-01`–`INFRA-02`)*.
 
 ## Current state
-Task completed: INFRA-06.1 · Branch: `feat/infra-06-mail-service` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: `AUTH-04.1` (resident registration `/register` + welcome e-mail via `MailService`, now unblocked) or `UI-05.1` (cross-view WCAG hardening).
+Task completed: INFRA-06.2 · Branch: `feat/infra-06-cron-reservations` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: `INFRA-07.1` (safe photo upload infrastructure `UploadService` + `uploads-data` volume).
 
 ## Steps
 
@@ -34,10 +34,10 @@ Task completed: INFRA-06.1 · Branch: `feat/infra-06-mail-service` (create branc
   - Files: `src/Service/MailService.php`, `src/Container.php`
   - Done when: test e-mail appears in Mailpit (`http://localhost:8025`) with valid UTF-8 Polish/English text
   - Depends on: INFRA-02.1, INFRA-03.2
-- [ ] INFRA-06.2 Implement `bin/cron-reservations.php` (expire overdue reservations + send upcoming reservation/duty reminders) and schedule it in Docker Compose
-  - Files: `bin/cron-reservations.php`, `docker-compose.yaml`, `database/migrations/*_cron_runs.sql`
+- [x] INFRA-06.2 Implement `bin/cron-reservations.php` (expire overdue reservations + send upcoming reservation/duty reminders) and schedule it in Docker Compose
+  - Files: `database/migrations/0009_init_cron_runs.sql`, `src/Service/ReservationCronService.php`, `bin/cron-reservations.php`, `src/Container.php`, `docker-compose.yaml`, `lang/pl.php`, `lang/en.php`, `database/dump.sql`, `docs/database/schema.md`
   - Done when: manual run expires overdue bookings, delivers Mailpit reminders, logs in `cron_runs`, and immediate rerun sends zero duplicates
-  - Depends on: INFRA-06.1, `RES` & `SCH` tables
+  - Depends on: INFRA-06.1, `RES` & `SCH` tables *(reservations active; duty/in-app notification hooks deferred until `SCH`/`NOTIF` tables exist)*
 
 ### INFRA-07 Safe photo upload infrastructure
 - [ ] INFRA-07.1 Implement `src/Service/UploadService.php` (size, `finfo` MIME, allowlisted extensions, random filenames) + dedicated `uploads-data` volume
@@ -67,6 +67,11 @@ Task completed: INFRA-06.1 · Branch: `feat/infra-06-mail-service` (create branc
 - [ ] Confirm public deployment target (VPS provider + domain for `Caddyfile` automatic HTTPS) before `INFRA-09.1`.
 
 ## Handoff log
+### 2026-12-19 · INFRA-06.2
+- Done: Added `database/migrations/0009_init_cron_runs.sql` (`cron_runs` operational log table with `status` CHECK, non-negative counts, `finished_at >= started_at` invariant, and `(job_name, started_at DESC)` index), OOP `src/Service/ReservationCronService.php` (PostgreSQL session advisory lock `pg_try_advisory_lock` released in `finally`, overdue `confirmed` -> `expired` transition, `v_active_reservations` + `users.is_blocked = FALSE` upcoming reminder query using `make_interval(hours => :window_hours)`, per-reservation `FOR UPDATE SKIP LOCKED` transaction stamping `reminder_sent_at` only after `MailService::send()` succeeds, and `cron_runs` audit logging), thin CLI `bin/cron-reservations.php` (`PHP_SAPI === 'cli'` guard, `--window-hours=N`, `--help`), `Container` singleton wiring, PL/EN reminder keys in `lang/pl.php` & `lang/en.php`, and the `cron` service in `docker-compose.yaml` (`crond -f -l 8` running every 5 minutes). Refreshed `database/dump.sql` and synced `docs/database/schema.md`. Verified `docker compose config --quiet`, `php -l` on all 5 PHP files, `bin/migrate.php` idempotency (9/9), `549/549` PL/EN key parity, and end-to-end `cron` container execution (expired overdue bookings, delivered UTF-8 Polish reminder to Mailpit, logged `cron_runs`, immediate rerun sent `0` duplicates, and concurrent advisory-lock run exited `0` with `skipped_locked`).
+- Next conversation needs to know: Create branch `feat/infra-06-cron-reservations` from `main` before committing, push, and merge into `main` via GitHub PR using **Create a merge commit** (never squash). Then proceed to `INFRA-07.1` (`UploadService` + `uploads-data` volume). When `SCH` (`cleaning_duties`) and `NOTIF` (`notifications`) tables are added in their sections, extend `ReservationCronService` (or add a sibling duty/notification hook) to send duty reminders and in-app notifications.
+- Fragile / not covered: PHPUnit (`vendor/bin/phpunit`) is `SKIPPED` until `INFRA-08.1` installs `phpunit/phpunit`. `cleaning_duties` and `notifications` tables do not exist yet in the DB (`SCH` / `NOTIF` sections are still planned), so `INFRA-06.2` covers `reservations` expiry & e-mail reminders only.
+
 ### 2026-12-19 · INFRA-06.1
 - Done: Implemented `src/Service/MailService.php` (custom PHP stream socket SMTP client with zero external dependencies, `MailService::fromEnv()` validating `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`, optional `MAIL_USER`/`MAIL_PASSWORD`/`MAIL_ENCRYPTION` `tls`/`ssl`, RFC 2047 UTF-8 `Subject`/`From` encoding, `base64` UTF-8 plain text + optional `multipart/alternative` HTML body, header/control-char injection guards, multi-line SMTP response parser, and sanitized `error_log()` returning `false` on transport/SMTP failure without crashing callers) and registered `MailService::class` as a lazy singleton in `src/Container.php`. Verified `php -l` on both PHP files, `Container::createDefault()->get(MailService::class)` delivery of UTF-8 PL/EN multipart mail to `mailpit:1025` (confirmed intact UTF-8 `Subject` and `Text` via Mailpit API `http://localhost:8025/api/v1/message/...`, then deleted the test message), invalid-recipient/newline-injection rejection (`false`), unreachable-host graceful failure (`false` even under `ErrorException`-converting `set_error_handler`), and fail-fast `fromEnv()` exception when `MAIL_HOST` is empty.
 - Next conversation needs to know: Create branch `feat/infra-06-mail-service` from `main` before committing, push, and merge into `main` via GitHub PR using **Create a merge commit** (never squash). `AUTH-04.1` (working `/register` with welcome e-mail via `MailService`) is now unblocked.
