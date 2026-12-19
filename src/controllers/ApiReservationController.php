@@ -109,9 +109,24 @@ final class ApiReservationController extends AppController
             $status = strtolower($status);
         }
 
-        if (strtolower($scope) === 'mine') {
+        $normalizedScope = strtolower(trim($scope));
+        if ($normalizedScope === '') {
+            $normalizedScope = 'mine';
+        }
+        if (!in_array($normalizedScope, ['mine', 'dorm'], true)) {
+            throw HttpException::badRequest(
+                'invalid_parameter',
+                messageKey: 'error.invalid_query_param',
+            );
+        }
+
+        if ($normalizedScope === 'mine') {
             $this->authorize(Authorization::ACTION_RESERVATION_READ, [
                 'userId' => $caller->userId,
+                'dormitoryId' => $caller->dormitoryId,
+            ]);
+        } else {
+            $this->authorize(Authorization::ACTION_RESERVATION_READ, [
                 'dormitoryId' => $caller->dormitoryId,
             ]);
         }
