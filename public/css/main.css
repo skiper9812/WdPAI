@@ -291,13 +291,7 @@ body.light-mode .profile-menu-panel {
 }
 
 .locale-switcher-btn.is-active {
-  background-color: #ffffff;
-  color: #0b2545;
-}
-
-[data-theme="light"] .locale-switcher-btn.is-active,
-body.light-mode .locale-switcher-btn.is-active {
-  background-color: var(--accent-navy);
+  background-color: var(--accent-crimson-solid);
   color: #ffffff;
 }
 

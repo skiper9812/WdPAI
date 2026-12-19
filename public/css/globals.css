@@ -211,3 +211,406 @@ body.light-mode .ikona-ksiezyc {
   font-size: 9px;
   letter-spacing: 0.6px;
 }
+
+/* ===================================================================
+   SHARED BUTTONS, FLASH ALERTS, UI STATES & HTTP STATUS PAGES
+   =================================================================== */
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 20px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  border: 1px solid transparent;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.ui-btn--primary {
+  background-color: var(--accent-crimson-solid);
+  color: #ffffff;
+}
+
+.ui-btn--primary:hover {
+  background-color: var(--accent-crimson-hover);
+  transform: translateY(-1px);
+}
+
+.ui-btn--secondary {
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+  border-color: var(--border-card);
+}
+
+.ui-btn--secondary:hover {
+  background-color: var(--bg-action);
+  transform: translateY(-1px);
+}
+
+.ui-btn:focus-visible,
+.status-page-brand:focus-visible,
+.status-page-locale-btn:focus-visible {
+  outline: 2px solid #4a90e2;
+  outline-offset: 2px;
+}
+
+/* Flash Alerts */
+.ui-flash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.ui-flash {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border-card);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ui-flash-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.ui-flash-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ui-flash-title {
+  font-weight: 700;
+}
+
+.ui-flash-message {
+  overflow-wrap: anywhere;
+}
+
+.ui-flash--success {
+  background-color: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success-text);
+}
+
+.ui-flash--error {
+  background-color: var(--status-error-bg);
+  border-color: var(--status-error-border);
+  color: var(--status-error-text);
+}
+
+.ui-flash--warning {
+  background-color: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--status-warning-text);
+}
+
+.ui-flash--info {
+  background-color: var(--status-info-bg);
+  border-color: var(--status-info-border);
+  color: var(--status-info-text);
+}
+
+/* Shared Loading / Empty / Error States */
+.ui-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  padding: 36px 24px;
+  border-radius: 14px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-card);
+}
+
+.ui-state[hidden] {
+  display: none;
+}
+
+.ui-state--error {
+  background-color: var(--status-error-bg);
+  border-color: var(--status-error-border);
+  color: var(--status-error-text);
+}
+
+.ui-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background-color: var(--bg-soft);
+  color: var(--text-link);
+}
+
+.ui-state-icon--error {
+  background-color: rgba(182, 32, 54, 0.14);
+  color: var(--status-error-text);
+}
+
+.ui-state-title {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ui-state--error .ui-state-title {
+  color: var(--status-error-text);
+}
+
+.ui-state-message {
+  margin: 0;
+  max-width: 480px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.ui-state--error .ui-state-message {
+  color: var(--status-error-text);
+}
+
+.ui-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.ui-spinner {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid var(--border-card);
+  border-top-color: var(--text-link);
+  animation: ui-spin 0.8s linear infinite;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Standalone HTTP Status Pages (403, 404) */
+.status-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+}
+
+.status-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 28px;
+  background-color: var(--bg-nav);
+  border-bottom: 1px solid rgba(177, 199, 240, 0.14);
+}
+
+.status-page-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 8px;
+}
+
+.status-page-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.status-page-locale-form {
+  margin: 0;
+}
+
+.status-page-locale-switcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background-color: var(--bg-secondary);
+  gap: 2px;
+}
+
+.status-page-locale-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-light-blue);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.status-page-locale-btn.is-active {
+  background-color: var(--accent-crimson-solid);
+  color: #ffffff;
+}
+
+.status-page-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.status-card {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 40px 32px;
+  border-radius: 16px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-card);
+}
+
+.status-code-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  border: 1px solid transparent;
+}
+
+.status-code-badge--info {
+  background-color: var(--status-info-bg);
+  color: var(--status-info-text);
+  border-color: var(--status-info-border);
+}
+
+.status-code-badge--danger {
+  background-color: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
+}
+
+.status-card-title {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.status-card-message {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.status-card-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.status-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+  width: 100%;
+}
+
+.status-page-footer {
+  padding: 18px 20px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-footer);
+}
+
+.status-page-footer p {
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .status-page-controls {
+    position: fixed;
+    bottom: 20px;
+    left: 16px;
+    z-index: 9999;
+  }
+
+  .status-page-controls .przelacznik-motywu,
+  .status-page-controls .status-page-locale-switcher {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+
+  .status-page-footer {
+    padding-bottom: 76px;
+  }
+}
+
+@media (max-width: 600px) {
+  .status-page-header {
+    padding: 12px 16px;
+  }
+
+  .status-card {
+    padding: 28px 20px;
+  }
+
+  .status-card-title {
+    font-size: 22px;
+  }
+
+  .status-card-actions {
+    flex-direction: column;
+  }
+
+  .status-card-actions .ui-btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-spinner {
+    animation: none;
+  }
+}

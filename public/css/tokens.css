@@ -68,14 +68,23 @@
   --accent-navy: var(--colour-palette-dark-mode-primary-navy-duplicate);
   --accent-crimson: var(--colour-palette-dark-mode-crimson-duplicate);
   --accent-crimson-solid: var(--colour-palette-light-mode-crimson);
+  --accent-crimson-hover: #9e1a2e;
   --accent-coral: var(--colour-palette-dark-mode-coral-maker-duplicate);
   --accent-rose: var(--colour-palette-dark-mode-rose-highlight-duplicate);
 
   --status-success: var(--colour-palette-dark-mode-success-duplicate);
   --status-success-text: var(--colour-palette-dark-mode-success-on-dark-duplicate);
   --status-success-bg: var(--colour-palette-dark-mode-success-surface-duplicate);
+  --status-success-border: rgba(52, 211, 153, 0.35);
   --status-info-bg: rgba(59, 130, 246, 0.16);
   --status-info-text: #93c5fd;
+  --status-info-border: rgba(96, 165, 250, 0.35);
+  --status-warning-bg: rgba(245, 158, 11, 0.16);
+  --status-warning-text: #fde68a;
+  --status-warning-border: rgba(251, 191, 36, 0.35);
+  --status-error-bg: rgba(220, 38, 38, 0.18);
+  --status-error-text: #fecaca;
+  --status-error-border: rgba(252, 85, 99, 0.4);
 
   --duty-bg: rgba(120, 24, 48, 0.35);
   --duty-border: rgba(255, 135, 152, 0.25);
@@ -143,14 +152,23 @@ body.light-mode {
   --accent-navy: var(--colour-palette-light-mode-primary-navy);
   --accent-crimson: var(--colour-palette-light-mode-crimson);
   --accent-crimson-solid: var(--colour-palette-light-mode-crimson);
+  --accent-crimson-hover: #9e1a2e;
   --accent-coral: var(--colour-palette-light-mode-coral-maker);
   --accent-rose: var(--colour-palette-light-mode-rose-highlight);
 
   --status-success: var(--colour-palette-light-mode-success);
-  --status-success-text: var(--colour-palette-light-mode-success);
+  --status-success-text: #047857;
   --status-success-bg: var(--colour-palette-light-mode-success-surface);
+  --status-success-border: rgba(5, 150, 105, 0.3);
   --status-info-bg: var(--colour-palette-light-mode-secondary-surface);
   --status-info-text: #1d4ed8;
+  --status-info-border: rgba(29, 78, 216, 0.25);
+  --status-warning-bg: #fef3c7;
+  --status-warning-text: #92400e;
+  --status-warning-border: rgba(217, 119, 6, 0.35);
+  --status-error-bg: #fef2f2;
+  --status-error-text: #991b1b;
+  --status-error-border: rgba(182, 32, 54, 0.32);
 
   --duty-bg: #fef7e6;
   --duty-border: rgba(217, 119, 6, 0.25);
