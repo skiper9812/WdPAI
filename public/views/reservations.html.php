@@ -5,7 +5,7 @@ if ($userFullName === '') {
     $userFullName = $t('user.unknown');
 }
 
-$dormCode = trim((string) ($user['dormitory_code'] ?? 'DS-4'));
+$dormCode = strtoupper(trim((string) ($user['dormitory_code'] ?? 'DS-4')));
 $dormName = trim((string) ($user['dormitory_name'] ?? 'Balon'));
 $dormLabel = trim((string) ($user['dormitory_label'] ?? trim($dormCode . ' ' . $dormName)));
 if ($dormLabel === '') {
@@ -27,20 +27,30 @@ if ($initials === '') {
 
 $userLocation = $roomLabel !== '' ? ($dormLabel . ' • ' . $roomLabel) : $dormLabel;
 $userLocationPipe = $roomLabel !== '' ? ($dormLabel . ' | ' . $roomLabel) : $dormLabel;
-$userDormId = match (strtoupper($dormCode)) {
-    'DS-1' => 'ds1',
-    'DS-2' => 'ds2',
-    'DS-3' => 'ds3',
-    default => 'ds4',
-};
 
-$days = [
-    ['id' => 'today', 'label' => $t('reservations.day_today')],
-    ['id' => 'fri', 'label' => $t('reservations.day_fri')],
-    ['id' => 'sat', 'label' => $t('reservations.day_sat')],
-    ['id' => 'sun', 'label' => $t('reservations.day_sun')],
-    ['id' => 'mon', 'label' => $t('reservations.day_mon')],
-];
+$roomsList = is_array($initialRooms ?? null) ? $initialRooms : [];
+$roomDetails = is_array($initialRoomDetails ?? null) ? $initialRoomDetails : null;
+$activeRoomData = is_array($roomDetails['room'] ?? null) ? $roomDetails['room'] : ($roomsList[0] ?? null);
+$initialSlots = is_array($roomDetails['slots'] ?? null) ? $roomDetails['slots'] : [];
+$myReservations = is_array($initialMyReservations ?? null) ? $initialMyReservations : [];
+$days = is_array($dayTabs ?? null) ? $dayTabs : [];
+$activeDate = is_string($todayDate ?? null) ? $todayDate : date('Y-m-d');
+
+$dormCounts = ['DS-1' => 0, 'DS-2' => 0, 'DS-3' => 0, 'DS-4' => 0];
+foreach ($roomsList as $roomItem) {
+    $code = strtoupper((string) ($roomItem['dormitory_code'] ?? ''));
+    if (array_key_exists($code, $dormCounts)) {
+        $dormCounts[$code]++;
+    }
+}
+$totalRoomsCount = count($roomsList);
+
+$defaultDormCode = $activeRoomData !== null
+    ? strtoupper((string) ($activeRoomData['dormitory_code'] ?? $dormCode))
+    : $dormCode;
+$defaultCategory = $activeRoomData !== null
+    ? (string) ($activeRoomData['category'] ?? 'all')
+    : 'all';
 
 $categories = [
     ['id' => 'all', 'emoji' => '', 'label' => $t('reservations.cat_all')],
@@ -58,221 +68,115 @@ $dormCards = [
         'id' => 'all',
         'title' => $t('reservations.dorm_all_title'),
         'subtitle' => $t('reservations.dorm_all_sub'),
-        'badge' => $t('reservations.dorm_all_count'),
+        'badge' => $t('reservations.room_count_badge', ['count' => (string) $totalRoomsCount]),
         'iconClass' => 'ikona-dorm-all',
         'isYourDorm' => false,
     ],
     [
-        'id' => 'ds1',
+        'id' => 'DS-1',
         'title' => 'DS-1 Rumcajs',
         'subtitle' => 'Czyżyny • Skarżyńskiego 3',
-        'badge' => $t('reservations.dorm_count_4'),
+        'badge' => $t('reservations.room_count_badge', ['count' => (string) $dormCounts['DS-1']]),
         'iconClass' => 'ikona-dorm-1',
-        'isYourDorm' => $userDormId === 'ds1',
+        'isYourDorm' => $dormCode === 'DS-1',
     ],
     [
-        'id' => 'ds2',
+        'id' => 'DS-2',
         'title' => 'DS-2 Leon',
         'subtitle' => 'Czyżyny • Skarżyńskiego 5',
-        'badge' => $t('reservations.dorm_count_5'),
+        'badge' => $t('reservations.room_count_badge', ['count' => (string) $dormCounts['DS-2']]),
         'iconClass' => 'ikona-dorm-2',
-        'isYourDorm' => $userDormId === 'ds2',
+        'isYourDorm' => $dormCode === 'DS-2',
     ],
     [
-        'id' => 'ds3',
+        'id' => 'DS-3',
         'title' => 'DS-3 Bartek',
         'subtitle' => 'Czyżyny • Skarżyńskiego 7',
-        'badge' => $t('reservations.dorm_count_5'),
+        'badge' => $t('reservations.room_count_badge', ['count' => (string) $dormCounts['DS-3']]),
         'iconClass' => 'ikona-dorm-3',
-        'isYourDorm' => $userDormId === 'ds3',
+        'isYourDorm' => $dormCode === 'DS-3',
     ],
     [
-        'id' => 'ds4',
+        'id' => 'DS-4',
         'title' => 'DS-4 Balon',
         'subtitle' => 'Czyżyny • Skarżyńskiego 9',
-        'badge' => $t('reservations.dorm_count_4'),
+        'badge' => $t('reservations.room_count_badge', ['count' => (string) $dormCounts['DS-4']]),
         'iconClass' => 'ikona-dorm-4',
-        'isYourDorm' => $userDormId === 'ds4',
+        'isYourDorm' => $dormCode === 'DS-4',
     ],
 ];
 
-$initialCatalog = [
-    [
-        'id' => 'ds4-tabletennis',
-        'dormId' => 'ds4',
-        'dormName' => 'DS-4 Balon',
-        'category' => 'tabletennis',
-        'number' => '0.14',
-        'floor' => 'Parter (skrzydło B)',
-        'title' => $t('rooms.tabletennis_title'),
-        'shortTitle' => 'Ping-Pong (0.14, Parter)',
-        'description' => $t('rooms.tabletennis_desc'),
-        'capacity' => 8,
-        'image' => '/img/room-tabletennis.jpg',
-        'hours' => $t('reservations.room_hours_badge'),
-    ],
-    [
-        'id' => 'ds4-study',
-        'dormId' => 'ds4',
-        'dormName' => 'DS-4 Balon',
-        'category' => 'study',
-        'number' => '1.12',
-        'floor' => 'I piętro',
-        'title' => $t('rooms.coworking_title'),
-        'shortTitle' => 'Cicha nauka (1.12, I p.)',
-        'description' => $t('rooms.coworking_desc'),
-        'capacity' => 12,
-        'image' => '/img/room-coworking.jpg',
-        'hours' => $t('reservations.room_hours_badge'),
-    ],
-    [
-        'id' => 'ds2-billiards',
-        'dormId' => 'ds2',
-        'dormName' => 'DS-2 Leon',
-        'category' => 'billiards',
-        'number' => '008',
-        'floor' => 'Parter',
-        'title' => $t('reservations.live_card1_title'),
-        'shortTitle' => 'Bilard (008, Parter)',
-        'description' => $t('rooms.billiards_desc'),
-        'capacity' => 10,
-        'image' => '/img/room-billiards.jpg',
-        'hours' => $t('reservations.room_hours_badge'),
-    ],
-    [
-        'id' => 'ds3-boardgames',
-        'dormId' => 'ds3',
-        'dormName' => 'DS-3 Bartek',
-        'category' => 'boardgames',
-        'number' => '102',
-        'floor' => 'I piętro',
-        'title' => $t('reservations.live_card2_title'),
-        'shortTitle' => 'Gry planszowe (102, I p.)',
-        'description' => $t('rooms.boardgames_desc'),
-        'capacity' => 12,
-        'image' => '/img/room-boardgames.jpg',
-        'hours' => $t('reservations.room_hours_badge'),
-    ],
-    [
-        'id' => 'ds1-cinema',
-        'dormId' => 'ds1',
-        'dormName' => 'DS-1 Rumcajs',
-        'category' => 'cinema',
-        'number' => '0.11',
-        'floor' => 'Parter',
-        'title' => $t('rooms.cinema_title'),
-        'shortTitle' => 'Sala TV (0.11, Parter)',
-        'description' => $t('rooms.cinema_desc'),
-        'capacity' => 16,
-        'image' => '/img/room-cinema.jpg',
-        'hours' => $t('reservations.room_hours_badge'),
-    ],
-    [
-        'id' => 'ds1-study',
-        'dormId' => 'ds1',
-        'dormName' => 'DS-1 Rumcajs',
-        'category' => 'study',
-        'number' => '2.04',
-        'floor' => 'II piętro',
-        'title' => $t('rooms.coworking_title'),
-        'shortTitle' => 'Cicha nauka (2.04, II p.)',
-        'description' => $t('rooms.coworking_desc'),
-        'capacity' => 14,
-        'image' => '/img/room-coworking.jpg',
-        'hours' => $t('reservations.room_hours_badge'),
-    ],
-    [
-        'id' => 'ds2-chillout',
-        'dormId' => 'ds2',
-        'dormName' => 'DS-2 Leon',
-        'category' => 'chillout',
-        'number' => '1.08',
-        'floor' => 'I piętro',
-        'title' => $t('reservations.cat_chillout'),
-        'shortTitle' => 'Chillout (1.08, I p.)',
-        'description' => $t('rooms.cinema_desc'),
-        'capacity' => 10,
-        'image' => '/img/room-cinema.jpg',
-        'hours' => $t('reservations.room_hours_badge'),
-    ],
-];
-
-$laundryDormMap = [
-    'ds1' => 'DS-1 Rumcajs',
-    'ds2' => 'DS-2 Leon',
-    'ds3' => 'DS-3 Bartek',
-    'ds4' => 'DS-4 Balon',
-];
-foreach ($laundryDormMap as $laundryDormId => $laundryDormName) {
-    for ($i = 1; $i <= 10; $i++) {
-        $padNum = str_pad((string) $i, 2, '0', STR_PAD_LEFT);
-        $roomCode = '-1.' . $padNum;
-        $availabilityStatus = 'available';
-        if (($laundryDormId === 'ds4' && $i === 2) || ($laundryDormId === 'ds2' && $i === 3) || ($laundryDormId === 'ds3' && $i === 5)) {
-            $availabilityStatus = 'maintenance';
-        } elseif (($laundryDormId === 'ds4' && $i === 4) || ($laundryDormId === 'ds1' && $i === 2)) {
-            $availabilityStatus = 'full';
-        }
-
-        $initialCatalog[] = [
-            'id' => $laundryDormId . '-laundry-' . $i,
-            'dormId' => $laundryDormId,
-            'dormName' => $laundryDormName,
-            'category' => 'laundry',
-            'number' => $roomCode,
-            'floor' => 'Przyziemie',
-            'title' => $t('reservations.laundry_room_title', ['num' => (string) $i, 'dorm' => $laundryDormName]),
-            'shortTitle' => $t('reservations.laundry_short_title', ['num' => (string) $i, 'code' => $roomCode]),
-            'description' => $t('rooms.laundry_desc'),
-            'capacity' => 4,
-            'image' => '/img/room-laundry.jpg',
-            'hours' => $t('reservations.room_hours_badge'),
-            'availabilityStatus' => $availabilityStatus,
-        ];
+$firstAvailableSlot = null;
+foreach ($initialSlots as $slotItem) {
+    if (($slotItem['status'] ?? '') === 'available') {
+        $firstAvailableSlot = $slotItem;
+        break;
     }
 }
 
-$slots = [
-    ['id' => '08:00-10:00', 'time' => '08:00 - 10:00', 'state' => 'available', 'sub' => $t('reservations.slot_click_to_select')],
-    ['id' => '10:00-12:00', 'time' => '10:00 - 12:00', 'state' => 'occupied', 'sub' => $t('reservations.slot_occupied_by', ['room' => 'Pokój 214'])],
-    ['id' => '12:00-14:00', 'time' => '12:00 - 14:00', 'state' => 'available', 'sub' => $t('reservations.slot_click_to_select')],
-    ['id' => '14:00-16:00', 'time' => '14:00 - 16:00', 'state' => 'maintenance', 'sub' => $t('reservations.slot_maintenance_desc')],
-    ['id' => '16:00-18:00', 'time' => '16:00 - 18:00', 'state' => 'selected', 'sub' => $t('reservations.slot_selected_desc')],
-    ['id' => '18:00-20:00', 'time' => '18:00 - 20:00', 'state' => 'available', 'sub' => $t('reservations.slot_click_to_select')],
-    ['id' => '20:00-22:00', 'time' => '20:00 - 22:00', 'state' => 'occupied', 'sub' => $t('reservations.slot_occupied_by', ['room' => 'Pokój 108'])],
-    ['id' => '22:00-24:00', 'time' => '22:00 - 24:00', 'state' => 'available', 'sub' => $t('reservations.slot_quiet_hours')],
-];
-
 $i18nPayload = [
     'capacityTpl' => $t('reservations.room_capacity'),
+    'roomHoursBadge' => $t('reservations.room_hours_badge'),
     'slotAvailable' => $t('reservations.slot_available'),
     'slotSelectedBadge' => $t('reservations.slot_selected_badge'),
     'slotSelectedDesc' => $t('reservations.slot_selected_desc'),
     'slotClickToSelect' => $t('reservations.slot_click_to_select'),
-    'slotBookedMockDesc' => $t('reservations.slot_booked_mock_desc'),
     'slotOccupied' => $t('reservations.slot_occupied'),
+    'slotOccupiedDesc' => $t('reservations.slot_occupied_desc'),
+    'slotOwnBadge' => $t('reservations.slot_own_badge'),
+    'slotOwnDesc' => $t('reservations.slot_own_desc'),
     'slotMaintenance' => $t('reservations.slot_maintenance'),
+    'slotMaintenanceDesc' => $t('reservations.slot_maintenance_desc'),
+    'slotPast' => $t('reservations.slot_past'),
+    'slotPastDesc' => $t('reservations.slot_past_desc'),
     'slotNone' => $t('reservations.detail_slot_none'),
     'durationNone' => $t('reservations.detail_duration_none'),
-    'durationValue' => $t('reservations.detail_duration_value'),
+    'durationHoursTpl' => $t('reservations.duration_hours'),
     'errSelectSlot' => $t('reservations.error_select_slot'),
     'errAcceptTerms' => $t('reservations.error_accept_terms'),
-    'mockSubmitted' => $t('reservations.mock_submitted_notice'),
-    'mockCleared' => $t('reservations.mock_cleared_notice'),
+    'bookingSuccessTpl' => $t('reservations.booking_success'),
+    'cancelSuccess' => $t('reservations.cancel_success'),
+    'clearedNotice' => $t('reservations.mock_cleared_notice'),
     'matchingRoomsTpl' => $t('reservations.matching_rooms_heading'),
     'roomStatusFull' => $t('reservations.room_status_full'),
     'roomStatusMaintenance' => $t('reservations.room_status_maintenance'),
+    'mySectionEmpty' => $t('reservations.my_section_empty'),
+    'myPinLabel' => $t('reservations.my_pin_label'),
+    'btnCancelBooking' => $t('reservations.btn_cancel_booking'),
+    'loadingRooms' => $t('reservations.loading_rooms'),
+    'loadingSlots' => $t('reservations.loading_slots'),
+    'errorNetwork' => $t('reservations.error_network'),
+    'errorUnauthenticated' => $t('reservations.error_unauthenticated'),
 ];
 
-$catalogJson = json_encode($initialCatalog, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
-$i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+$jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
+$roomsJson = json_encode($roomsList, $jsonFlags);
+$roomDetailsJson = json_encode($roomDetails, $jsonFlags);
+$myReservationsJson = json_encode($myReservations, $jsonFlags);
+$i18nJson = json_encode($i18nPayload, $jsonFlags);
+
+$activeRoomPhoto = ($activeRoomData['photo_path'] ?? '') !== '' && $activeRoomData['photo_path'] !== null
+    ? (string) $activeRoomData['photo_path']
+    : '/img/room-tabletennis.jpg';
+$activeRoomNumber = (string) ($activeRoomData['room_number'] ?? '—');
+$activeRoomFloor = (string) ($activeRoomData['location'] ?? '—');
+$activeRoomDormLabel = trim((string) ($activeRoomData['dormitory_code'] ?? '') . ' ' . (string) ($activeRoomData['dormitory_name'] ?? ''));
+$activeRoomTitle = (string) ($activeRoomData['name'] ?? '');
+$activeRoomDesc = (string) ($activeRoomData['description'] ?? '');
+$activeRoomCapacity = (string) ($activeRoomData['capacity'] ?? '8');
+$activeRoomShort = $activeRoomTitle !== '' ? sprintf('%s (%s)', $activeRoomTitle, $activeRoomNumber) : '—';
 ?>
 <?php require __DIR__ . '/partials/navigation.php'; ?>
 
 <main
     id="main-content"
     class="reservations-page-wrapper"
-    data-rooms="<?= htmlspecialchars((string) $catalogJson, ENT_QUOTES, 'UTF-8') ?>"
+    data-rooms="<?= htmlspecialchars((string) $roomsJson, ENT_QUOTES, 'UTF-8') ?>"
+    data-initial-details="<?= htmlspecialchars((string) $roomDetailsJson, ENT_QUOTES, 'UTF-8') ?>"
+    data-my-reservations="<?= htmlspecialchars((string) $myReservationsJson, ENT_QUOTES, 'UTF-8') ?>"
+    data-active-date="<?= htmlspecialchars($activeDate, ENT_QUOTES, 'UTF-8') ?>"
+    data-default-dorm="<?= htmlspecialchars($defaultDormCode, ENT_QUOTES, 'UTF-8') ?>"
+    data-default-category="<?= htmlspecialchars($defaultCategory, ENT_QUOTES, 'UTF-8') ?>"
     data-i18n="<?= htmlspecialchars((string) $i18nJson, ENT_QUOTES, 'UTF-8') ?>"
 >
     <!-- Intro Header + Resident Status -->
@@ -312,12 +216,12 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
                 <span class="desktop-only"><?= htmlspecialchars($t('reservations.step1_heading'), ENT_QUOTES, 'UTF-8') ?></span>
                 <span class="mobile-only"><?= htmlspecialchars($t('reservations.step1_heading_mobile'), ENT_QUOTES, 'UTF-8') ?></span>
             </h2>
-            <span class="res-step-meta"><?= htmlspecialchars($t('reservations.step1_total'), ENT_QUOTES, 'UTF-8') ?></span>
+            <span class="res-step-meta"><?= htmlspecialchars($t('reservations.step1_total_dynamic', ['count' => (string) $totalRoomsCount]), ENT_QUOTES, 'UTF-8') ?></span>
         </div>
 
         <div class="res-dorm-grid" role="group" aria-label="<?= htmlspecialchars($t('reservations.step1_heading'), ENT_QUOTES, 'UTF-8') ?>">
             <?php foreach ($dormCards as $card): ?>
-                <?php $isSelected = $card['id'] === 'ds4'; ?>
+                <?php $isSelected = $card['id'] === $defaultDormCode; ?>
                 <button
                     type="button"
                     class="res-dorm-card<?= $isSelected ? ' is-selected' : '' ?>"
@@ -354,7 +258,7 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
 
         <div class="res-category-list" role="group" aria-label="<?= htmlspecialchars($t('reservations.step2_heading'), ENT_QUOTES, 'UTF-8') ?>">
             <?php foreach ($categories as $category): ?>
-                <?php $isActiveCat = $category['id'] === 'tabletennis'; ?>
+                <?php $isActiveCat = $category['id'] === $defaultCategory; ?>
                 <button
                     type="button"
                     class="res-category-pill<?= $isActiveCat ? ' is-selected' : '' ?>"
@@ -394,23 +298,23 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
             </div>
 
             <!-- Selected Room Detail Card -->
-            <article class="res-room-card" id="res-room-card">
+            <article class="res-room-card" id="res-room-card"<?= $activeRoomData === null ? ' hidden' : '' ?>>
                 <div class="res-room-accent" aria-hidden="true"></div>
                 <div class="res-room-content">
                     <div class="res-room-photo-wrap">
                         <img
                             id="res-room-image"
-                            src="/img/room-tabletennis.jpg"
-                            alt="<?= htmlspecialchars($t('rooms.tabletennis_title'), ENT_QUOTES, 'UTF-8') ?>"
+                            src="<?= htmlspecialchars($activeRoomPhoto, ENT_QUOTES, 'UTF-8') ?>"
+                            alt="<?= htmlspecialchars($activeRoomTitle, ENT_QUOTES, 'UTF-8') ?>"
                             class="res-room-photo"
                         />
-                        <span class="res-room-badge-number" id="res-room-number">Sala 0.14</span>
-                        <span class="res-room-badge-floor" id="res-room-floor">Parter (skrzydło B)</span>
+                        <span class="res-room-badge-number" id="res-room-number"><?= htmlspecialchars($activeRoomNumber, ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="res-room-badge-floor" id="res-room-floor"><?= htmlspecialchars($activeRoomFloor, ENT_QUOTES, 'UTF-8') ?></span>
                     </div>
 
                     <div class="res-room-info">
                         <div class="res-room-meta-row">
-                            <span class="res-room-dorm-tag" id="res-room-dorm-tag">DS-4 BALON</span>
+                            <span class="res-room-dorm-tag" id="res-room-dorm-tag"><?= htmlspecialchars(strtoupper($activeRoomDormLabel), ENT_QUOTES, 'UTF-8') ?></span>
                             <span class="res-room-free-note">• <?= htmlspecialchars($t('reservations.room_free_residents'), ENT_QUOTES, 'UTF-8') ?></span>
                             <span class="res-pill res-pill--success">
                                 <span aria-hidden="true">●</span>
@@ -418,14 +322,14 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
                             </span>
                         </div>
 
-                        <h2 class="res-room-title" id="res-room-title"><?= htmlspecialchars($t('rooms.tabletennis_title'), ENT_QUOTES, 'UTF-8') ?></h2>
-                        <p class="res-room-desc" id="res-room-desc"><?= htmlspecialchars($t('rooms.tabletennis_desc'), ENT_QUOTES, 'UTF-8') ?></p>
+                        <h2 class="res-room-title" id="res-room-title"><?= htmlspecialchars($activeRoomTitle, ENT_QUOTES, 'UTF-8') ?></h2>
+                        <p class="res-room-desc" id="res-room-desc"><?= htmlspecialchars($activeRoomDesc, ENT_QUOTES, 'UTF-8') ?></p>
 
                         <div class="res-divider" aria-hidden="true"></div>
 
                         <div class="res-room-params">
                             <span class="res-pill res-pill--info" id="res-room-capacity">
-                                <?= htmlspecialchars($t('reservations.room_capacity', ['max' => '8']), ENT_QUOTES, 'UTF-8') ?>
+                                <?= htmlspecialchars($t('reservations.room_capacity', ['max' => $activeRoomCapacity]), ENT_QUOTES, 'UTF-8') ?>
                             </span>
                             <span class="res-pill res-pill--info">
                                 <?= htmlspecialchars($t('reservations.room_duration'), ENT_QUOTES, 'UTF-8') ?>
@@ -439,7 +343,7 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
             </article>
 
             <!-- Schedule Grid Card -->
-            <section class="res-schedule-card" id="res-schedule-card" aria-labelledby="res-schedule-heading">
+            <section class="res-schedule-card" id="res-schedule-card" aria-labelledby="res-schedule-heading"<?= $activeRoomData === null ? ' hidden' : '' ?>>
                 <div class="res-schedule-header">
                     <div class="res-schedule-title-wrap">
                         <span class="ikona-mask ikona-calendar" aria-hidden="true"></span>
@@ -454,6 +358,7 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
                                 role="tab"
                                 class="res-day-tab<?= $isFirstDay ? ' is-selected' : '' ?>"
                                 data-day-id="<?= htmlspecialchars($day['id'], ENT_QUOTES, 'UTF-8') ?>"
+                                data-day-date="<?= htmlspecialchars($day['date'], ENT_QUOTES, 'UTF-8') ?>"
                                 data-day-label="<?= htmlspecialchars($day['label'], ENT_QUOTES, 'UTF-8') ?>"
                                 aria-selected="<?= $isFirstDay ? 'true' : 'false' ?>"
                             >
@@ -489,36 +394,52 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
                 </div>
 
                 <div class="res-slots-grid" id="res-slots-grid">
-                    <?php foreach ($slots as $slot): ?>
+                    <?php foreach ($initialSlots as $slot): ?>
                         <?php
-                        $state = $slot['state'];
-                        $isDisabled = ($state === 'occupied' || $state === 'maintenance');
-                        $isSelectedSlot = ($state === 'selected');
-                        $badgeText = match ($state) {
-                            'selected' => $t('reservations.slot_selected_badge'),
-                            'occupied' => $t('reservations.slot_occupied'),
-                            'maintenance' => $t('reservations.slot_maintenance'),
+                        $rawStatus = (string) ($slot['status'] ?? 'available');
+                        $isSelectedSlot = $firstAvailableSlot !== null && ($slot['starts_at'] ?? '') === ($firstAvailableSlot['starts_at'] ?? '');
+                        $isOwn = !empty($slot['is_own']);
+                        $uiState = match ($rawStatus) {
+                            'booked' => 'occupied',
+                            'maintenance' => 'maintenance',
+                            'past' => 'maintenance',
+                            default => $isSelectedSlot ? 'selected' : 'available',
+                        };
+                        $isDisabled = $uiState === 'occupied' || $uiState === 'maintenance';
+                        $badgeText = match (true) {
+                            $uiState === 'selected' => $t('reservations.slot_selected_badge'),
+                            $rawStatus === 'booked' && $isOwn => $t('reservations.slot_own_badge'),
+                            $rawStatus === 'booked' => $t('reservations.slot_occupied'),
+                            $rawStatus === 'past' => $t('reservations.slot_past'),
+                            $rawStatus === 'maintenance' => $t('reservations.slot_maintenance'),
                             default => $t('reservations.slot_available'),
+                        };
+                        $subText = match (true) {
+                            $uiState === 'selected' => $t('reservations.slot_selected_desc'),
+                            $rawStatus === 'booked' && $isOwn => $t('reservations.slot_own_desc'),
+                            $rawStatus === 'booked' => $t('reservations.slot_occupied_desc'),
+                            $rawStatus === 'past' => $t('reservations.slot_past_desc'),
+                            $rawStatus === 'maintenance' => $t('reservations.slot_maintenance_desc'),
+                            default => $t('reservations.slot_click_to_select'),
                         };
                         ?>
                         <button
                             type="button"
-                            class="res-slot-card res-slot-card--<?= htmlspecialchars($state, ENT_QUOTES, 'UTF-8') ?>"
-                            data-slot-id="<?= htmlspecialchars($slot['id'], ENT_QUOTES, 'UTF-8') ?>"
-                            data-slot-time="<?= htmlspecialchars($slot['time'], ENT_QUOTES, 'UTF-8') ?>"
-                            data-slot-default-state="<?= htmlspecialchars($state, ENT_QUOTES, 'UTF-8') ?>"
-                            data-slot-default-sub="<?= htmlspecialchars($slot['sub'], ENT_QUOTES, 'UTF-8') ?>"
+                            class="res-slot-card res-slot-card--<?= htmlspecialchars($uiState, ENT_QUOTES, 'UTF-8') ?>"
+                            data-starts-at="<?= htmlspecialchars((string) ($slot['starts_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                            data-ends-at="<?= htmlspecialchars((string) ($slot['ends_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                            data-slot-time="<?= htmlspecialchars((string) ($slot['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                             aria-pressed="<?= $isSelectedSlot ? 'true' : 'false' ?>"
                             <?= $isDisabled ? 'disabled aria-disabled="true"' : '' ?>
                         >
                             <div class="res-slot-top">
-                                <span class="res-slot-time"><?= htmlspecialchars($slot['time'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="res-slot-time"><?= htmlspecialchars((string) ($slot['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
                                 <span class="res-slot-state-icon" aria-hidden="true">
-                                    <?php if ($state === 'occupied'): ?>
+                                    <?php if ($uiState === 'occupied'): ?>
                                         <span class="ikona-mask ikona-lock"></span>
-                                    <?php elseif ($state === 'maintenance'): ?>
+                                    <?php elseif ($uiState === 'maintenance'): ?>
                                         <span class="ikona-mask ikona-broom"></span>
-                                    <?php elseif ($state === 'selected'): ?>
+                                    <?php elseif ($uiState === 'selected'): ?>
                                         <span class="ikona-mask ikona-check"></span>
                                     <?php else: ?>
                                         <span class="ikona-mask ikona-plus"></span>
@@ -527,7 +448,7 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
                             </div>
                             <div class="res-slot-bottom">
                                 <span class="res-slot-badge"><?= htmlspecialchars($badgeText, ENT_QUOTES, 'UTF-8') ?></span>
-                                <span class="res-slot-sub"><?= htmlspecialchars($slot['sub'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="res-slot-sub"><?= htmlspecialchars($subText, ENT_QUOTES, 'UTF-8') ?></span>
                             </div>
                         </button>
                     <?php endforeach; ?>
@@ -558,19 +479,25 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
                     <div class="res-summary-box">
                         <div class="res-summary-row">
                             <span class="res-summary-label"><?= htmlspecialchars($t('reservations.detail_dorm'), ENT_QUOTES, 'UTF-8') ?></span>
-                            <span class="res-summary-value" id="res-summary-dorm">DS-4 Balon</span>
+                            <span class="res-summary-value" id="res-summary-dorm"><?= htmlspecialchars($activeRoomDormLabel !== '' ? $activeRoomDormLabel : '—', ENT_QUOTES, 'UTF-8') ?></span>
                         </div>
                         <div class="res-summary-row">
                             <span class="res-summary-label"><?= htmlspecialchars($t('reservations.detail_room'), ENT_QUOTES, 'UTF-8') ?></span>
-                            <span class="res-summary-value" id="res-summary-room">Ping-Pong (0.14, Parter)</span>
+                            <span class="res-summary-value" id="res-summary-room"><?= htmlspecialchars($activeRoomShort, ENT_QUOTES, 'UTF-8') ?></span>
                         </div>
                         <div class="res-summary-row">
                             <span class="res-summary-label"><?= htmlspecialchars($t('reservations.detail_slot'), ENT_QUOTES, 'UTF-8') ?></span>
-                            <span class="res-summary-slot" id="res-summary-slot"><?= htmlspecialchars($t('reservations.day_today'), ENT_QUOTES, 'UTF-8') ?> • 16:00 - 18:00</span>
+                            <span class="res-summary-slot" id="res-summary-slot">
+                                <?php if ($firstAvailableSlot !== null && $days !== []): ?>
+                                    <?= htmlspecialchars($days[0]['label'] . ' • ' . (string) ($firstAvailableSlot['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                <?php else: ?>
+                                    <?= htmlspecialchars($t('reservations.detail_slot_none'), ENT_QUOTES, 'UTF-8') ?>
+                                <?php endif; ?>
+                            </span>
                         </div>
                         <div class="res-summary-row">
                             <span class="res-summary-label"><?= htmlspecialchars($t('reservations.detail_duration'), ENT_QUOTES, 'UTF-8') ?></span>
-                            <span class="res-pill res-pill--success" id="res-summary-duration"><?= htmlspecialchars($t('reservations.detail_duration_value'), ENT_QUOTES, 'UTF-8') ?></span>
+                            <span class="res-pill res-pill--success" id="res-summary-duration"><?= htmlspecialchars($firstAvailableSlot !== null ? $t('reservations.detail_duration_value') : $t('reservations.detail_duration_none'), ENT_QUOTES, 'UTF-8') ?></span>
                         </div>
                     </div>
 
@@ -601,7 +528,7 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
                                 id="co-resident-input"
                                 name="co_resident"
                                 class="res-input"
-                                maxlength="120"
+                                maxlength="500"
                                 placeholder="<?= htmlspecialchars($t('reservations.coresident_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                             />
                             <span class="ikona-mask ikona-user-plus" aria-hidden="true"></span>
@@ -656,6 +583,14 @@ $i18nJson = json_encode($i18nPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JS
             </section>
         </aside>
     </div>
+
+    <!-- My Active Reservations (live Fetch API list + cancellation) -->
+    <section class="res-my-section" id="res-my-reservations-section" aria-labelledby="res-my-heading">
+        <div class="res-step-header">
+            <h2 id="res-my-heading" class="res-section-h2"><?= htmlspecialchars($t('reservations.my_section_title'), ENT_QUOTES, 'UTF-8') ?></h2>
+        </div>
+        <div id="res-my-reservations-list" class="res-my-grid"></div>
+    </section>
 
     <!-- Live Occupancy of Other Campus Spaces -->
     <section class="res-live-section" aria-labelledby="res-live-heading">
