@@ -3,7 +3,7 @@
 Section: `platform-infra` (`INFRA`) · Archive: [`history.md`](./history.md) *(contains `INFRA-01`–`INFRA-02`)*.
 
 ## Current state
-Task completed: INFRA-04.1 · Branch: `feat/infra-04-migrations-and-dump` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: AUTH-02.1 (`PASSWORD_ARGON2ID`, `users.is_blocked` migration, and principal revalidation — now unblocked), UI-05.1 (cross-view WCAG hardening), or INFRA-06.1 (`MailService` SMTP/Mailpit after confirming Open Question #1).
+Task completed: INFRA-06.1 · Branch: `feat/infra-06-mail-service` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: `AUTH-04.1` (resident registration `/register` + welcome e-mail via `MailService`, now unblocked) or `UI-05.1` (cross-view WCAG hardening).
 
 ## Steps
 
@@ -30,7 +30,7 @@ Task completed: INFRA-04.1 · Branch: `feat/infra-04-migrations-and-dump` (creat
   - Depends on: INFRA-03.2
 
 ### INFRA-06 SMTP `MailService` (Mailpit) & idempotent CRON job
-- [ ] INFRA-06.1 Implement `src/Service/MailService.php` over SMTP (`mailpit:1025` in dev) with env config and graceful error logging
+- [x] INFRA-06.1 Implement `src/Service/MailService.php` over SMTP (`mailpit:1025` in dev) with env config and graceful error logging
   - Files: `src/Service/MailService.php`, `src/Container.php`
   - Done when: test e-mail appears in Mailpit (`http://localhost:8025`) with valid UTF-8 Polish/English text
   - Depends on: INFRA-02.1, INFRA-03.2
@@ -62,11 +62,16 @@ Task completed: INFRA-04.1 · Branch: `feat/infra-04-migrations-and-dump` (creat
   - Depends on: INFRA-09.1, `UI-06`, `AUTH-06`
 
 ## Open questions
-- [ ] Confirm SMTP transport implementation for `MailService`: install `phpmailer/phpmailer` via Composer (explicitly named in Criterion 33) vs custom PHP socket SMTP client (Owner decision needed before `INFRA-06.1`).
+- [x] Confirm SMTP transport implementation for `MailService`: custom PHP socket SMTP client (no external packages) against Mailpit (`mailpit:1025` in dev), per owner decision (`https://ii.pk.edu.pl/~awidlak/content/45`).
 - [ ] Confirm CRON scheduling topology in Docker Compose: separate lightweight `cron` service using the built `php` image running `crond -f` vs host/VPS crontab calling `docker compose exec -T php php bin/cron-reservations.php` (Owner decision needed before `INFRA-06.2`).
 - [ ] Confirm public deployment target (VPS provider + domain for `Caddyfile` automatic HTTPS) before `INFRA-09.1`.
 
 ## Handoff log
+### 2026-12-19 · INFRA-06.1
+- Done: Implemented `src/Service/MailService.php` (custom PHP stream socket SMTP client with zero external dependencies, `MailService::fromEnv()` validating `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`, optional `MAIL_USER`/`MAIL_PASSWORD`/`MAIL_ENCRYPTION` `tls`/`ssl`, RFC 2047 UTF-8 `Subject`/`From` encoding, `base64` UTF-8 plain text + optional `multipart/alternative` HTML body, header/control-char injection guards, multi-line SMTP response parser, and sanitized `error_log()` returning `false` on transport/SMTP failure without crashing callers) and registered `MailService::class` as a lazy singleton in `src/Container.php`. Verified `php -l` on both PHP files, `Container::createDefault()->get(MailService::class)` delivery of UTF-8 PL/EN multipart mail to `mailpit:1025` (confirmed intact UTF-8 `Subject` and `Text` via Mailpit API `http://localhost:8025/api/v1/message/...`, then deleted the test message), invalid-recipient/newline-injection rejection (`false`), unreachable-host graceful failure (`false` even under `ErrorException`-converting `set_error_handler`), and fail-fast `fromEnv()` exception when `MAIL_HOST` is empty.
+- Next conversation needs to know: Create branch `feat/infra-06-mail-service` from `main` before committing, push, and merge into `main` via GitHub PR using **Create a merge commit** (never squash). `AUTH-04.1` (working `/register` with welcome e-mail via `MailService`) is now unblocked.
+- Fragile / not covered: PHPUnit (`vendor/bin/phpunit`) is `SKIPPED` until `INFRA-08.1` installs `phpunit/phpunit`. `STARTTLS`/`AUTH LOGIN` paths are implemented for production SMTP relays but not exercised against Mailpit (Mailpit uses plain SMTP on `:1025`).
+
 ### 2026-12-19 · INFRA-04.1
 - Done: Implemented the incremental PostgreSQL 18 SQL migration and clean-import dump pipeline (WdPAI Criteria 6, 10–12). Added `database/migrations/0001_init_dormitories.sql` and `0002_init_users.sql` (exact parity with `docker/db/init/001..002`), idempotent synthetic `database/seed.sql` (`DS-1`–`DS-4` + 4 demo accounts), OOP `src/Database/MigrationRunner.php` (`schema_migrations` table, `\z`-anchored `NNNN_*.sql` allowlist <= 128 chars, symlink and duplicate-prefix rejection, read-only `status()` via `to_regclass('schema_migrations')`, PostgreSQL session advisory lock released in `finally`, per-file PDO transactions with rollback and `exec() === false` check), thin CLI `bin/migrate.php` (`PHP_SAPI === 'cli'` guard, `--status`, `--seed`, `--force`, `--help`, blocking `--seed` in `APP_ENV=production` without `--force`, exit `2` on invalid/conflicting flags), lazy `MigrationRunner` singleton wiring in `src/Container.php`, explicit `COPY bin ./bin` + `COPY database/migrations ./database/migrations` in `docker/php/Dockerfile`, and UTF-8 LF clean-import `database/dump.sql` (`--clean --if-exists --no-owner --no-privileges`). Verified `docker compose config --quiet`, `docker compose build php`, `php -l` on all 3 PHP files, repeated `bin/migrate.php` / `--status` / `--seed` idempotency, prod `--seed` guard, and an ephemeral empty PostgreSQL 18 smoke test covering clean `dump.sql` import + `--clean` re-import (`psql -v ON_ERROR_STOP=1`, Polish UTF-8 verified) and from-scratch `bin/migrate.php --seed` idempotency. Completed `verification-runner` (**GREEN**), `contract-checker` (**CONSISTENT**: 0 required), and `security-auditor` (**PASS**: 0 required) reviews, and synced `AGENTS.md`, `docs/project-status.md`, `docs/architecture.md`, `docs/database/schema.md` (Verified Current ERD now includes `schema_migrations`), and `docs/sections/platform-infra/{AGENTS.md,architecture.md,platform-infra_todo.md}`.
 - Next conversation needs to know: Create branch `feat/infra-04-migrations-and-dump` from `main` before committing, push, and merge into `main` via GitHub PR using **Create a merge commit** (never squash). `AUTH-02.1` (`PASSWORD_ARGON2ID` + `users.is_blocked` migration `0003_*`) is now unblocked; `UI-05.1` (WCAG hardening) or `INFRA-06.1` (`MailService` once Open Question #1 is confirmed) can also proceed.
