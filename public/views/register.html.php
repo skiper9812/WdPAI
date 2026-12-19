@@ -1,4 +1,10 @@
 <?php
+$hasError = !empty($error);
+$errorId = 'register-error';
+$invalidFieldsMap = is_array($invalidFields ?? null) ? array_flip($invalidFields) : [];
+$isFieldInvalid = static function (string $field) use ($hasError, $invalidFieldsMap): bool {
+    return $hasError && isset($invalidFieldsMap[$field]);
+};
 $activeLocale = (string) ($locale ?? 'pl');
 $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8');
 $old = is_array($oldInput ?? null) ? $oldInput : [];
@@ -99,6 +105,12 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
             require __DIR__ . '/partials/flash.php';
         } ?>
 
+        <?php if ($hasError): ?>
+          <div id="<?= $errorId ?>" class="login-error" role="alert">
+            <?= htmlspecialchars((string) $error, ENT_QUOTES, 'UTF-8') ?>
+          </div>
+        <?php endif; ?>
+
         <div id="register-client-feedback" class="register-client-feedback" role="alert" hidden></div>
 
         <form
@@ -115,7 +127,7 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
 
           <div class="pole-logowania">
             <label for="full_name" class="tre-2"><?= htmlspecialchars($t('auth.register.full_name_label'), ENT_QUOTES, 'UTF-8') ?></label>
-            <div class="pole-danych">
+            <div class="pole-danych<?= $isFieldInvalid('full_name') ? ' field-invalid' : '' ?>">
               <span class="register-glyph-icon" aria-hidden="true">&#9673;</span>
               <input
                 id="full_name"
@@ -125,14 +137,16 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
                 placeholder="<?= htmlspecialchars($t('auth.register.full_name_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                 value="<?= htmlspecialchars((string) ($old['full_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                 autocomplete="name"
+                maxlength="120"
                 required
+                <?php if ($isFieldInvalid('full_name')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
               />
             </div>
           </div>
 
           <div class="pole-logowania">
             <label for="email" class="tre-2"><?= htmlspecialchars($t('auth.register.email_label'), ENT_QUOTES, 'UTF-8') ?></label>
-            <div class="pole-danych">
+            <div class="pole-danych<?= $isFieldInvalid('email') ? ' field-invalid' : '' ?>">
               <span class="register-glyph-icon" aria-hidden="true">@</span>
               <input
                 id="email"
@@ -142,14 +156,16 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
                 placeholder="<?= htmlspecialchars($t('auth.register.email_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                 value="<?= htmlspecialchars((string) ($old['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                 autocomplete="email"
+                maxlength="255"
                 required
+                <?php if ($isFieldInvalid('email')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
               />
             </div>
           </div>
 
           <div class="pole-logowania">
             <label for="identifier" class="tre-2"><?= htmlspecialchars($t('auth.register.identifier_label'), ENT_QUOTES, 'UTF-8') ?></label>
-            <div class="pole-danych">
+            <div class="pole-danych<?= $isFieldInvalid('identifier') ? ' field-invalid' : '' ?>">
               <span class="ikona-5 ikona-mask ikona-id" aria-hidden="true"></span>
               <input
                 id="identifier"
@@ -160,20 +176,23 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
                 placeholder="<?= htmlspecialchars($t('auth.register.identifier_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                 value="<?= htmlspecialchars((string) ($old['identifier'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                 autocomplete="username"
+                maxlength="64"
                 required
+                <?php if ($isFieldInvalid('identifier')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
               />
             </div>
           </div>
 
           <div class="pole-logowania">
             <label for="dormitory_id" class="tre-2"><?= htmlspecialchars($t('auth.register.dormitory_label'), ENT_QUOTES, 'UTF-8') ?></label>
-            <div class="pole-danych">
+            <div class="pole-danych<?= $isFieldInvalid('dormitory_id') ? ' field-invalid' : '' ?>">
               <span class="ikona-3 ikona-mask ikona-house" aria-hidden="true"></span>
               <select
                 id="dormitory_id"
                 name="dormitory_id"
                 class="login-input login-select"
                 required
+                <?php if ($isFieldInvalid('dormitory_id')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
               >
                 <option value="" disabled <?= empty($old['dormitory_id']) ? 'selected' : '' ?>><?= htmlspecialchars($t('auth.register.dormitory_placeholder'), ENT_QUOTES, 'UTF-8') ?></option>
                 <?php foreach ($dormitories ?? [] as $dorm): ?>
@@ -189,7 +208,7 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
 
           <div class="pole-logowania">
             <label for="password" class="tre-2"><?= htmlspecialchars($t('auth.register.password_label'), ENT_QUOTES, 'UTF-8') ?></label>
-            <div class="pole-danych">
+            <div class="pole-danych<?= $isFieldInvalid('password') ? ' field-invalid' : '' ?>">
               <span class="ikona-6 ikona-mask ikona-lock" aria-hidden="true"></span>
               <input
                 id="password"
@@ -199,7 +218,9 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
                 placeholder="<?= htmlspecialchars($t('auth.register.password_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                 autocomplete="new-password"
                 minlength="8"
+                maxlength="128"
                 required
+                <?php if ($isFieldInvalid('password')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
               />
               <button
                 type="button"
@@ -217,7 +238,7 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
 
           <div class="pole-logowania">
             <label for="password_confirm" class="tre-2"><?= htmlspecialchars($t('auth.register.password_confirm_label'), ENT_QUOTES, 'UTF-8') ?></label>
-            <div class="pole-danych">
+            <div class="pole-danych<?= $isFieldInvalid('password_confirm') ? ' field-invalid' : '' ?>">
               <span class="ikona-6 ikona-mask ikona-lock" aria-hidden="true"></span>
               <input
                 id="password_confirm"
@@ -227,7 +248,9 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
                 placeholder="<?= htmlspecialchars($t('auth.register.password_confirm_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                 autocomplete="new-password"
                 minlength="8"
+                maxlength="128"
                 required
+                <?php if ($isFieldInvalid('password_confirm')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
               />
               <button
                 type="button"
@@ -245,7 +268,7 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
 
           <p id="password-match-hint" class="register-field-hint" role="status" aria-live="polite" hidden></p>
 
-          <label class="zapamitaj-urzdzenie register-consent" for="privacy_consent">
+          <label class="zapamitaj-urzdzenie register-consent<?= $isFieldInvalid('privacy_consent') ? ' field-invalid' : '' ?>" for="privacy_consent">
             <input
               id="privacy_consent"
               type="checkbox"
@@ -254,6 +277,7 @@ $old = is_array($oldInput ?? null) ? $oldInput : [];
               class="pole-wyboru-input sr-only"
               required
               <?= !empty($old['privacy_consent']) ? 'checked' : '' ?>
+              <?php if ($isFieldInvalid('privacy_consent')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
             />
             <span class="pole-wyboru" aria-hidden="true"></span>
             <span class="tre-6 register-consent-text"><?= htmlspecialchars($t('auth.register.privacy_consent'), ENT_QUOTES, 'UTF-8') ?></span>

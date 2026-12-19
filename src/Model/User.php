@@ -22,6 +22,7 @@ final class User
         private readonly ?string $blockedAt = null,
         private readonly ?int $blockedBy = null,
         private readonly ?string $blockedReason = null,
+        private readonly ?string $emailVerifiedAt = null,
     ) {
     }
 
@@ -95,6 +96,16 @@ final class User
         return $this->blockedReason;
     }
 
+    public function emailVerifiedAt(): ?string
+    {
+        return $this->emailVerifiedAt;
+    }
+
+    public function isEmailVerified(): bool
+    {
+        return $this->emailVerifiedAt !== null && $this->emailVerifiedAt !== '';
+    }
+
     public function verifyPassword(string $plainPassword): bool
     {
         if ($this->passwordHash === null || $this->passwordHash === '') {
@@ -141,6 +152,7 @@ final class User
             blockedAt: $this->blockedAt,
             blockedBy: $this->blockedBy,
             blockedReason: $this->blockedReason,
+            emailVerifiedAt: $this->emailVerifiedAt,
         );
     }
 

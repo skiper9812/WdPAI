@@ -62,6 +62,9 @@ final class Container
             AuthService::class,
             static fn (self $c): AuthService => new AuthService(
                 $c->get(UserRepository::class),
+                $c->get(DormitoryRepository::class),
+                $c->get(MailService::class),
+                $c->get(Translator::class),
             ),
         );
 
