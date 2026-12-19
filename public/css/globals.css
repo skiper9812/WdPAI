@@ -121,6 +121,8 @@ a {
 .ikona-id { width: 17px; height: 17px; -webkit-mask-image: var(--mask-id); mask-image: var(--mask-id); }
 .ikona-lock { width: 14px; height: 18px; -webkit-mask-image: var(--mask-lock); mask-image: var(--mask-lock); }
 .ikona-eye { width: 19px; height: 13px; -webkit-mask-image: var(--mask-eye); mask-image: var(--mask-eye); }
+.ikona-eye-off,
+[aria-pressed="true"] > .ikona-eye { width: 19px; height: 15px; -webkit-mask-image: var(--mask-eye-off); mask-image: var(--mask-eye-off); }
 .ikona-arrow-bracket { width: 15px; height: 15px; -webkit-mask-image: var(--mask-arrow-bracket); mask-image: var(--mask-arrow-bracket); }
 .ikona-shield { width: 12px; height: 15px; -webkit-mask-image: var(--mask-shield); mask-image: var(--mask-shield); }
 

@@ -20,10 +20,10 @@ Task completed: AUTH-03.1 · Branch: `feat/auth-03-authorization-rbac-guard` (cr
   - Depends on: AUTH-02.1, `INFRA-03.2`
 
 ### AUTH-04 Resident registration flow & welcome e-mail (Mailpit)
-- [ ] AUTH-04.1 Implement `GET`/`POST /register` with CSRF (`C2`), server-side e-mail validation (`C1`), duplicate check (`C4`), password policy (`B4`), input length caps (`D2`), `PASSWORD_ARGON2ID` hashing, and Mailpit welcome e-mail via `MailService`
-  - Files: `src/controllers/SecurityController.php`, `src/Service/AuthService.php`, `src/Repository/UserRepository.php`, `public/views/register.html.php`, `public/index.php`
-  - Done when: valid registration creates a `student` account, delivers welcome e-mail in Mailpit (`http://localhost:8025`), and invalid/CSRF/duplicate payloads are rejected safely
-  - Depends on: AUTH-02.1, `INFRA-05.1`, `INFRA-06.1`, Open questions #1–#3 below
+- [ ] AUTH-04.1 Wire backend registration logic for `GET`/`POST /register` (replacing the `UI-04.2` mock-up preview handler in `SecurityController::register()`) with CSRF (`C2`), server-side e-mail/domain & identifier validation (`C1`), duplicate check (`C4`), password policy (`B4`), input length caps (`D2`), `PASSWORD_ARGON2ID` hashing, `UserRepository::create()` / `AuthService::register()`, and Mailpit welcome e-mail via `MailService`
+  - Files: `src/controllers/SecurityController.php`, `src/Service/AuthService.php`, `src/Repository/UserRepository.php`, `public/views/register.html.php`, `lang/pl.php`, `lang/en.php`
+  - Done when: valid registration creates a `student` account, delivers welcome e-mail in Mailpit (`http://localhost:8025`), and invalid/CSRF/duplicate payloads are rejected safely (with server-side `422` / `409` / `403` errors)
+  - Depends on: AUTH-02.1, `INFRA-05.1`, `INFRA-06.1`, `UI-04.2` (mock-up ready), Open questions #1–#3 below
 
 ### AUTH-05 Login abuse controls & audit logging (`A4`, `B1`, `D2`, `E5`)
 - [ ] AUTH-05.1 Add `auth_audit_logs` migration, `AuditLogRepository`, DB-backed `RateLimiter`, input length caps on `/login`, and timing-safe dummy Argon2id verification on unknown users
