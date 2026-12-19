@@ -96,6 +96,11 @@ erDiagram
         timestamptz email_verified_at
         varchar email_verification_token_hash
         timestamptz email_verification_expires_at
+        varchar password_reset_token_hash
+        timestamptz password_reset_expires_at
+        varchar magic_login_token_hash
+        timestamptz magic_login_expires_at
+        integer session_version
         timestamptz created_at
         timestamptz updated_at
     }
