@@ -632,13 +632,7 @@ body.light-mode .logowanie-dark .polska { color: #ffffff; }
 }
 
 .logowanie-dark .login-locale-btn.is-active {
-  background-color: #ffffff;
-  color: #0b2545;
-}
-
-[data-theme="light"] .logowanie-dark .login-locale-btn.is-active,
-body.light-mode .logowanie-dark .login-locale-btn.is-active {
-  background-color: var(--accent-navy);
+  background-color: var(--accent-crimson-solid);
   color: #ffffff;
 }
 

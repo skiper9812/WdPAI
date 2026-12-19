@@ -25,8 +25,22 @@ return [
 
     // Common UI labels
     'common.back_home' => 'Back to home page',
+    'common.sign_in' => 'Go to sign in',
     'common.required' => 'Required',
     'common.coming_soon' => 'Coming soon',
+
+    // Flash alerts & shared UI states
+    'flash.region_label' => 'System notifications',
+    'flash.type_success' => 'Success',
+    'flash.type_error' => 'Error',
+    'flash.type_warning' => 'Warning',
+    'flash.type_info' => 'Information',
+    'state.loading' => 'Loading data...',
+    'state.empty_title' => 'Nothing to display',
+    'state.empty_message' => 'There are currently no items matching the selected criteria.',
+    'state.error_title' => 'Could not load data',
+    'state.error_message' => 'An error occurred while loading data. Please try again.',
+    'state.retry' => 'Try again',
 
     // HTTP & REST /api/* errors
     'error.heading_400' => 'Bad request',
@@ -52,10 +66,12 @@ return [
     'error.payload_too_large' => 'Request body exceeds the maximum allowed size.',
     'error.unauthenticated' => 'Authentication is required.',
     'error.forbidden' => 'You do not have permission to perform this action.',
+    'error.forbidden_hint' => 'If you believe this is a mistake, contact your dormitory administration.',
     'error.account_blocked' => 'This account has been blocked. Contact dormitory administration.',
     'error.csrf_invalid' => 'Invalid or missing CSRF token.',
     'error.not_found' => 'The requested resource was not found.',
     'error.not_found_page' => 'This page does not exist.',
+    'error.not_found_hint' => 'Check the URL or return to the portal home page.',
     'error.method_not_allowed' => 'HTTP method is not allowed for this route.',
     'error.conflict' => 'The request conflicts with the current state of the resource.',
     'error.validation_failed' => 'The request data failed validation.',
