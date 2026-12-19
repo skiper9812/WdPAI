@@ -106,6 +106,22 @@ try {
         'csrf' => false, // Validated inline in SecurityController::register() to render 403 form error.
     ]);
     $routing->get('/register/verify', SecurityController::class, 'verifyEmail', Routing::ACCESS_PUBLIC);
+    $routing->get('/forgot-password', SecurityController::class, 'forgotPassword', Routing::ACCESS_PUBLIC);
+    $routing->post('/forgot-password', SecurityController::class, 'forgotPassword', [
+        'mode' => Routing::ACCESS_PUBLIC,
+        'csrf' => false, // Validated inline in SecurityController::forgotPassword() to render 403 form error.
+    ]);
+    $routing->get('/reset-password', SecurityController::class, 'resetPassword', Routing::ACCESS_PUBLIC);
+    $routing->post('/reset-password', SecurityController::class, 'resetPassword', [
+        'mode' => Routing::ACCESS_PUBLIC,
+        'csrf' => false, // Validated inline in SecurityController::resetPassword() to render 403 form error.
+    ]);
+    $routing->post('/login/magic-link', SecurityController::class, 'requestMagicLogin', Routing::ACCESS_PUBLIC);
+    $routing->get('/login/magic', SecurityController::class, 'magicLogin', Routing::ACCESS_PUBLIC);
+    $routing->post('/login/magic', SecurityController::class, 'magicLogin', [
+        'mode' => Routing::ACCESS_PUBLIC,
+        'csrf' => false, // Validated inline in SecurityController::magicLogin() to render 403 form error.
+    ]);
     $routing->post('/logout', SecurityController::class, 'logout', [
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_AUTH_LOGOUT,
