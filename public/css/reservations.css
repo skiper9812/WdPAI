@@ -1328,6 +1328,97 @@ body.light-mode .res-terms-checkbox:checked + .res-terms-label .res-checkbox-vis
   color: var(--accent-crimson);
 }
 
+.res-my-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.res-my-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.res-my-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+.res-my-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.res-my-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.res-my-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.res-my-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.res-my-pin {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.res-btn-cancel {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--status-danger-text, #ef4444);
+  background-color: transparent;
+  border: 1px solid var(--status-danger-border, rgba(239, 68, 68, 0.4));
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.res-btn-cancel:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.1);
+}
+
+.res-btn-cancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.res-my-empty {
+  margin: 0;
+  padding: 18px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  background-color: var(--bg-surface);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 14px;
+}
+
 /* Focus rings */
 .res-dorm-card:focus-visible,
 .res-category-pill:focus-visible,

@@ -1,7 +1,7 @@
 # Database Schema & ERD — Portal Mieszkańca Domów Studenckich PK
 
 > **Engine:** PostgreSQL 18 (`postgres:18-alpine`, service `db`, port `5432` internal / `${POSTGRES_PORT:-5433}` host).
-> **Verified live schema (`database/migrations/0001..0004` + `schema_migrations`):** **3 tables** (`dormitories`, `users` with blocking & e-mail verification columns + `set_updated_at()` trigger, `schema_migrations`), Argon2id idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
+> **Verified live schema (`database/migrations/0001..0008` + `schema_migrations`):** **6 tables** (`dormitories`, `users`, `common_rooms`, `room_booking_rules`, `reservations`, `schema_migrations`) + 1 view (`v_active_reservations`) + `set_updated_at()` triggers + `excl_reservations_no_overlap` (`btree_gist`), Argon2id + reservations idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
 > **Planned MVP target:** **9 additional domain/ops tables** (12 total) + 1 view + transactional reservation lock.
 
 ---
@@ -59,16 +59,78 @@ Tracks applied forward-only SQL migration filenames from `database/migrations/`.
 | `version` | `VARCHAR(128)` | `PRIMARY KEY`, `CHECK (btrim(version) <> '')` | Applied filename (e.g., `0001_init_dormitories.sql`) |
 | `applied_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Timestamp when the migration committed |
 
+### `common_rooms` (`0007_init_common_rooms.sql`)
+Bookable dormitory spaces (recreation, study, and laundry rooms).
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | `PRIMARY KEY` | Surrogate key |
+| `dormitory_id` | `BIGINT` | `NOT NULL`, `REFERENCES dormitories(id) ON DELETE RESTRICT` | Dormitory owning the room |
+| `code` | `VARCHAR(64)` | `NOT NULL`, `UNIQUE`, `CHECK (btrim(code) <> '')` | URL/API slug (e.g., `ds4-tabletennis`, `ds4-laundry-1`) |
+| `room_number` | `VARCHAR(24)` | `NOT NULL` | Physical room number (e.g., `0.14`, `-1.01`) |
+| `name` | `VARCHAR(120)` | `NOT NULL`, `CHECK (btrim(name) <> '')` | Display name |
+| `category` | `VARCHAR(32)` | `NOT NULL`, `CHECK (category IN ('laundry','billiards','tabletennis','cinema','boardgames','chillout','study','other'))` | Filter category |
+| `location` | `VARCHAR(120)` | `NOT NULL`, `DEFAULT ''` | Floor / wing label |
+| `description` | `TEXT` | `NOT NULL`, `DEFAULT ''` | Room description |
+| `capacity` | `INTEGER` | `NOT NULL`, `DEFAULT 1`, `CHECK (capacity > 0)` | Max people |
+| `slot_minutes` | `INTEGER` | `NOT NULL`, `DEFAULT 120`, `CHECK (slot_minutes IN (30,60,90,120,180,240))` | Standard booking slot duration |
+| `availability_status` | `VARCHAR(24)` | `NOT NULL`, `DEFAULT 'available'`, `CHECK (availability_status IN ('available','maintenance'))` | Operational state (`full` is computed per day from `reservations`) |
+| `is_active` | `BOOLEAN` | `NOT NULL`, `DEFAULT TRUE` | Soft-disable flag |
+| `photo_path` | `VARCHAR(255)` | `NULL` | Relative image path |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Maintained by `trg_common_rooms_set_updated_at` |
+
+### `room_booking_rules` (`0007_init_common_rooms.sql`)
+Configurable per-room or per-category booking limits and cross-dormitory restrictions.
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | `PRIMARY KEY` | Surrogate key |
+| `dormitory_id` | `BIGINT` | `NULL`, `REFERENCES dormitories(id) ON DELETE CASCADE` | `NULL` = campus-wide rule |
+| `room_id` | `BIGINT` | `NULL`, `REFERENCES common_rooms(id) ON DELETE CASCADE` | Mutually exclusive with `category` |
+| `category` | `VARCHAR(32)` | `NULL` | Category-wide rule target |
+| `rule_key` | `VARCHAR(64)` | `NOT NULL` | `max_duration_hours`, `max_daily_hours`, `max_weekly_bookings`, `min_advance_minutes`, `max_advance_days`, `restrict_to_resident_dormitory` |
+| `rule_value` | `VARCHAR(64)` | `NOT NULL`, `CHECK (btrim(rule_value) <> '')` | Stringified limit or `'true'` |
+| `description` | `VARCHAR(255)` | `NOT NULL`, `DEFAULT ''` | Human-readable rule explanation |
+| `is_active` | `BOOLEAN` | `NOT NULL`, `DEFAULT TRUE` | Rule toggle |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Maintained by `trg_room_booking_rules_set_updated_at` |
+
+### `reservations` & `v_active_reservations` (`0008_init_reservations.sql`)
+Time-slot bookings with `btree_gist` exclusion constraint `excl_reservations_no_overlap` preventing overlapping `'confirmed'` bookings per `room_id`.
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | `PRIMARY KEY` | Surrogate key |
+| `room_id` | `BIGINT` | `NOT NULL`, `REFERENCES common_rooms(id) ON DELETE RESTRICT` | Target common room |
+| `user_id` | `BIGINT` | `NOT NULL`, `REFERENCES users(id) ON DELETE CASCADE` | Booking resident/staff |
+| `starts_at` | `TIMESTAMPTZ` | `NOT NULL` | Slot start |
+| `ends_at` | `TIMESTAMPTZ` | `NOT NULL`, `CHECK (ends_at > starts_at)` | Slot end |
+| `status` | `VARCHAR(20)` | `NOT NULL`, `DEFAULT 'confirmed'`, `CHECK (status IN ('confirmed','cancelled','expired','completed'))` | Lifecycle status |
+| `key_pin` | `VARCHAR(16)` | `NULL` | Porter key pickup PIN |
+| `notes` | `VARCHAR(500)` | `NOT NULL`, `DEFAULT ''` | Optional booking note |
+| `cancelled_at` | `TIMESTAMPTZ` | `NULL` | Cancellation timestamp |
+| `cancelled_by` | `BIGINT` | `NULL`, `REFERENCES users(id) ON DELETE SET NULL` | Actor who cancelled |
+| `reminder_sent_at` | `TIMESTAMPTZ` | `NULL` | Idempotent CRON reminder marker |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Maintained by `trg_reservations_set_updated_at` |
+
 ### Seeded demo data (`database/seed.sql` & `docker/db/init/003_seed_demo.sql`)
 - **Dormitories:** `DS-1 Rumcajs` (`ul. Skarżyńskiego 3`), `DS-2 Leon` (`ul. Skarżyńskiego 5`), `DS-3 Bartek` (`ul. Skarżyńskiego 7`), `DS-4 Balon` (`ul. Skarżyńskiego 9`).
 - **Demo accounts:** `DS-4` / `123456` (`student`), `DS-4` / `portier1` (`porter`), `DS-1` / `adm1` (`administration`), `DS-4` / `root` (`admin`). All demo passwords are documented in `database/seed.sql` / `003_seed_demo.sql` comments and hashed with `PASSWORD_ARGON2ID` (`AUTH-02.1`).
+- **Common rooms, rules & reservations (`RES-01.1`):** 47 rooms (7 recreation/study rooms + 40 laundry rooms, 10 per DS, with 3 in `maintenance`), 15 category booking rules (including `restrict_to_resident_dormitory` for `laundry`), and 15 sample confirmed reservations (full-day slots for `ds4-laundry-4` and `ds1-laundry-2` + 1 upcoming student booking).
 
 ### Verified Current ERD (Mermaid — matches live DB)
 
 ```mermaid
 erDiagram
     dormitories ||--o{ users : houses
+    dormitories ||--o{ common_rooms : contains
+    dormitories |o--o{ room_booking_rules : scopes
     users |o--o{ users : blocks
+    common_rooms |o--o{ room_booking_rules : configures
+    common_rooms ||--o{ reservations : booked_in
+    users ||--o{ reservations : makes
 
     dormitories {
         bigserial id PK
@@ -101,6 +163,53 @@ erDiagram
         varchar magic_login_token_hash
         timestamptz magic_login_expires_at
         integer session_version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    common_rooms {
+        bigserial id PK
+        bigint dormitory_id FK
+        varchar code UK
+        varchar room_number
+        varchar name
+        varchar category
+        varchar location
+        text description
+        integer capacity
+        integer slot_minutes
+        varchar availability_status
+        boolean is_active
+        varchar photo_path
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    room_booking_rules {
+        bigserial id PK
+        bigint dormitory_id FK
+        bigint room_id FK
+        varchar category
+        varchar rule_key
+        varchar rule_value
+        varchar description
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    reservations {
+        bigserial id PK
+        bigint room_id FK
+        bigint user_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        varchar status
+        varchar key_pin
+        varchar notes
+        timestamptz cancelled_at
+        bigint cancelled_by FK
+        timestamptz reminder_sent_at
         timestamptz created_at
         timestamptz updated_at
     }

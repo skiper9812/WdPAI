@@ -1,8 +1,8 @@
-﻿--
+--
 -- PostgreSQL database dump
 --
 
-\restrict ouEFMWsYCWPa0DGjhKl5Lg000jHD5glG9VUheAsL4AZpfWEoTOInr7Rz9UVBBq7
+\restrict 2K8SUfAVUxRMOy6ldVeYZCUZaeO4M12cvcC9bgqbN6Ql20dZem3Wvh7HkNzFUtU
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -21,27 +21,74 @@ SET row_security = off;
 
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_dormitory_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_blocked_by_fkey;
+ALTER TABLE IF EXISTS ONLY public.room_booking_rules DROP CONSTRAINT IF EXISTS room_booking_rules_room_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.room_booking_rules DROP CONSTRAINT IF EXISTS room_booking_rules_dormitory_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS reservations_user_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS reservations_room_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS reservations_cancelled_by_fkey;
+ALTER TABLE IF EXISTS ONLY public.common_rooms DROP CONSTRAINT IF EXISTS common_rooms_dormitory_id_fkey;
 DROP TRIGGER IF EXISTS trg_users_set_updated_at ON public.users;
+DROP TRIGGER IF EXISTS trg_room_booking_rules_set_updated_at ON public.room_booking_rules;
+DROP TRIGGER IF EXISTS trg_reservations_set_updated_at ON public.reservations;
+DROP TRIGGER IF EXISTS trg_common_rooms_set_updated_at ON public.common_rooms;
+DROP INDEX IF EXISTS public.uq_room_booking_rules_room_key;
+DROP INDEX IF EXISTS public.uq_room_booking_rules_cat_dorm_key;
 DROP INDEX IF EXISTS public.idx_users_password_reset_token_hash;
 DROP INDEX IF EXISTS public.idx_users_magic_login_token_hash;
 DROP INDEX IF EXISTS public.idx_users_is_blocked;
 DROP INDEX IF EXISTS public.idx_users_email_verification_token_hash;
 DROP INDEX IF EXISTS public.idx_users_dormitory_id;
 DROP INDEX IF EXISTS public.idx_users_blocked_by;
+DROP INDEX IF EXISTS public.idx_room_booking_rules_active;
+DROP INDEX IF EXISTS public.idx_reservations_user_status;
+DROP INDEX IF EXISTS public.idx_reservations_room_time;
+DROP INDEX IF EXISTS public.idx_reservations_cron_reminder;
+DROP INDEX IF EXISTS public.idx_common_rooms_dormitory_category;
+DROP INDEX IF EXISTS public.idx_common_rooms_active_status;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_pkey;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_email_key;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_dormitory_id_identifier_key;
 ALTER TABLE IF EXISTS ONLY public.schema_migrations DROP CONSTRAINT IF EXISTS schema_migrations_pkey;
+ALTER TABLE IF EXISTS ONLY public.room_booking_rules DROP CONSTRAINT IF EXISTS room_booking_rules_pkey;
+ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS reservations_pkey;
+ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS excl_reservations_no_overlap;
 ALTER TABLE IF EXISTS ONLY public.dormitories DROP CONSTRAINT IF EXISTS dormitories_pkey;
 ALTER TABLE IF EXISTS ONLY public.dormitories DROP CONSTRAINT IF EXISTS dormitories_code_key;
+ALTER TABLE IF EXISTS ONLY public.common_rooms DROP CONSTRAINT IF EXISTS common_rooms_pkey;
+ALTER TABLE IF EXISTS ONLY public.common_rooms DROP CONSTRAINT IF EXISTS common_rooms_code_key;
 ALTER TABLE IF EXISTS public.users ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.room_booking_rules ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.reservations ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.dormitories ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.common_rooms ALTER COLUMN id DROP DEFAULT;
+DROP VIEW IF EXISTS public.v_active_reservations;
 DROP SEQUENCE IF EXISTS public.users_id_seq;
 DROP TABLE IF EXISTS public.users;
 DROP TABLE IF EXISTS public.schema_migrations;
+DROP SEQUENCE IF EXISTS public.room_booking_rules_id_seq;
+DROP TABLE IF EXISTS public.room_booking_rules;
+DROP SEQUENCE IF EXISTS public.reservations_id_seq;
+DROP TABLE IF EXISTS public.reservations;
 DROP SEQUENCE IF EXISTS public.dormitories_id_seq;
 DROP TABLE IF EXISTS public.dormitories;
+DROP SEQUENCE IF EXISTS public.common_rooms_id_seq;
+DROP TABLE IF EXISTS public.common_rooms;
 DROP FUNCTION IF EXISTS public.set_updated_at();
+DROP EXTENSION IF EXISTS btree_gist;
+--
+-- Name: btree_gist; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION btree_gist; Type: COMMENT; Schema: -; Owner: -
+--
+
+COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiST';
+
+
 --
 -- Name: set_updated_at(); Type: FUNCTION; Schema: public; Owner: -
 --
@@ -59,6 +106,54 @@ $$;
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
+
+--
+-- Name: common_rooms; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.common_rooms (
+    id bigint NOT NULL,
+    dormitory_id bigint NOT NULL,
+    code character varying(64) NOT NULL,
+    room_number character varying(24) NOT NULL,
+    name character varying(120) NOT NULL,
+    category character varying(32) NOT NULL,
+    location character varying(120) DEFAULT ''::character varying NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    capacity integer DEFAULT 1 NOT NULL,
+    slot_minutes integer DEFAULT 120 NOT NULL,
+    availability_status character varying(24) DEFAULT 'available'::character varying NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    photo_path character varying(255),
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT chk_common_rooms_code_nonempty CHECK ((btrim((code)::text) <> ''::text)),
+    CONSTRAINT chk_common_rooms_name_nonempty CHECK ((btrim((name)::text) <> ''::text)),
+    CONSTRAINT common_rooms_availability_status_check CHECK (((availability_status)::text = ANY ((ARRAY['available'::character varying, 'maintenance'::character varying])::text[]))),
+    CONSTRAINT common_rooms_capacity_check CHECK ((capacity > 0)),
+    CONSTRAINT common_rooms_category_check CHECK (((category)::text = ANY ((ARRAY['laundry'::character varying, 'billiards'::character varying, 'tabletennis'::character varying, 'cinema'::character varying, 'boardgames'::character varying, 'chillout'::character varying, 'study'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT common_rooms_slot_minutes_check CHECK ((slot_minutes = ANY (ARRAY[30, 60, 90, 120, 180, 240])))
+);
+
+
+--
+-- Name: common_rooms_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.common_rooms_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: common_rooms_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.common_rooms_id_seq OWNED BY public.common_rooms.id;
+
 
 --
 -- Name: dormitories; Type: TABLE; Schema: public; Owner: -
@@ -92,6 +187,89 @@ CREATE SEQUENCE public.dormitories_id_seq
 --
 
 ALTER SEQUENCE public.dormitories_id_seq OWNED BY public.dormitories.id;
+
+
+--
+-- Name: reservations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reservations (
+    id bigint NOT NULL,
+    room_id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    status character varying(20) DEFAULT 'confirmed'::character varying NOT NULL,
+    key_pin character varying(16),
+    notes character varying(500) DEFAULT ''::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by bigint,
+    reminder_sent_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT chk_reservations_time_range CHECK ((ends_at > starts_at)),
+    CONSTRAINT reservations_status_check CHECK (((status)::text = ANY ((ARRAY['confirmed'::character varying, 'cancelled'::character varying, 'expired'::character varying, 'completed'::character varying])::text[])))
+);
+
+
+--
+-- Name: reservations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.reservations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: reservations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.reservations_id_seq OWNED BY public.reservations.id;
+
+
+--
+-- Name: room_booking_rules; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.room_booking_rules (
+    id bigint NOT NULL,
+    dormitory_id bigint,
+    room_id bigint,
+    category character varying(32),
+    rule_key character varying(64) NOT NULL,
+    rule_value character varying(64) NOT NULL,
+    description character varying(255) DEFAULT ''::character varying NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT chk_room_booking_rules_scope CHECK ((NOT ((room_id IS NOT NULL) AND (category IS NOT NULL)))),
+    CONSTRAINT room_booking_rules_category_check CHECK (((category IS NULL) OR ((category)::text = ANY ((ARRAY['laundry'::character varying, 'billiards'::character varying, 'tabletennis'::character varying, 'cinema'::character varying, 'boardgames'::character varying, 'chillout'::character varying, 'study'::character varying, 'other'::character varying])::text[])))),
+    CONSTRAINT room_booking_rules_rule_key_check CHECK (((rule_key)::text = ANY ((ARRAY['max_duration_hours'::character varying, 'max_daily_hours'::character varying, 'max_weekly_bookings'::character varying, 'min_advance_minutes'::character varying, 'max_advance_days'::character varying, 'restrict_to_resident_dormitory'::character varying])::text[]))),
+    CONSTRAINT room_booking_rules_rule_value_check CHECK ((btrim((rule_value)::text) <> ''::text))
+);
+
+
+--
+-- Name: room_booking_rules_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.room_booking_rules_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: room_booking_rules_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.room_booking_rules_id_seq OWNED BY public.room_booking_rules.id;
 
 
 --
@@ -165,6 +343,45 @@ ALTER SEQUENCE public.users_id_seq OWNED BY public.users.id;
 
 
 --
+-- Name: v_active_reservations; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.v_active_reservations AS
+ SELECT r.id,
+    r.room_id,
+    cr.code AS room_code,
+    cr.room_number,
+    cr.name AS room_name,
+    cr.category AS room_category,
+    cr.dormitory_id,
+    d.code AS dormitory_code,
+    d.name AS dormitory_name,
+    r.user_id,
+    u.identifier AS user_identifier,
+    u.full_name AS user_full_name,
+    u.room_number AS user_room_number,
+    u.email AS user_email,
+    r.starts_at,
+    r.ends_at,
+    r.status,
+    r.key_pin,
+    r.reminder_sent_at,
+    r.created_at
+   FROM (((public.reservations r
+     JOIN public.common_rooms cr ON ((cr.id = r.room_id)))
+     JOIN public.dormitories d ON ((d.id = cr.dormitory_id)))
+     JOIN public.users u ON ((u.id = r.user_id)))
+  WHERE ((r.status)::text = 'confirmed'::text);
+
+
+--
+-- Name: common_rooms id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.common_rooms ALTER COLUMN id SET DEFAULT nextval('public.common_rooms_id_seq'::regclass);
+
+
+--
 -- Name: dormitories id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -172,10 +389,79 @@ ALTER TABLE ONLY public.dormitories ALTER COLUMN id SET DEFAULT nextval('public.
 
 
 --
+-- Name: reservations id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations ALTER COLUMN id SET DEFAULT nextval('public.reservations_id_seq'::regclass);
+
+
+--
+-- Name: room_booking_rules id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.room_booking_rules ALTER COLUMN id SET DEFAULT nextval('public.room_booking_rules_id_seq'::regclass);
+
+
+--
 -- Name: users id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.users ALTER COLUMN id SET DEFAULT nextval('public.users_id_seq'::regclass);
+
+
+--
+-- Data for Name: common_rooms; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.common_rooms (id, dormitory_id, code, room_number, name, category, location, description, capacity, slot_minutes, availability_status, is_active, photo_path, created_at, updated_at) FROM stdin;
+1	4	ds4-tabletennis	0.14	Sala do tenisa stołowego (Ping-Pong)	tabletennis	Parter (skrzydło B)	Profesjonalny stół do tenisa stołowego, komplet rakietek i piłeczek dostępny na portierni.	8	120	available	t	/img/room-tabletennis.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+2	4	ds4-study	1.12	Sala cichej nauki	study	I piętro	Przestrzeń do cichej nauki indywidualnej z gniazdkami zasilania i szybkim Wi-Fi.	12	120	available	t	/img/room-coworking.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+3	2	ds2-billiards	008	Sala bilardowa	billiards	Parter	Dwa pełnowymiarowe stoły bilardowe, kije i komplet bil.	10	120	available	t	/img/room-billiards.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+4	3	ds3-boardgames	102	Sala gier planszowych	boardgames	I piętro	Duże stoły do gier planszowych oraz biblioteczka tytułów integracyjnych.	12	120	available	t	/img/room-boardgames.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+5	1	ds1-cinema	0.11	Sala kinowa i TV	cinema	Parter	Projektor 4K, nagłośnienie oraz wygodne fotele do seansów filmowych.	16	120	available	t	/img/room-cinema.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+6	1	ds1-study	2.04	Sala cichej nauki	study	II piętro	Cicha przestrzeń coworkingowa z biurkami do pracy grupowej i indywidualnej.	14	120	available	t	/img/room-coworking.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+7	2	ds2-chillout	1.08	Strefa chillout	chillout	I piętro	Strefa relaksu z pufami, telewizorem i konsolą.	10	120	available	t	/img/room-cinema.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+8	1	ds1-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+9	2	ds2-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+10	3	ds3-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+11	4	ds4-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+12	1	ds1-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+13	2	ds2-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+14	3	ds3-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+15	4	ds4-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+16	1	ds1-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+17	2	ds2-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+18	3	ds3-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+19	4	ds4-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+20	1	ds1-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+21	2	ds2-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+22	3	ds3-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+23	4	ds4-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+24	1	ds1-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+25	2	ds2-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+26	3	ds3-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+27	4	ds4-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+28	1	ds1-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+29	2	ds2-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+30	3	ds3-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+31	4	ds4-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+32	1	ds1-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+33	2	ds2-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+34	3	ds3-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+35	4	ds4-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+36	1	ds1-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+37	2	ds2-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+38	3	ds3-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+39	4	ds4-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+40	1	ds1-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+41	2	ds2-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+42	3	ds3-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+43	4	ds4-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+44	1	ds1-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+45	2	ds2-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+46	3	ds3-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+47	4	ds4-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+\.
 
 
 --
@@ -191,6 +477,52 @@ COPY public.dormitories (id, code, name, campus, address, description, created_a
 
 
 --
+-- Data for Name: reservations; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.reservations (id, room_id, user_id, starts_at, ends_at, status, key_pin, notes, cancelled_at, cancelled_by, reminder_sent_at, created_at, updated_at) FROM stdin;
+1	12	2	2026-12-19 11:00:00+00	2026-12-19 13:00:00+00	confirmed	1212	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+2	12	2	2026-12-19 09:00:00+00	2026-12-19 11:00:00+00	confirmed	1210	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+3	12	2	2026-12-19 15:00:00+00	2026-12-19 17:00:00+00	confirmed	1216	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+4	23	2	2026-12-19 17:00:00+00	2026-12-19 19:00:00+00	confirmed	2318	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+5	23	2	2026-12-19 13:00:00+00	2026-12-19 15:00:00+00	confirmed	2314	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+6	12	2	2026-12-19 07:00:00+00	2026-12-19 09:00:00+00	confirmed	1208	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+7	12	2	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	1220	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+8	23	2	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	2320	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+9	23	2	2026-12-19 07:00:00+00	2026-12-19 09:00:00+00	confirmed	2308	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+10	12	2	2026-12-19 13:00:00+00	2026-12-19 15:00:00+00	confirmed	1214	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+11	23	2	2026-12-19 15:00:00+00	2026-12-19 17:00:00+00	confirmed	2316	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+12	12	2	2026-12-19 17:00:00+00	2026-12-19 19:00:00+00	confirmed	1218	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+13	23	2	2026-12-19 09:00:00+00	2026-12-19 11:00:00+00	confirmed	2310	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+14	23	2	2026-12-19 11:00:00+00	2026-12-19 13:00:00+00	confirmed	2312	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+15	1	1	2026-12-20 15:00:00+00	2026-12-20 17:00:00+00	confirmed	4821	Trening po zajęciach	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+\.
+
+
+--
+-- Data for Name: room_booking_rules; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.room_booking_rules (id, dormitory_id, room_id, category, rule_key, rule_value, description, is_active, created_at, updated_at) FROM stdin;
+1	\N	\N	laundry	restrict_to_resident_dormitory	true	Pralnia dostępna wyłącznie dla mieszkańców danego akademika.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+2	\N	\N	laundry	max_duration_hours	2	Maksymalny czas jednej rezerwacji pralni to 2 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+3	\N	\N	laundry	max_daily_hours	4	Maksymalny dzienny limit rezerwacji pralni to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+4	\N	\N	billiards	max_duration_hours	2	Maksymalny czas jednej rezerwacji sali bilardowej to 2 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+5	\N	\N	billiards	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali bilardowej to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+6	\N	\N	tabletennis	max_duration_hours	2	Maksymalny czas jednej rezerwacji tenisa stołowego to 2 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+7	\N	\N	tabletennis	max_daily_hours	4	Maksymalny dzienny limit rezerwacji tenisa stołowego to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+8	\N	\N	cinema	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali kinowej to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+9	\N	\N	cinema	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali kinowej to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+10	\N	\N	boardgames	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali gier to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+11	\N	\N	boardgames	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali gier to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+12	\N	\N	chillout	max_duration_hours	4	Maksymalny czas jednej rezerwacji strefy chillout to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+13	\N	\N	chillout	max_daily_hours	4	Maksymalny dzienny limit rezerwacji strefy chillout to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+14	\N	\N	study	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali cichej nauki to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+15	\N	\N	study	max_daily_hours	6	Maksymalny dzienny limit rezerwacji sali cichej nauki to 6 godzin.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+\.
+
+
+--
 -- Data for Name: schema_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -201,6 +533,8 @@ COPY public.schema_migrations (version, applied_at) FROM stdin;
 0004_users_email_verification.sql	2026-12-19 15:45:57.068189+00
 0005_users_password_reset_and_magic_login.sql	2026-12-19 16:10:33.932694+00
 0006_users_session_version.sql	2026-12-19 16:49:30.337683+00
+0007_init_common_rooms.sql	2026-12-19 18:08:48.414274+00
+0008_init_reservations.sql	2026-12-19 18:08:48.589786+00
 \.
 
 
@@ -212,23 +546,60 @@ COPY public.users (id, dormitory_id, identifier, email, password_hash, full_name
 2	4	portier1	portiernia.ds4@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$R016Lm5WMnRPL2FkMHY3NA$F9+koe6FDMPIWWyh3cdX2MUblha7sOvNlSigYDuzus0	Marek Nowak	Portiernia	porter	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 15:45:57.068189+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	1
 3	1	adm1	administracja.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$SW9NQVR2TFVjeG5nbnh1bA$IMHO+o4qeVTYz3grWE0jalvoIYLKJ4D/Z56v00WeWr0	Anna Kowalska	Biuro 101	administration	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 15:45:57.068189+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	1
 4	4	root	admin.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$TFRBcHhuNXBzWVN3MmE1dQ$PTqfejEUI+aNDzCatGVOrY7zt8Znd0YZy1SeZirO5UI	Administrator Systemu	\N	admin	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 15:45:57.068189+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	1
-1	4	123456	piotr.katniak@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$b2Q4bktCVEEzbGJndDdxUw$MLPO5RFOPxaH057ZVYvrcUjTihpXqML42K7GLaDd1mo	Piotr Kątniak	330	student	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 16:12:52.641492+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	1
 26	4	127889	gal.anonim@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$TE84c2hGa1EvSXNTWUFBTg$GWDR96ZXAYM5a7jR8m9Eh4ponaFZ7gc1+CcHpSzaWDc	Gal Anonim	\N	student	2026-12-19 15:58:45.796082+00	f	\N	\N	\N	2026-12-19 16:40:15.911123+00	2026-12-19 15:58:56.51886+00	\N	\N	\N	\N	\N	\N	1
+1	4	123456	piotr.katniak@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$YlIyRnBjRzhFc1g0N1NKMw$ttGNyIFmhCdEmrJq63Fnwh/G+mAv1pDQbtCON9Oemeg	Piotr Kątniak	330	student	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 16:50:26.465006+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	2
 \.
+
+
+--
+-- Name: common_rooms_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.common_rooms_id_seq', 94, true);
 
 
 --
 -- Name: dormitories_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.dormitories_id_seq', 24, true);
+SELECT pg_catalog.setval('public.dormitories_id_seq', 32, true);
+
+
+--
+-- Name: reservations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.reservations_id_seq', 15, true);
+
+
+--
+-- Name: room_booking_rules_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.room_booking_rules_id_seq', 30, true);
 
 
 --
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 26, true);
+SELECT pg_catalog.setval('public.users_id_seq', 34, true);
+
+
+--
+-- Name: common_rooms common_rooms_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.common_rooms
+    ADD CONSTRAINT common_rooms_code_key UNIQUE (code);
+
+
+--
+-- Name: common_rooms common_rooms_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.common_rooms
+    ADD CONSTRAINT common_rooms_pkey PRIMARY KEY (id);
 
 
 --
@@ -245,6 +616,30 @@ ALTER TABLE ONLY public.dormitories
 
 ALTER TABLE ONLY public.dormitories
     ADD CONSTRAINT dormitories_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: reservations excl_reservations_no_overlap; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT excl_reservations_no_overlap EXCLUDE USING gist (room_id WITH =, tstzrange(starts_at, ends_at, '[)'::text) WITH &&) WHERE (((status)::text = 'confirmed'::text));
+
+
+--
+-- Name: reservations reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT reservations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: room_booking_rules room_booking_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.room_booking_rules
+    ADD CONSTRAINT room_booking_rules_pkey PRIMARY KEY (id);
 
 
 --
@@ -277,6 +672,48 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idx_common_rooms_active_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_common_rooms_active_status ON public.common_rooms USING btree (is_active, availability_status);
+
+
+--
+-- Name: idx_common_rooms_dormitory_category; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_common_rooms_dormitory_category ON public.common_rooms USING btree (dormitory_id, category);
+
+
+--
+-- Name: idx_reservations_cron_reminder; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reservations_cron_reminder ON public.reservations USING btree (status, starts_at) WHERE (((status)::text = 'confirmed'::text) AND (reminder_sent_at IS NULL));
+
+
+--
+-- Name: idx_reservations_room_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reservations_room_time ON public.reservations USING btree (room_id, starts_at, ends_at);
+
+
+--
+-- Name: idx_reservations_user_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reservations_user_status ON public.reservations USING btree (user_id, status, starts_at);
+
+
+--
+-- Name: idx_room_booking_rules_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_room_booking_rules_active ON public.room_booking_rules USING btree (is_active, category, room_id);
 
 
 --
@@ -322,10 +759,93 @@ CREATE INDEX idx_users_password_reset_token_hash ON public.users USING btree (pa
 
 
 --
+-- Name: uq_room_booking_rules_cat_dorm_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_room_booking_rules_cat_dorm_key ON public.room_booking_rules USING btree (COALESCE(dormitory_id, (0)::bigint), category, rule_key) WHERE ((room_id IS NULL) AND (category IS NOT NULL));
+
+
+--
+-- Name: uq_room_booking_rules_room_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_room_booking_rules_room_key ON public.room_booking_rules USING btree (room_id, rule_key) WHERE (room_id IS NOT NULL);
+
+
+--
+-- Name: common_rooms trg_common_rooms_set_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_common_rooms_set_updated_at BEFORE UPDATE ON public.common_rooms FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: reservations trg_reservations_set_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_reservations_set_updated_at BEFORE UPDATE ON public.reservations FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: room_booking_rules trg_room_booking_rules_set_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_room_booking_rules_set_updated_at BEFORE UPDATE ON public.room_booking_rules FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
 -- Name: users trg_users_set_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER trg_users_set_updated_at BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: common_rooms common_rooms_dormitory_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.common_rooms
+    ADD CONSTRAINT common_rooms_dormitory_id_fkey FOREIGN KEY (dormitory_id) REFERENCES public.dormitories(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: reservations reservations_cancelled_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT reservations_cancelled_by_fkey FOREIGN KEY (cancelled_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: reservations reservations_room_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT reservations_room_id_fkey FOREIGN KEY (room_id) REFERENCES public.common_rooms(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: reservations reservations_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT reservations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: room_booking_rules room_booking_rules_dormitory_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.room_booking_rules
+    ADD CONSTRAINT room_booking_rules_dormitory_id_fkey FOREIGN KEY (dormitory_id) REFERENCES public.dormitories(id) ON DELETE CASCADE;
+
+
+--
+-- Name: room_booking_rules room_booking_rules_room_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.room_booking_rules
+    ADD CONSTRAINT room_booking_rules_room_id_fkey FOREIGN KEY (room_id) REFERENCES public.common_rooms(id) ON DELETE CASCADE;
 
 
 --
@@ -348,5 +868,5 @@ ALTER TABLE ONLY public.users
 -- PostgreSQL database dump complete
 --
 
-\unrestrict ouEFMWsYCWPa0DGjhKl5Lg000jHD5glG9VUheAsL4AZpfWEoTOInr7Rz9UVBBq7
+\unrestrict 2K8SUfAVUxRMOy6ldVeYZCUZaeO4M12cvcC9bgqbN6Ql20dZem3Wvh7HkNzFUtU
 

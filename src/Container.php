@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Auth\Authorization;
+use App\Controller\ApiReservationController;
 use App\Controller\DashboardController;
 use App\Controller\DefaultController;
 use App\Controller\LocaleController;
@@ -12,10 +13,13 @@ use App\Controller\ReservationController;
 use App\Controller\SecurityController;
 use App\Database\MigrationRunner;
 use App\Http\ErrorHandler;
+use App\Repository\CommonRoomRepository;
 use App\Repository\DormitoryRepository;
+use App\Repository\ReservationRepository;
 use App\Repository\UserRepository;
 use App\Service\AuthService;
 use App\Service\MailService;
+use App\Service\ReservationService;
 use App\Service\Translator;
 use Closure;
 use PDO;
@@ -58,6 +62,14 @@ final class Container
             UserRepository::class,
             static fn (self $c): UserRepository => new UserRepository($c->get(PDO::class)),
         );
+        $container->singleton(
+            CommonRoomRepository::class,
+            static fn (self $c): CommonRoomRepository => new CommonRoomRepository($c->get(PDO::class)),
+        );
+        $container->singleton(
+            ReservationRepository::class,
+            static fn (self $c): ReservationRepository => new ReservationRepository($c->get(PDO::class)),
+        );
 
         $container->singleton(
             AuthService::class,
@@ -85,6 +97,17 @@ final class Container
         );
 
         $container->singleton(
+            ReservationService::class,
+            static fn (self $c): ReservationService => new ReservationService(
+                $c->get(PDO::class),
+                $c->get(CommonRoomRepository::class),
+                $c->get(ReservationRepository::class),
+                $c->get(Authorization::class),
+                $c->get(Translator::class),
+            ),
+        );
+
+        $container->singleton(
             DashboardController::class,
             static fn (self $c): DashboardController => new DashboardController(
                 $c->get(AuthService::class),
@@ -96,6 +119,15 @@ final class Container
             ReservationController::class,
             static fn (self $c): ReservationController => new ReservationController(
                 $c->get(AuthService::class),
+                $c->get(ReservationService::class),
+                $c->get(Translator::class),
+                $c->get(Authorization::class),
+            ),
+        );
+        $container->singleton(
+            ApiReservationController::class,
+            static fn (self $c): ApiReservationController => new ApiReservationController(
+                $c->get(ReservationService::class),
                 $c->get(Translator::class),
                 $c->get(Authorization::class),
             ),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Auth\Authorization;
 use App\Container;
+use App\Controller\ApiReservationController;
 use App\Controller\AppController;
 use App\Controller\DashboardController;
 use App\Controller\LocaleController;
@@ -100,6 +101,17 @@ try {
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_ROOM_READ,
     ]);
+    $routing->get('/api/rooms', ApiReservationController::class, 'listRooms', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'action' => Authorization::ACTION_ROOM_READ,
+    ]);
+    $routing->get('/api/rooms/{id}', ApiReservationController::class, 'showRoom', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'action' => Authorization::ACTION_ROOM_READ,
+    ]);
+    $routing->get('/api/reservations', ApiReservationController::class, 'listReservations', Routing::ACCESS_AUTHENTICATED);
+    $routing->post('/api/reservations', ApiReservationController::class, 'createReservation', Routing::ACCESS_AUTHENTICATED);
+    $routing->delete('/api/reservations/{id}', ApiReservationController::class, 'cancelReservation', Routing::ACCESS_AUTHENTICATED);
     $routing->get('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
     $routing->post('/login', SecurityController::class, 'login', [
         'mode' => Routing::ACCESS_PUBLIC,
