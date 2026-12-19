@@ -27,10 +27,10 @@ $dutyDescription = $roomLabel !== ''
             </div>
             <p class="section-description"><?= htmlspecialchars($t('schedule.description'), ENT_QUOTES, 'UTF-8') ?></p>
         </div>
-        <button type="button" class="btn-add-reservation desktop-only">
+        <a href="/reservations" class="btn-add-reservation desktop-only">
             <span class="ikona-mask ikona-plus" aria-hidden="true"></span>
             <span><?= htmlspecialchars($t('schedule.new_booking'), ENT_QUOTES, 'UTF-8') ?></span>
-        </button>
+        </a>
     </div>
 
     <div class="filter-pills-row">
@@ -171,8 +171,8 @@ $dutyDescription = $roomLabel !== ''
         </article>
     </div>
 
-    <button type="button" class="btn-mobile-new-res mobile-only">
+    <a href="/reservations" class="btn-mobile-new-res mobile-only">
         <span class="ikona-mask ikona-plus" aria-hidden="true"></span>
         <span><?= htmlspecialchars($t('schedule.new_booking'), ENT_QUOTES, 'UTF-8') ?></span>
-    </button>
+    </a>
 </section>
