@@ -1,14 +1,14 @@
 # Database Schema & ERD — Portal Mieszkańca Domów Studenckich PK
 
 > **Engine:** PostgreSQL 18 (`postgres:18-alpine`, service `db`, port `5432` internal / `${POSTGRES_PORT:-5433}` host).
-> **Verified live schema (`database/migrations/0001..0003` + `schema_migrations`):** **3 tables** (`dormitories`, `users` with blocking columns & `set_updated_at()` trigger, `schema_migrations`), Argon2id idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
+> **Verified live schema (`database/migrations/0001..0004` + `schema_migrations`):** **3 tables** (`dormitories`, `users` with blocking & e-mail verification columns + `set_updated_at()` trigger, `schema_migrations`), Argon2id idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
 > **Planned MVP target:** **9 additional domain/ops tables** (12 total) + 1 view + transactional reservation lock.
 
 ---
 
-## 1. Verified existing schema (`database/migrations/0001..0003`, `docker/db/init/001..003`)
+## 1. Verified existing schema (`database/migrations/0001..0004`, `docker/db/init/001..003`)
 
-Verified line-by-line against `database/migrations/0001_init_dormitories.sql`, `0002_init_users.sql`, `0003_users_blocking.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
+Verified line-by-line against `database/migrations/0001_init_dormitories.sql`, `0002_init_users.sql`, `0003_users_blocking.sql`, `0004_users_email_verification.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
 
 ### `dormitories` (`0001_init_dormitories.sql` / `001_create_dormitories.sql`)
 Catalog of Politechnika Krakowska dormitories in the Czyżyny campus.
@@ -40,12 +40,15 @@ Resident and staff accounts scoped to a primary dormitory.
 | `blocked_at` | `TIMESTAMPTZ` | `NULL` | Timestamp when account was blocked |
 | `blocked_by` | `BIGINT` | `NULL`, `REFERENCES users(id) ON DELETE SET NULL` | Admin/staff actor who blocked the account; `CHECK (blocked_by IS NULL OR blocked_by <> id)` (`chk_users_blocked_by_not_self`) |
 | `blocked_reason` | `VARCHAR(255)` | `NULL` | Optional non-blank reason; `CHECK (blocked_reason IS NULL OR btrim(blocked_reason) <> '')` (`chk_users_blocked_reason_nonempty`) |
+| `email_verified_at` | `TIMESTAMPTZ` | `NULL` | Timestamp when e-mail was verified (`NULL` blocks login until verified; backfilled for existing seeded accounts in `0004`) |
+| `email_verification_token_hash` | `VARCHAR(64)` | `NULL` | SHA-256 hex digest of single-use verification token (`chk_users_verification_token_hash_format`) |
+| `email_verification_expires_at` | `TIMESTAMPTZ` | `NULL` | Verification token expiry (`24h` TTL; `chk_users_verification_token_pair` pairs NULL/NOT NULL with token hash) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Maintained automatically by `BEFORE UPDATE` trigger `trg_users_set_updated_at` -> `set_updated_at()` |
 
 - **Unique constraints:** `(dormitory_id, identifier)`, `(email)`.
-- **Check constraints:** `role IN ('student', 'porter', 'administration', 'admin')`, `chk_users_blocked_by_not_self`, `chk_users_blocked_reason_nonempty`.
-- **Indexes:** PK on `(id)`, unique indexes above, `idx_users_dormitory_id` on `(dormitory_id)`, partial `idx_users_is_blocked` on `(is_blocked) WHERE is_blocked = TRUE`, partial `idx_users_blocked_by` on `(blocked_by) WHERE blocked_by IS NOT NULL`.
+- **Check constraints:** `role IN ('student', 'porter', 'administration', 'admin')`, `chk_users_blocked_by_not_self`, `chk_users_blocked_reason_nonempty`, `chk_users_verification_token_pair`, `chk_users_verification_token_hash_format`.
+- **Indexes:** PK on `(id)`, unique indexes above, `idx_users_dormitory_id` on `(dormitory_id)`, partial `idx_users_is_blocked` on `(is_blocked) WHERE is_blocked = TRUE`, partial `idx_users_blocked_by` on `(blocked_by) WHERE blocked_by IS NOT NULL`, partial `idx_users_email_verification_token_hash` on `(email_verification_token_hash) WHERE email_verification_token_hash IS NOT NULL`.
 - **Trigger (`0003_users_blocking.sql`, Criterion 25):** `trg_users_set_updated_at` (`BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION set_updated_at()`).
 
 ### `schema_migrations` (`src/Database/MigrationRunner.php` / `bin/migrate.php`)
@@ -90,6 +93,9 @@ erDiagram
         timestamptz blocked_at
         bigint blocked_by FK
         varchar blocked_reason
+        timestamptz email_verified_at
+        varchar email_verification_token_hash
+        timestamptz email_verification_expires_at
         timestamptz created_at
         timestamptz updated_at
     }

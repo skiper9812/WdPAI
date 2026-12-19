@@ -22,9 +22,21 @@ GET/POST /login -> public/index.php (AppController::isHttpsRequest() + session_s
                      -> UserRepository::findForAuthentication($dormId, $id)
                      -> $user->verifyPassword($password) [fail: 401 generic invalid_credentials]
                      -> $user->isBlocked() [blocked after valid password: 403 error.account_blocked]
+                     -> !$user->isEmailVerified() [unverified after valid password: 403 auth.error.email_unverified]
                      -> password_needs_rehash(PASSWORD_ARGON2ID) -> UserRepository::updatePasswordHash()
                 -> AuthService::establishSession($user) (session_regenerate_id(true) + rotate CSRF + strip passwordHash)
                 -> Cache-Control: no-store, private -> 303 /
+
+GET/POST /register -> Routing (public, POST csrf => false for inline 403) -> SecurityController::register()
+                -> [POST] inline isCsrfTokenValid() [fail: 403] -> AuthService::registerStudent()
+                     -> length/NUL/email/identifier/dormitory/password(8..128, letter+digit)/consent checks [fail: 422]
+                     -> PASSWORD_ARGON2ID hash -> duplicate check (email or dormitory+identifier)
+                     -> new student (email_verified_at=NULL, SHA-256 24h token) + MailService verification mail
+                     -> generic 303 /register PRG flash (C4 anti-enumeration)
+
+GET /register/verify -> Routing (public) -> SecurityController::verifyEmail() -> AuthService::verifyRegistrationToken()
+                -> valid 64-hex token: atomic verifyEmailByTokenHash() -> 303 /login (success flash)
+                -> invalid/used/expired: 400 inline login.html.php with error flash
 
 POST /logout    -> Routing::enforceAccess() -> AuthService::revalidateSession() (findAuthPrincipalById, no password_hash)
                 -> default-on route CSRF check [fail: 403 csrf_invalid]
@@ -43,8 +55,7 @@ GET /, /main    -> Routing::enforceAccess() -> AuthService::revalidateSession()
 ```
 
 ### Verified live gaps & defects
-1. **Missing registration flow:** No `GET`/`POST /register`, no server-side e-mail format check (`C1`), password strength check (`B4`), duplicate e-mail check (`C4`), or registration CSRF (`C2`) (`AUTH-04.1`).
-2. **Missing abuse controls:** No input length limits (`D2`), no login attempt rate limiter (`A4`), no timing-safe dummy hash check on unknown accounts, no failed-login audit log (`E5`), and `remember` checkbox in `login.html.php` is silently ignored (`AUTH-05.1`).
+1. **Missing login abuse controls:** No login input length limits (`D2`), no login attempt rate limiter (`A4`), no timing-safe dummy hash check on unknown accounts (`B1`), no failed-login audit log (`E5`), and `remember` checkbox in `login.html.php` is silently ignored (`AUTH-05.1`).
 
 ---
 
