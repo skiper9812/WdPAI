@@ -26,23 +26,25 @@ GET/POST /login -> public/index.php (AppController::isHttpsRequest() + session_s
                 -> AuthService::establishSession($user) (session_regenerate_id(true) + rotate CSRF + strip passwordHash)
                 -> Cache-Control: no-store, private -> 303 /
 
-POST /logout    -> Routing::setAccessGuard() -> AuthService::revalidateSession() (findAuthPrincipalById, no password_hash)
-                -> SecurityController::logout() -> requireLogin() + CSRF check [fail: 403]
+POST /logout    -> Routing::enforceAccess() -> AuthService::revalidateSession() (findAuthPrincipalById, no password_hash)
+                -> default-on route CSRF check [fail: 403 csrf_invalid]
+                -> Authorization::can($caller, 'auth.logout') -> inject Caller into controller
+                -> SecurityController::logout() -> authorize('auth.logout') + requireFormCsrf()
                 -> AuthService::destroySession() ($_SESSION = [], setcookie expiry, session_destroy)
                 -> Cache-Control: no-store, private -> 303 /login
                 (GET/HEAD /logout -> 405 Method Not Allowed, Allow: POST)
 
-GET /, /main    -> Routing::setAccessGuard() -> AuthService::revalidateSession()
+GET /, /main    -> Routing::enforceAccess() -> AuthService::revalidateSession()
                      -> unauth/missing: 303 /login (SSR) or 401 JSON (/api/*)
                      -> blocked: destroySession() -> 303 /login (SSR) or 403 account_blocked JSON (/api/*)
                      -> active: refreshes $_SESSION['user'] from live DB role/profile
-                -> DashboardController::index() (AuthService::currentPrincipal() + Cache-Control: no-store, private)
+                -> Authorization::can($caller, 'dashboard.view') -> inject Caller into controller
+                -> DashboardController::index() (authorize('dashboard.view') + AuthService::currentPrincipal() + Cache-Control: no-store, private)
 ```
 
 ### Verified live gaps & defects
 1. **Missing registration flow:** No `GET`/`POST /register`, no server-side e-mail format check (`C1`), password strength check (`B4`), duplicate e-mail check (`C4`), or registration CSRF (`C2`) (`AUTH-04.1`).
 2. **Missing abuse controls:** No input length limits (`D2`), no login attempt rate limiter (`A4`), no timing-safe dummy hash check on unknown accounts, no failed-login audit log (`E5`), and `remember` checkbox in `login.html.php` is silently ignored (`AUTH-05.1`).
-3. **No central RBAC policy module:** `Routing::setAccessGuard()` enforces live DB authentication, `is_blocked`, and route `roles`, and fails closed on route `action`, but the pure 4-role + ownership `App\Auth\Authorization` module is queued for `AUTH-03.1`.
 
 ---
 

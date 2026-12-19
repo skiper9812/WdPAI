@@ -15,10 +15,7 @@ final class LocaleController extends AppController
 
     public function switch(): void
     {
-        $csrfToken = $_POST['csrf_token'] ?? '';
-        if (!is_string($csrfToken) || !$this->isCsrfTokenValid($csrfToken)) {
-            throw HttpException::forbidden('csrf_invalid', messageKey: 'error.csrf_invalid');
-        }
+        $this->requireFormCsrf();
 
         $rawLocale = $_POST['locale'] ?? '';
         if (

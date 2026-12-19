@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Auth\Authorization;
+use App\Auth\Caller;
 use App\Controller\AppController;
 use App\Http\HttpException;
+use App\Service\AuthService;
 use Closure;
 use InvalidArgumentException;
 use RuntimeException;
@@ -15,7 +18,7 @@ final class Routing
     public const ACCESS_PUBLIC = 'public';
     public const ACCESS_AUTHENTICATED = 'authenticated';
 
-    private const ALLOWED_ROLES = ['student', 'porter', 'administration', 'admin'];
+    private const MUTATING_METHODS = ['POST', 'PATCH', 'DELETE'];
 
     /**
      * @var list<array{
@@ -24,32 +27,36 @@ final class Routing
      *     intParams: array<string, true>,
      *     controller: class-string<AppController>,
      *     action: string,
-     *     access: array{mode: string, roles: list<string>, action: ?string}
+     *     access: array{mode: string, roles: list<string>, action: ?string, csrf: bool}
      * }>
      */
     private array $routes = [];
 
-    /** @var ?Closure(array{mode: string, roles: list<string>, action: ?string}, string, string): void */
-    private ?Closure $accessGuard = null;
+    /** @var ?Closure(string): ?Caller */
+    private ?Closure $callerResolver = null;
+
+    private ?Authorization $resolvedAuthorization = null;
 
     public function __construct(
         private readonly Container $container,
+        ?Authorization $authorization = null,
     ) {
+        $this->resolvedAuthorization = $authorization;
     }
 
     /**
-     * Register a custom route-level authorization guard (e.g., per-request DB principal + RBAC).
+     * Register a custom caller resolver (e.g., for isolated tests without DB access).
      *
-     * @param Closure(array{mode: string, roles: list<string>, action: ?string}, string, string): void $guard
+     * @param Closure(string): ?Caller $resolver
      */
-    public function setAccessGuard(Closure $guard): void
+    public function setCallerResolver(Closure $resolver): void
     {
-        $this->accessGuard = $guard;
+        $this->callerResolver = $resolver;
     }
 
     /**
      * @param class-string<AppController> $controller
-     * @param string|array{mode?: string, roles?: list<string>, action?: ?string} $access
+     * @param string|array{mode?: string, roles?: list<string>, action?: ?string, csrf?: bool} $access
      */
     public function get(
         string $path,
@@ -62,7 +69,7 @@ final class Routing
 
     /**
      * @param class-string<AppController> $controller
-     * @param string|array{mode?: string, roles?: list<string>, action?: ?string} $access
+     * @param string|array{mode?: string, roles?: list<string>, action?: ?string, csrf?: bool} $access
      */
     public function post(
         string $path,
@@ -75,7 +82,7 @@ final class Routing
 
     /**
      * @param class-string<AppController> $controller
-     * @param string|array{mode?: string, roles?: list<string>, action?: ?string} $access
+     * @param string|array{mode?: string, roles?: list<string>, action?: ?string, csrf?: bool} $access
      */
     public function patch(
         string $path,
@@ -88,7 +95,7 @@ final class Routing
 
     /**
      * @param class-string<AppController> $controller
-     * @param string|array{mode?: string, roles?: list<string>, action?: ?string} $access
+     * @param string|array{mode?: string, roles?: list<string>, action?: ?string, csrf?: bool} $access
      */
     public function delete(
         string $path,
@@ -156,7 +163,7 @@ final class Routing
                 continue;
             }
 
-            $this->enforceAccess($route['access'], $normalizedMethod, $path);
+            $caller = $this->enforceAccess($route['access'], $path);
             $parameters = $this->extractParameters($matches, $route['intParams']);
 
             $controller = $this->container->get($route['controller']);
@@ -164,7 +171,7 @@ final class Routing
                 throw new RuntimeException('Invalid controller: ' . $route['controller']);
             }
 
-            $controller->setRequestContext($normalizedMethod, $path, $resolvedQuery);
+            $controller->setRequestContext($normalizedMethod, $path, $resolvedQuery, $caller);
             $controller->{$route['action']}(...array_values($parameters));
 
             return;
@@ -185,7 +192,7 @@ final class Routing
 
     /**
      * @param class-string<AppController> $controller
-     * @param string|array{mode?: string, roles?: list<string>, action?: ?string} $access
+     * @param string|array{mode?: string, roles?: list<string>, action?: ?string, csrf?: bool} $access
      */
     private function add(
         string $method,
@@ -202,7 +209,7 @@ final class Routing
             'intParams' => $compiled['intParams'],
             'controller' => $controller,
             'action' => $action,
-            'access' => $this->normalizeAccess($access),
+            'access' => $this->normalizeAccess($method, $access),
         ];
     }
 
@@ -285,11 +292,13 @@ final class Routing
     }
 
     /**
-     * @param string|array{mode?: string, roles?: list<string>, action?: ?string} $access
-     * @return array{mode: string, roles: list<string>, action: ?string}
+     * @param string|array{mode?: string, roles?: list<string>, action?: ?string, csrf?: bool} $access
+     * @return array{mode: string, roles: list<string>, action: ?string, csrf: bool}
      */
-    private function normalizeAccess(string|array $access): array
+    private function normalizeAccess(string $method, string|array $access): array
     {
+        $isMutatingMethod = in_array($method, self::MUTATING_METHODS, true);
+
         if (is_string($access)) {
             if ($access !== self::ACCESS_PUBLIC && $access !== self::ACCESS_AUTHENTICATED) {
                 throw new InvalidArgumentException('Unsupported route access mode: ' . $access);
@@ -299,7 +308,15 @@ final class Routing
                 'mode' => $access,
                 'roles' => [],
                 'action' => null,
+                'csrf' => $isMutatingMethod,
             ];
+        }
+
+        $allowedKeys = ['mode', 'roles', 'action', 'csrf'];
+        foreach (array_keys($access) as $key) {
+            if (!in_array($key, $allowedKeys, true)) {
+                throw new InvalidArgumentException('Unsupported route access option: ' . (string) $key);
+            }
         }
 
         $mode = $access['mode'] ?? self::ACCESS_AUTHENTICATED;
@@ -307,9 +324,14 @@ final class Routing
             throw new InvalidArgumentException('Unsupported route access mode: ' . $mode);
         }
 
+        $rawRoles = $access['roles'] ?? [];
+        if (!is_array($rawRoles)) {
+            throw new InvalidArgumentException('Route access roles must be a list of canonical role names.');
+        }
+
         $roles = [];
-        foreach ($access['roles'] ?? [] as $role) {
-            if (!is_string($role) || !in_array($role, self::ALLOWED_ROLES, true)) {
+        foreach ($rawRoles as $role) {
+            if (!is_string($role) || !in_array($role, Caller::CANONICAL_ROLES, true)) {
                 throw new InvalidArgumentException('Unsupported route access role.');
             }
             $roles[] = $role;
@@ -329,10 +351,20 @@ final class Routing
             throw new InvalidArgumentException('Public routes cannot declare policy action restrictions.');
         }
 
+        $csrf = $access['csrf'] ?? $isMutatingMethod;
+        if (!is_bool($csrf)) {
+            throw new InvalidArgumentException('Route CSRF flag must be a boolean.');
+        }
+
+        if (!$isMutatingMethod && $csrf) {
+            throw new InvalidArgumentException('Safe GET routes cannot require CSRF tokens.');
+        }
+
         return [
             'mode' => $mode,
             'roles' => $roles,
             'action' => $policyAction,
+            'csrf' => $csrf,
         ];
     }
 
@@ -386,33 +418,116 @@ final class Routing
     }
 
     /**
-     * @param array{mode: string, roles: list<string>, action: ?string} $access
+     * Enforce default-deny authentication, account blocking, CSRF, role, and policy checks.
+     *
+     * @param array{mode: string, roles: list<string>, action: ?string, csrf: bool} $access
      */
-    private function enforceAccess(array $access, string $method, string $path): void
+    private function enforceAccess(array $access, string $path): ?Caller
     {
-        if ($this->accessGuard !== null) {
-            ($this->accessGuard)($access, $method, $path);
+        $caller = null;
 
-            return;
-        }
+        if ($access['mode'] !== self::ACCESS_PUBLIC) {
+            $caller = $this->resolveCaller($path);
+            if ($caller === null) {
+                throw HttpException::unauthenticated();
+            }
 
-        if ($access['mode'] === self::ACCESS_PUBLIC) {
-            return;
-        }
+            if (!$caller->isActive()) {
+                if ($caller->isBlocked) {
+                    if (self::isApiPath($path)) {
+                        throw HttpException::forbidden(
+                            'account_blocked',
+                            messageKey: 'error.account_blocked',
+                        );
+                    }
 
-        if (empty($_SESSION['user']['id'])) {
-            throw HttpException::unauthenticated();
-        }
+                    throw HttpException::unauthenticated(messageKey: 'error.account_blocked');
+                }
 
-        if ($access['action'] !== null) {
-            throw HttpException::forbidden();
-        }
-
-        if ($access['roles'] !== []) {
-            $callerRole = (string) ($_SESSION['user']['role'] ?? '');
-            if (!in_array($callerRole, $access['roles'], true)) {
                 throw HttpException::forbidden();
             }
         }
+
+        if ($access['csrf']) {
+            $this->enforceCsrf($path);
+        }
+
+        if ($caller !== null) {
+            if ($access['roles'] !== [] && !$caller->hasRole(...$access['roles'])) {
+                throw HttpException::forbidden();
+            }
+
+            if ($access['action'] !== null && !$this->authorization()->can($caller, $access['action'])) {
+                throw HttpException::forbidden();
+            }
+        }
+
+        return $caller;
+    }
+
+    private function resolveCaller(string $path): ?Caller
+    {
+        if ($this->callerResolver !== null) {
+            return ($this->callerResolver)($path);
+        }
+
+        if ($this->container->has(AuthService::class)) {
+            /** @var AuthService $authService */
+            $authService = $this->container->get(AuthService::class);
+            $sessionState = $authService->revalidateSession();
+
+            if ($sessionState['status'] === AuthService::SESSION_ACCOUNT_BLOCKED) {
+                if (self::isApiPath($path)) {
+                    throw HttpException::forbidden(
+                        'account_blocked',
+                        messageKey: 'error.account_blocked',
+                    );
+                }
+
+                throw HttpException::unauthenticated(messageKey: 'error.account_blocked');
+            }
+
+            $principal = $sessionState['user'];
+
+            return $principal !== null ? Caller::fromUser($principal) : null;
+        }
+
+        return null;
+    }
+
+    private function enforceCsrf(string $path): void
+    {
+        if (self::isApiPath($path)) {
+            $rawToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        } else {
+            $rawToken = $_POST['csrf_token'] ?? '';
+        }
+
+        $token = is_string($rawToken) ? $rawToken : '';
+        if (!AppController::verifyCsrfToken($token)) {
+            throw HttpException::forbidden(
+                'csrf_invalid',
+                messageKey: 'error.csrf_invalid',
+            );
+        }
+    }
+
+    private function authorization(): Authorization
+    {
+        if ($this->resolvedAuthorization !== null) {
+            return $this->resolvedAuthorization;
+        }
+
+        if ($this->container->has(Authorization::class)) {
+            /** @var Authorization $authorization */
+            $authorization = $this->container->get(Authorization::class);
+            $this->resolvedAuthorization = $authorization;
+
+            return $authorization;
+        }
+
+        $this->resolvedAuthorization = new Authorization();
+
+        return $this->resolvedAuthorization;
     }
 }

@@ -27,8 +27,8 @@ Overview of the containerized modular-monolith architecture across sections. Eac
 │  Front Controller: public/index.php (session + error/shutdown hook) │
 │  Composition Root / DI Container: src/Container.php                 │
 │  Router & HTTP Errors: src/Routing.php, src/Http/ErrorHandler.php   │
-│  Guards: Session, CSRF, per-request DB principal + blocking guard   │
-│          (full 4-role Authorization policy planned in AUTH-03.1)    │
+│  Guards: Session, default-on CSRF (SSR + /api/* X-CSRF-Token),      │
+│          per-request DB principal + is_blocked, 4-role Authorization│
 │                                                                     │
 │  Controllers (src/controllers/):                                    │
 │    • SSR: SecurityController, DashboardController, LocaleController │

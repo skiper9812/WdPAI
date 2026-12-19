@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Auth\Authorization;
 use App\Controller\DashboardController;
 use App\Controller\DefaultController;
 use App\Controller\LocaleController;
@@ -64,6 +65,11 @@ final class Container
         );
 
         $container->singleton(
+            Authorization::class,
+            static fn (): Authorization => new Authorization(),
+        );
+
+        $container->singleton(
             Translator::class,
             static fn (): Translator => new Translator(dirname(__DIR__) . '/lang'),
         );
@@ -73,18 +79,21 @@ final class Container
             static fn (self $c): DashboardController => new DashboardController(
                 $c->get(AuthService::class),
                 $c->get(Translator::class),
+                $c->get(Authorization::class),
             ),
         );
         $container->singleton(
             DefaultController::class,
             static fn (self $c): DefaultController => new DefaultController(
                 $c->get(Translator::class),
+                $c->get(Authorization::class),
             ),
         );
         $container->singleton(
             LocaleController::class,
             static fn (self $c): LocaleController => new LocaleController(
                 $c->get(Translator::class),
+                $c->get(Authorization::class),
             ),
         );
         $container->singleton(
@@ -93,6 +102,7 @@ final class Container
                 $c->get(DormitoryRepository::class),
                 $c->get(AuthService::class),
                 $c->get(Translator::class),
+                $c->get(Authorization::class),
             ),
         );
 

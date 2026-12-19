@@ -2,15 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Auth\Authorization;
 use App\Container;
 use App\Controller\AppController;
 use App\Controller\DashboardController;
 use App\Controller\LocaleController;
 use App\Controller\SecurityController;
 use App\Http\ErrorHandler;
-use App\Http\HttpException;
 use App\Routing;
-use App\Service\AuthService;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -84,46 +83,27 @@ try {
         session_start();
     }
 
-    $routing = new Routing($container);
-    $routing->setAccessGuard(static function (array $access, string $method, string $path) use ($container): void {
-        if ($access['mode'] === Routing::ACCESS_PUBLIC) {
-            return;
-        }
+    /** @var Authorization $authorization */
+    $authorization = $container->get(Authorization::class);
+    $routing = new Routing($container, $authorization);
 
-        /** @var AuthService $authService */
-        $authService = $container->get(AuthService::class);
-        $sessionState = $authService->revalidateSession();
-
-        if ($sessionState['status'] === AuthService::SESSION_ACCOUNT_BLOCKED) {
-            if (Routing::isApiPath($path)) {
-                throw HttpException::forbidden(
-                    'account_blocked',
-                    messageKey: 'error.account_blocked',
-                );
-            }
-
-            throw HttpException::unauthenticated(messageKey: 'error.account_blocked');
-        }
-
-        $principal = $sessionState['user'];
-        if ($principal === null) {
-            throw HttpException::unauthenticated();
-        }
-
-        if ($access['action'] !== null) {
-            throw HttpException::forbidden();
-        }
-
-        if ($access['roles'] !== [] && !$principal->hasRole(...$access['roles'])) {
-            throw HttpException::forbidden();
-        }
-    });
-
-    $routing->get('/', DashboardController::class, 'index', Routing::ACCESS_AUTHENTICATED);
-    $routing->get('/main', DashboardController::class, 'index', Routing::ACCESS_AUTHENTICATED);
+    $routing->get('/', DashboardController::class, 'index', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'action' => Authorization::ACTION_DASHBOARD_VIEW,
+    ]);
+    $routing->get('/main', DashboardController::class, 'index', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'action' => Authorization::ACTION_DASHBOARD_VIEW,
+    ]);
     $routing->get('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
-    $routing->post('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
-    $routing->post('/logout', SecurityController::class, 'logout', Routing::ACCESS_AUTHENTICATED);
+    $routing->post('/login', SecurityController::class, 'login', [
+        'mode' => Routing::ACCESS_PUBLIC,
+        'csrf' => false, // Validated inline in SecurityController::login() to render 403 form error.
+    ]);
+    $routing->post('/logout', SecurityController::class, 'logout', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'action' => Authorization::ACTION_AUTH_LOGOUT,
+    ]);
     $routing->post('/locale', LocaleController::class, 'switch', Routing::ACCESS_PUBLIC);
 
     $routing->dispatch($requestMethod, $requestUri);
