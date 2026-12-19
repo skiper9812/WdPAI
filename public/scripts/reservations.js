@@ -41,9 +41,19 @@
   const roomDesc = document.getElementById('res-room-desc');
   const roomCapacity = document.getElementById('res-room-capacity');
   const roomDuration = document.getElementById('res-room-duration');
+  const rulesCard = document.getElementById('res-rules-card');
+  const rulesPreview = document.getElementById('res-rules-preview');
   const rulesList = document.getElementById('res-rules-list');
+  const rulesMoreHint = document.getElementById('res-rules-more-hint');
+  const rulesDialog = document.getElementById('res-rules-dialog');
+  const rulesDialogList = document.getElementById('res-rules-dialog-list');
+  const rulesDialogCloseBtn = document.getElementById('res-rules-dialog-close');
   const roomCard = document.getElementById('res-room-card');
   const scheduleCard = document.getElementById('res-schedule-card');
+  const scheduleUnavailableNotice = document.getElementById('res-schedule-unavailable-notice');
+  const scheduleUnavailableIcon = document.getElementById('res-schedule-unavailable-icon');
+  const scheduleUnavailableTitle = document.getElementById('res-schedule-unavailable-title');
+  const scheduleUnavailableMessage = document.getElementById('res-schedule-unavailable-message');
   const matchingRoomsSection = document.getElementById('res-matching-rooms');
   const matchingRoomsHeading = document.getElementById('res-matching-rooms-heading');
   const matchingRoomsGrid = document.getElementById('res-matching-rooms-grid');
@@ -64,6 +74,10 @@
   const termsCheckbox = document.getElementById('terms-accept');
   const feedbackBox = document.getElementById('res-feedback');
   const clearButton = document.getElementById('res-clear-btn');
+  const cancelDialog = document.getElementById('res-cancel-dialog');
+  const cancelDialogMessage = document.getElementById('res-cancel-dialog-message');
+  const cancelDialogKeepBtn = document.getElementById('res-cancel-dialog-keep');
+  const cancelDialogConfirmBtn = document.getElementById('res-cancel-dialog-confirm');
 
   let activeDormId = root.dataset.defaultDorm || 'all';
   let activeCategoryId = root.dataset.defaultCategory || 'all';
@@ -79,6 +93,9 @@
   let dormReservations = Array.isArray(initialDormReservations) ? initialDormReservations : [];
   let roomsAbortController = null;
   let detailsAbortController = null;
+  let pendingCancelItem = null;
+  let pendingCancelTrigger = null;
+  let isCancelling = false;
 
   const getRoomStatus = (room) => room.availability || room.availability_status || 'available';
 
@@ -196,6 +213,44 @@
     return `${datePart} • ${startPart} – ${endPart}`;
   };
 
+  const updateRulesTruncation = () => {
+    if (!rulesCard || !rulesPreview) {
+      return;
+    }
+
+    const isOverflowing = rulesPreview.scrollHeight > rulesPreview.clientHeight + 2;
+    rulesCard.classList.toggle('is-truncated', isOverflowing);
+
+    if (rulesMoreHint) {
+      rulesMoreHint.hidden = !isOverflowing;
+    }
+
+    if (isOverflowing) {
+      rulesCard.setAttribute('role', 'button');
+      rulesCard.setAttribute('tabindex', '0');
+      rulesCard.setAttribute('aria-haspopup', 'dialog');
+    } else {
+      rulesCard.removeAttribute('role');
+      rulesCard.removeAttribute('tabindex');
+      rulesCard.removeAttribute('aria-haspopup');
+    }
+  };
+
+  const openRulesDialog = () => {
+    if (!rulesDialog || !rulesDialogList || !rulesList || typeof rulesDialog.showModal !== 'function') {
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    Array.from(rulesList.querySelectorAll('li')).forEach((sourceLi) => {
+      const li = document.createElement('li');
+      li.textContent = sourceLi.textContent || '';
+      fragment.appendChild(li);
+    });
+    rulesDialogList.replaceChildren(fragment);
+    rulesDialog.showModal();
+  };
+
   const renderRules = (rules) => {
     if (!rulesList) {
       return;
@@ -206,6 +261,13 @@
       .filter((desc) => desc !== '');
 
     const fragment = document.createDocumentFragment();
+    const keyNoticeText = i18n.keyNotice ? String(i18n.keyNotice).trim() : '';
+    if (keyNoticeText !== '') {
+      const keyLi = document.createElement('li');
+      keyLi.textContent = keyNoticeText;
+      fragment.appendChild(keyLi);
+    }
+
     if (items.length === 0) {
       const li = document.createElement('li');
       li.textContent = i18n.rulesEmpty || 'No additional limits.';
@@ -218,6 +280,8 @@
       });
     }
     rulesList.replaceChildren(fragment);
+    updateRulesTruncation();
+    window.requestAnimationFrame(updateRulesTruncation);
   };
 
   const renderRoom = (room, rules = null) => {
@@ -283,6 +347,43 @@
     }
     if (summaryDuration) {
       summaryDuration.textContent = formatDurationLabel(selectedSlot.starts_at, selectedSlot.ends_at);
+    }
+  };
+
+  const updateScheduleUnavailableNotice = (slots) => {
+    if (!scheduleUnavailableNotice) {
+      return;
+    }
+
+    const list = Array.isArray(slots) ? slots : [];
+    const hasAvailableSlot = list.some((s) => (s.status || 'available') === 'available');
+    const roomStatus = activeRoom ? getRoomStatus(activeRoom) : 'available';
+
+    if (!activeRoom || (hasAvailableSlot && roomStatus !== 'maintenance')) {
+      scheduleUnavailableNotice.hidden = true;
+      return;
+    }
+
+    const isMaintenance = roomStatus === 'maintenance'
+      || (list.length > 0 && list.every((s) => s.status === 'maintenance'));
+
+    scheduleUnavailableNotice.hidden = false;
+    scheduleUnavailableNotice.className = `res-schedule-notice ${
+      isMaintenance ? 'res-schedule-notice--maintenance' : 'res-schedule-notice--full'
+    }`;
+
+    if (scheduleUnavailableIcon) {
+      scheduleUnavailableIcon.className = `ikona-mask ${isMaintenance ? 'ikona-broom' : 'ikona-calendar'}`;
+    }
+    if (scheduleUnavailableTitle) {
+      scheduleUnavailableTitle.textContent = isMaintenance
+        ? (i18n.scheduleUnavailableMaintenanceTitle || 'Room out of service')
+        : (i18n.scheduleUnavailableFullTitle || 'No available slots for this day');
+    }
+    if (scheduleUnavailableMessage) {
+      scheduleUnavailableMessage.textContent = isMaintenance
+        ? (i18n.scheduleUnavailableMaintenanceMessage || '')
+        : (i18n.scheduleUnavailableFullMessage || '');
     }
   };
 
@@ -409,6 +510,7 @@
     });
 
     slotsGrid.replaceChildren(fragment);
+    updateScheduleUnavailableNotice(currentSlots);
     updateSlotSummary();
   };
 
@@ -433,17 +535,12 @@
     matches.forEach((room) => {
       const status = getRoomStatus(room);
       const isUnavailable = status === 'full' || status === 'maintenance';
-      const isSelected = !isUnavailable && activeRoom && activeRoom.id === room.id;
+      const isSelected = Boolean(activeRoom && activeRoom.id === room.id);
 
       const option = document.createElement('button');
       option.type = 'button';
       option.className = `res-room-option res-room-option--${status}${isSelected ? ' is-selected' : ''}`;
       option.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-
-      if (isUnavailable) {
-        option.disabled = true;
-        option.setAttribute('aria-disabled', 'true');
-      }
 
       const top = document.createElement('div');
       top.className = 'res-room-option-top';
@@ -468,16 +565,16 @@
         option.title = status === 'maintenance'
           ? (i18n.roomStatusMaintenance || 'Out of service')
           : (i18n.roomStatusFull || 'Fully booked');
-      } else {
-        option.addEventListener('click', () => {
-          loadRoomDetails(room.id, activeDate).catch((err) => {
-            if (err.name !== 'AbortError') {
-              showFeedback('error', err.message);
-            }
-          });
-          clearFeedback();
-        });
       }
+
+      option.addEventListener('click', () => {
+        loadRoomDetails(room.id, activeDate).catch((err) => {
+          if (err.name !== 'AbortError') {
+            showFeedback('error', err.message);
+          }
+        });
+        clearFeedback();
+      });
 
       fragment.appendChild(option);
     });
@@ -664,17 +761,8 @@
       cancelBtn.type = 'button';
       cancelBtn.className = 'res-btn-cancel';
       cancelBtn.textContent = i18n.btnCancelBooking || 'Cancel booking';
-      cancelBtn.addEventListener('click', async () => {
-        cancelBtn.disabled = true;
-        try {
-          await apiFetch(`/api/reservations/${item.id}`, { method: 'DELETE' });
-          showFeedback('success', i18n.cancelSuccess || 'Reservation cancelled.');
-          await refreshReservations();
-          await fetchFilteredRooms(activeRoom ? activeRoom.id : null);
-        } catch (err) {
-          cancelBtn.disabled = false;
-          showFeedback('error', err.message || i18n.errorNetwork || 'Error');
-        }
+      cancelBtn.addEventListener('click', () => {
+        openCancelDialog(item, cancelBtn);
       });
 
       footer.append(pinSpan, cancelBtn);
@@ -684,6 +772,153 @@
 
     myReservationsList.replaceChildren(fragment);
   };
+
+  const executeCancelReservation = async (item, triggerBtn) => {
+    if (!item || isCancelling) {
+      return;
+    }
+    isCancelling = true;
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+    }
+    if (cancelDialogKeepBtn) {
+      cancelDialogKeepBtn.disabled = true;
+    }
+    if (cancelDialogConfirmBtn) {
+      cancelDialogConfirmBtn.disabled = true;
+    }
+
+    try {
+      await apiFetch(`/api/reservations/${item.id}`, { method: 'DELETE' });
+      if (cancelDialog && cancelDialog.open) {
+        cancelDialog.close('confirmed');
+      }
+      showFeedback('success', i18n.cancelSuccess || 'Reservation cancelled.');
+      await refreshReservations();
+      await fetchFilteredRooms(activeRoom ? activeRoom.id : null);
+    } catch (err) {
+      if (cancelDialog && cancelDialog.open) {
+        cancelDialog.close('error');
+      }
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+      }
+      showFeedback('error', err.message || i18n.errorNetwork || 'Error');
+    } finally {
+      isCancelling = false;
+      if (cancelDialogKeepBtn) {
+        cancelDialogKeepBtn.disabled = false;
+      }
+      if (cancelDialogConfirmBtn) {
+        cancelDialogConfirmBtn.disabled = false;
+      }
+      pendingCancelItem = null;
+      pendingCancelTrigger = null;
+    }
+  };
+
+  const openCancelDialog = (item, triggerBtn) => {
+    const roomLabel = item.room_name || `#${item.room_id}`;
+    const slotLabel = formatReservationWindow(item.starts_at, item.ends_at);
+    const message = (i18n.cancelConfirmMessageTpl || 'Are you sure you want to cancel the booking for :room (:slot)?')
+      .replace(':room', roomLabel)
+      .replace(':slot', slotLabel);
+
+    if (!cancelDialog || typeof cancelDialog.showModal !== 'function') {
+      if (window.confirm(message)) {
+        executeCancelReservation(item, triggerBtn);
+      }
+      return;
+    }
+
+    pendingCancelItem = item;
+    pendingCancelTrigger = triggerBtn || null;
+    if (cancelDialogMessage) {
+      cancelDialogMessage.textContent = message;
+    }
+    cancelDialog.showModal();
+  };
+
+  if (cancelDialog) {
+    if (cancelDialogKeepBtn) {
+      cancelDialogKeepBtn.addEventListener('click', () => {
+        if (!isCancelling && cancelDialog.open) {
+          cancelDialog.close('cancelled');
+        }
+      });
+    }
+
+    if (cancelDialogConfirmBtn) {
+      cancelDialogConfirmBtn.addEventListener('click', () => {
+        if (pendingCancelItem) {
+          executeCancelReservation(pendingCancelItem, pendingCancelTrigger);
+        }
+      });
+    }
+
+    cancelDialog.addEventListener('click', (event) => {
+      if (event.target === cancelDialog && !isCancelling && cancelDialog.open) {
+        cancelDialog.close('backdrop');
+      }
+    });
+
+    cancelDialog.addEventListener('cancel', (event) => {
+      if (isCancelling) {
+        event.preventDefault();
+      }
+    });
+
+    cancelDialog.addEventListener('close', () => {
+      const trigger = pendingCancelTrigger;
+      const wasConfirming = isCancelling;
+      if (!wasConfirming) {
+        pendingCancelItem = null;
+        pendingCancelTrigger = null;
+        if (trigger && trigger.isConnected) {
+          trigger.focus();
+        }
+      }
+    });
+  }
+
+  if (rulesCard) {
+    rulesCard.addEventListener('click', () => {
+      if (rulesCard.classList.contains('is-truncated')) {
+        openRulesDialog();
+      }
+    });
+
+    rulesCard.addEventListener('keydown', (event) => {
+      if ((event.key === 'Enter' || event.key === ' ') && rulesCard.classList.contains('is-truncated')) {
+        event.preventDefault();
+        openRulesDialog();
+      }
+    });
+  }
+
+  if (rulesDialog) {
+    if (rulesDialogCloseBtn) {
+      rulesDialogCloseBtn.addEventListener('click', () => {
+        if (rulesDialog.open) {
+          rulesDialog.close('closed');
+        }
+      });
+    }
+
+    rulesDialog.addEventListener('click', (event) => {
+      if (event.target === rulesDialog && rulesDialog.open) {
+        rulesDialog.close('backdrop');
+      }
+    });
+
+    rulesDialog.addEventListener('close', () => {
+      if (rulesCard && rulesCard.isConnected && rulesCard.classList.contains('is-truncated')) {
+        rulesCard.focus();
+      }
+    });
+  }
+
+  window.addEventListener('resize', updateRulesTruncation);
 
   const refreshReservations = async () => {
     const tasks = [
@@ -730,7 +965,7 @@
     const sorted = sortRoomsByAvailability(roomsCache);
     const availableMatches = sorted.filter((r) => getRoomStatus(r) === 'available');
 
-    if (sorted.length === 0 || availableMatches.length === 0) {
+    if (sorted.length === 0) {
       activeRoom = null;
       selectedSlot = null;
       if (emptyStateCard) {
@@ -743,11 +978,7 @@
         scheduleCard.hidden = true;
       }
       if (matchingRoomsSection) {
-        if (sorted.length > 1) {
-          renderMatchingRooms(sorted);
-        } else {
-          matchingRoomsSection.hidden = true;
-        }
+        matchingRoomsSection.hidden = true;
       }
       if (summaryDorm) {
         summaryDorm.textContent = '—';
@@ -755,6 +986,7 @@
       if (summaryRoom) {
         summaryRoom.textContent = '—';
       }
+      updateScheduleUnavailableNotice([]);
       updateSlotSummary();
       return;
     }
@@ -771,13 +1003,13 @@
 
     let nextRoom = null;
     if (preferredRoomId !== null) {
-      nextRoom = availableMatches.find((r) => r.id === preferredRoomId) || null;
+      nextRoom = sorted.find((r) => r.id === preferredRoomId) || null;
     }
     if (!nextRoom && activeRoom) {
       nextRoom = availableMatches.find((r) => r.id === activeRoom.id) || null;
     }
     if (!nextRoom) {
-      nextRoom = availableMatches[0];
+      nextRoom = availableMatches[0] || sorted[0];
     }
 
     await loadRoomDetails(nextRoom.id, activeDate);
@@ -996,8 +1228,26 @@
     ),
   );
   roomsCache = initialFiltered;
-  renderMatchingRooms(initialFiltered);
-  renderSlots(currentSlots);
+  if (initialFiltered.length === 0) {
+    activeRoom = null;
+    selectedSlot = null;
+    if (emptyStateCard) {
+      emptyStateCard.hidden = false;
+    }
+    if (roomCard) {
+      roomCard.hidden = true;
+    }
+    if (scheduleCard) {
+      scheduleCard.hidden = true;
+    }
+    if (matchingRoomsSection) {
+      matchingRoomsSection.hidden = true;
+    }
+  } else {
+    renderMatchingRooms(initialFiltered);
+    renderSlots(currentSlots);
+  }
   renderReservationsList();
   renderLiveSpotlight(campusRoomsCache);
+  updateRulesTruncation();
 })();
