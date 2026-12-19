@@ -6,7 +6,7 @@ Provide the containerized runtime, front controller, DI Composition Root, HTTP r
 
 ---
 
-## 1. Current verified state (as of 2026-12-17)
+## 1. Current verified state (as of 2026-12-19)
 
 ```text
 docker-compose.yaml (network: pg-network)
@@ -29,9 +29,11 @@ Request path today:
 
 *(Resolved in `INFRA-03.1`–`INFRA-03.2`: removed Lab 2 `ProjectController`, `DefaultController::index()`, `/projects*` routes, and Polish comment in `src/Routing.php`; added lazy singleton `src/Container.php` Composition Root + required `PDO` injection in `Repository` + DI in `SecurityController`; extended `src/Routing.php` with `PATCH`/`DELETE`/`HEAD`, `{id}`/`{name:regex}` params, query parsing, strict `//...` URI rejection, default-deny route access metadata with fail-closed policy `action` + pluggable `setAccessGuard()`, and `405 Method Not Allowed` with `Allow`; added `src/Http/{HttpException,ErrorHandler}.php` and `AppController` Dual HTTP JSON/query/CSRF helpers.)*
 
-*(Resolved in `INFRA-05.1`: added `lang/pl.php` and `lang/en.php` (90 keys, 1:1 parity), `src/Service/Translator.php` (session-backed `$_SESSION['locale']`, allowlist `['pl', 'en']`, single-pass `strtr()` interpolation), `LocaleController` (`POST /locale` + CSRF + open-redirect/control-char hardening -> `303`), `Translator` DI wiring across `Container`, `AppController`, `ErrorHandler`, `HttpException`, `Routing`, active controllers, and `layout`/`not-found`/`login` views, plus `COPY lang ./lang` in `docker/php/Dockerfile`.)*
+*(Resolved in `INFRA-05.1`: added `lang/pl.php` and `lang/en.php` (90 keys, 1:1 parity — expanded in `UI-03`/`UI-04` to 276 keys), `src/Service/Translator.php` (session-backed `$_SESSION['locale']`, allowlist `['pl', 'en']`, single-pass `strtr()` interpolation), `LocaleController` (`POST /locale` + CSRF + open-redirect/control-char hardening -> `303`), `Translator` DI wiring across `Container`, `AppController`, `ErrorHandler`, `HttpException`, `Routing`, active controllers, and views, plus `COPY lang ./lang` in `docker/php/Dockerfile`.)*
 
-No blocking infrastructure defects remain before `INFRA-04` (incremental migrations & `.sql` dump) and `AUTH-01` (dashboard protection & `POST /logout`).
+*(Resolved in `INFRA-04.1`: added `database/migrations/0001_init_dormitories.sql` & `0002_init_users.sql`, OOP `src/Database/MigrationRunner.php` + CLI `bin/migrate.php` (`schema_migrations`, PostgreSQL advisory lock, per-file transactions, `--status`/`--seed`/`--force`, prod seed guard), `Container` DI wiring, idempotent `database/seed.sql`, clean-import UTF-8 `database/dump.sql`, and `COPY bin ./bin` + `COPY database/migrations ./database/migrations` in `docker/php/Dockerfile`.)*
+
+No blocking infrastructure defects remain before `AUTH-02` (`PASSWORD_ARGON2ID` + `is_blocked` migration) and `INFRA-06` (`MailService` + CRON).
 
 ---
 
@@ -46,9 +48,9 @@ No blocking infrastructure defects remain before `INFRA-04` (incremental migrati
   - Distinguishes `404 Not Found` vs `405 Method Not Allowed` (with `Allow` header).
 - `src/Http/{HttpException,ErrorHandler}.php` + `public/index.php`: centralized error/shutdown handling converting active PHP errors to `ErrorException`, logging secret-redacted `500` details to `error_log` (`php://stderr`), and rendering clean SSR HTML (`303 /login` on `401`) or JSON `{ "error": { "code", "message", "fields"? } }` envelopes on `/api/*`.
 
-### Database migrations & `.sql` export (`INFRA-04`)
-- Persistent volume `pg-data:/var/lib/postgresql` (`PGDATA=/var/lib/postgresql/18/docker`) is mounted on `db` (done in `INFRA-02.1`).
-- Add `database/migrations/` (numbered SQL files) + `bin/migrate.php` (tracks applied files in `schema_migrations`), `database/seed.sql` (idempotent safe demo data), and `database/dump.sql` (full clean-import export for Criterion 12).
+### Database migrations & `.sql` export (`INFRA-04` — Implemented)
+- Persistent volume `pg-data:/var/lib/postgresql` (`PGDATA=/var/lib/postgresql/18/docker`) is mounted on `db` (`INFRA-02.1`).
+- `database/migrations/` (`0001_init_dormitories.sql`, `0002_init_users.sql`), `src/Database/MigrationRunner.php`, and CLI `bin/migrate.php` track applied migrations in `schema_migrations` under a PostgreSQL session advisory lock and per-file PDO transactions, with `--status` (read-only), `--seed` (idempotent `database/seed.sql`, blocked in `APP_ENV=production` without `--force`), and clean-import UTF-8 `database/dump.sql` (Criterion 12).
 
 ### Centralized i18n (`INFRA-05` — Implemented, ADR-006)
 - `lang/pl.php` and `lang/en.php` return dot-namespaced `array<string, string>` catalogs with 1:1 key and `:placeholder` parity.

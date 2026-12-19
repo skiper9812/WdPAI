@@ -2,7 +2,7 @@
 
 Detailed module-level inventory verified directly against live files in `public/`, `src/`, `docker/`, `.agents/`, and root configuration files. Extracted from [`AGENTS.md`](../AGENTS.md) so the root rule file stays concise.
 
-> **Last verified against codebase:** 2026-12-19 (`UI-04.1` complete on `feat/ui-04-status-pages-and-states`). Always re-check live files before editing; never import or describe planned modules as existing.
+> **Last verified against codebase:** 2026-12-19 (`INFRA-04.1` complete — incremental SQL migrations, `MigrationRunner`, `bin/migrate.php`, `database/seed.sql`, and clean-import `database/dump.sql`). Always re-check live files before editing; never import or describe planned modules as existing.
 
 ---
 
@@ -12,7 +12,7 @@ Detailed module-level inventory verified directly against live files in `public/
 - **Docker Compose (`docker-compose.yaml`):** 5 active services on `pg-network`:
   - `server` (`docker/nginx/Dockerfile`, `nginx:stable-alpine`, `docker/nginx/nginx.conf`, host port `${APP_PORT:-8080}:80`, read-only `./public:/app/public:ro`, `depends_on: php`, `server_tokens off`, `client_max_body_size 10m`, security headers, FastCGI restricted to `internal` `/index.php`, `/views` & `/uploads/*.php` blocked).
   - `db` (`docker/db/Dockerfile`, `postgres:18-alpine`, host port `${POSTGRES_PORT:-5433}:5432`, persistent `pg-data:/var/lib/postgresql` for PG18 `PGDATA=/var/lib/postgresql/18/docker`, read-only init mount `./docker/db/init:/docker-entrypoint-initdb.d:ro`, TCP `pg_isready` healthcheck).
-  - `php` (`docker/php/Dockerfile`, `php:8.3-fpm-alpine` + Composer 2 + extensions `opcache`, `zip`, `gd`, `bcmath`, `pgsql`, `pdo_pgsql`, hardened `docker/php/portal.ini` + env-aware `docker/php/entrypoint.sh`, explicit `COPY` of `composer.*`, `lang/`, `public/`, `src/`, `APP_ENV` + `DB_*` + `MAIL_*` env passthrough, `depends_on: db (service_healthy)`, startup command `composer install --no-dev --optimize-autoloader && php-fpm`).
+  - `php` (`docker/php/Dockerfile`, `php:8.3-fpm-alpine` + Composer 2 + extensions `opcache`, `zip`, `gd`, `bcmath`, `pgsql`, `pdo_pgsql`, hardened `docker/php/portal.ini` + env-aware `docker/php/entrypoint.sh`, explicit `COPY` of `composer.*`, `bin/`, `database/migrations/`, `lang/`, `public/`, `src/`, `APP_ENV` + `DB_*` + `MAIL_*` env passthrough, `depends_on: db (service_healthy)`, startup command `composer install --no-dev --optimize-autoloader && php-fpm`).
   - `mailpit` (`axllent/mailpit:latest`, web UI `${MAILPIT_PORT:-8025}:8025`).
   - `pgadmin-wdpai` (`dpage/pgadmin4:latest`, web UI `${PGADMIN_PORT:-5050}:80`, `depends_on: db`).
   - *(Commented out: `ollama` service.)*
@@ -29,7 +29,7 @@ Detailed module-level inventory verified directly against live files in `public/
 
 ### Backend (`public/index.php`, `src/`, `lang/`)
 - **Front Controller (`public/index.php`):** Loads Composer autoloader, registers `set_error_handler` (converting active PHP errors to `ErrorException`) and fatal-error `register_shutdown_function`, builds `Container::createDefault()`, resolves `ErrorHandler`, configures PHP session cookie parameters (`lifetime=0`, `path=/`, `secure=AppController::isHttpsRequest()`, `httponly=true`, `samesite=Lax`), starts session, registers 6 active portal routes on `Routing` (`/` and `/main` and `POST /logout` as `ACCESS_AUTHENTICATED`, plus public `GET`/`POST /login` and `POST /locale`; Lab 2 `/projects*` removed), dispatches inside centralized `try/catch (Throwable)`, and delegates HTTP/server errors to `ErrorHandler`.
-- **Composition Root (`src/Container.php`):** Lazy per-request singleton DI container (`singleton()`, `instance()`, `has()`, `get()`, circular-dependency guard, `Container::createDefault()`) wiring shared `PDO`, `DormitoryRepository`, `UserRepository`, `Translator`, controllers (`DashboardController`, `DefaultController`, `LocaleController`, `SecurityController`), and `ErrorHandler` (Security Bingo `D1`).
+- **Composition Root (`src/Container.php`):** Lazy per-request singleton DI container (`singleton()`, `instance()`, `has()`, `get()`, circular-dependency guard, `Container::createDefault()`) wiring shared `PDO`, `MigrationRunner`, `DormitoryRepository`, `UserRepository`, `Translator`, controllers (`DashboardController`, `DefaultController`, `LocaleController`, `SecurityController`), and `ErrorHandler` (Security Bingo `D1`).
 - **Router (`src/Routing.php`):** Supports `GET`, `POST`, `PATCH`, `DELETE` (plus `HEAD` on `GET`), numeric `{id}` / `{id:int}` (with overflow -> `400`), custom regex `{name:regex}`, query-string parsing, strict URI validation (rejecting `//...`, schemes, hosts, `\0`), default-deny route access metadata (`ACCESS_AUTHENTICATED` default, 4 canonical roles, fail-closed policy `action`, pluggable `setAccessGuard()`), `405 Method Not Allowed` with `Allow`, and DI controller resolution.
 - **HTTP Error Infrastructure (`src/Http/`):** `HttpException.php` (typed factories for `400`/`401`/`403`/`404`/`405`/`409`/`413`/`422`/`429` with `messageKey`/`messageParams` localization support) and `ErrorHandler.php` (Dual HTTP localized SSR HTML including styled `403`/`404` pages / `303 /login` vs localized `/api/*` JSON error envelopes via `Translator`, crash-safe `safeTranslate()`, output-buffer cleanup, secret-redacted + control-char-sanitized `error_log` for `500` errors — Security Bingo `E4`).
 - **Internationalization (`src/Service/Translator.php`, `lang/pl.php`, `lang/en.php`):** Centralized PL/EN catalog (276 keys, 1:1 key and `:placeholder` parity covering errors, flash/state UI copy, auth/login, roles, navigation shell, and full dashboard copy), allowlisted `['pl', 'en']` lazy catalog loading, dynamic `$_SESSION['locale']` resolution (default `'pl'`), fallback to `'pl'` then key, and single-pass `strtr()` interpolation.
@@ -43,10 +43,11 @@ Detailed module-level inventory verified directly against live files in `public/
 - **Models (`src/Model/`):** `Dormitory.php` and `User.php` (readonly typed properties, `verifyPassword()`, `hasRole()`, `isStaff()`, `locationLabel()`, `toSessionArray()`).
 - **Repositories (`src/Repository/`):** Base `Repository.php` (requires explicit `PDO` injection — no singleton fallback), `DormitoryRepository.php` (`findAll()`, `findById()`), `UserRepository.php` (`findByDormitoryAndIdentifier()`, `findById()`, explicit column lists with `INNER JOIN dormitories`).
 
-### Database (`docker/db/init/`)
-- `001_create_dormitories.sql`: `dormitories` table (`id`, `code`, `name`, `campus`, `address`, `description`, `created_at`).
-- `002_create_users.sql`: `users` table (`id`, `dormitory_id` FK `ON DELETE RESTRICT`, `identifier`, `email` `UNIQUE`, `password_hash`, `full_name`, `room_number`, `role` `CHECK ('student','porter','administration','admin')`, `created_at`, `UNIQUE (dormitory_id, identifier)`, index `idx_users_dormitory_id`).
-- `003_seed_demo.sql`: Idempotent `ON CONFLICT DO NOTHING` seed of 4 dormitories (`DS-1 Rumcajs`, `DS-2 Leon`, `DS-3 Bartek`, `DS-4 Balon`) and 4 demo accounts (`123456` student, `portier1` porter, `adm1` administration, `root` admin) with bcrypt (`$2y$10$`) hashes.
+### Database (`database/`, `bin/migrate.php`, `src/Database/`, `docker/db/init/`)
+- **Migration runner (`src/Database/MigrationRunner.php`, `bin/migrate.php`):** Forward-only PostgreSQL 18 SQL migration & seed runner resolved via `Container::createDefault()`. Validates `NNNN_short_english_description.sql` filenames (`\z`-anchored, <= 128 chars, rejects symlinks and duplicate prefixes), serializes execution with PostgreSQL session advisory locks, wraps each pending migration + `schema_migrations` record and seed execution in PDO transactions with rollback, supports `--status` (read-only), `--seed` (refused in `APP_ENV=production` without `--force`), and `--help`, and guards `PHP_SAPI === 'cli'`.
+- **Migrations (`database/migrations/`):** `0001_init_dormitories.sql` and `0002_init_users.sql` (parity with `docker/db/init/001..002`).
+- **Seed & dump (`database/seed.sql`, `database/dump.sql`):** Idempotent synthetic demo seed (`DS-1 Rumcajs`–`DS-4 Balon` + 4 demo accounts) and clean-import UTF-8 LF PostgreSQL 18 dump (`--clean --if-exists --no-owner --no-privileges`) covering `dormitories`, `users`, and `schema_migrations`.
+- **Docker bootstrap (`docker/db/init/001..003`):** Retained intact for zero-step fresh-volume Docker startup.
 
 ### Frontend (`public/views/`, `public/css/`, `public/scripts/`, `public/img/`)
 - **Layout & views:** `layout.html.php` (dynamic `<html lang>`, `<meta name="csrf-token">`, pre-CSS `theme-init.js`, deferred `theme.js`, conditional authenticated `nav-menu.js`, plus optional `$scripts`), `login.html.php` (with `.login-controls-bar` hosting `#theme-toggle` + `POST /locale` `PL`/`EN` switcher), `main.html.php`, styled `not-found.html.php` (`404`), and styled `forbidden.html.php` (`403`). *(All Lab 2 leftover views `home`/`projects`/`project` deleted.)*
@@ -73,7 +74,7 @@ Tracked in the initial section backlogs (`platform-infra`, `auth-rbac`, `ui-shel
 
 Do not import, reference as live, or assume these exist until implemented:
 
-- **Platform & infra (`INFRA`):** incremental SQL migration runner & clean `database/dump.sql`, `MailService` (SMTP/Mailpit), idempotent CRON job (`bin/cron-reservations.php`), `UploadService` + Docker upload volume, PHPUnit (`require-dev`, Phase 4), `compose.production.yaml` + `Caddyfile`, full 14-section `README.md`.
+- **Platform & infra (`INFRA`):** `MailService` (SMTP/Mailpit), idempotent CRON job (`bin/cron-reservations.php`), `UploadService` + Docker upload volume, PHPUnit (`require-dev`, Phase 4), `compose.production.yaml` + `Caddyfile`, full 14-section `README.md`.
 - **Auth & RBAC (`AUTH`):** `AuthService`, default-deny `Authorization` module, resident registration (`/register`), `PASSWORD_ARGON2ID` migration, `is_blocked` enforcement, login rate limiter + audit log table, full Security Bingo `A1–E5` test suite.
 - **UI shell (`UI`):** cross-view WCAG hardening (`UI-05`), WCAG 2.1 AA audit report & 5 mobile + 5 desktop README screenshots (`UI-06`).
 - **Domain modules (incremental sections created when started):**

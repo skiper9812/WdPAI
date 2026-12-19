@@ -87,7 +87,7 @@ Full ADR table with rejected alternatives lives in [`docs/decisions.md`](./decis
 
 ## 4. Data model & HTTP contracts
 
-- **Physical schema & ERD:** [`docs/database/schema.md`](./database/schema.md) — currently **2 tables** (`dormitories`, `users`) initialized via `docker/db/init/001..003`, with planned migrations extending to the full MVP schema and clean-import `.sql` dump.
+- **Physical schema & ERD:** [`docs/database/schema.md`](./database/schema.md) — currently **3 tables** (`dormitories`, `users`, `schema_migrations`) managed via `database/migrations/`, `src/Database/MigrationRunner.php` + `bin/migrate.php`, idempotent `database/seed.sql`, clean-import `database/dump.sql`, and fresh-volume `docker/db/init/001..003`, with planned migrations extending to the full MVP schema.
 - **HTTP & API contract:** [`docs/contracts/http-contract.md`](./contracts/http-contract.md) — live verified routes, target SSR/PRG/CSRF rules, and `/api/*` JSON envelope and status code rules.
 
 ---

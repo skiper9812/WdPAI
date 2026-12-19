@@ -1,16 +1,16 @@
 # Database Schema & ERD — Portal Mieszkańca Domów Studenckich PK
 
 > **Engine:** PostgreSQL 18 (`postgres:18-alpine`, service `db`, port `5432` internal / `${POSTGRES_PORT:-5433}` host).
-> **Verified live schema (`docker/db/init/001..003`):** **2 tables** (`dormitories`, `users`).
-> **Planned MVP target:** **11 domain/ops tables** + 1 view + `updated_at` trigger + transactional reservation lock + incremental migrations + clean `.sql` dump (`database/dump.sql`).
+> **Verified live schema (`database/migrations/0001..0002` + `schema_migrations`):** **3 tables** (`dormitories`, `users`, `schema_migrations`), idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
+> **Planned MVP target:** **9 additional domain/ops tables** (12 total) + 1 view + `updated_at` trigger + transactional reservation lock.
 
 ---
 
-## 1. Verified existing schema (`docker/db/init/001..003`)
+## 1. Verified existing schema (`database/migrations/0001..0002`, `docker/db/init/001..003`)
 
-Verified line-by-line against `docker/db/init/001_create_dormitories.sql`, `002_create_users.sql`, and `003_seed_demo.sql`.
+Verified line-by-line against `database/migrations/0001_init_dormitories.sql`, `0002_init_users.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
 
-### `dormitories` (`001_create_dormitories.sql`)
+### `dormitories` (`0001_init_dormitories.sql` / `001_create_dormitories.sql`)
 Catalog of Politechnika Krakowska dormitories in the Czyżyny campus.
 
 | Column | Type | Constraints | Notes |
@@ -23,7 +23,7 @@ Catalog of Politechnika Krakowska dormitories in the Czyżyny campus.
 | `description` | `TEXT` | `NOT NULL`, `DEFAULT ''` | Facilities summary shown on login |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
 
-### `users` (`002_create_users.sql`)
+### `users` (`0002_init_users.sql` / `002_create_users.sql`)
 Resident and staff accounts scoped to a primary dormitory.
 
 | Column | Type | Constraints | Notes |
@@ -41,9 +41,17 @@ Resident and staff accounts scoped to a primary dormitory.
 - **Unique constraints:** `(dormitory_id, identifier)`, `(email)`.
 - **Indexes:** PK on `(id)`, unique indexes above, `idx_users_dormitory_id` on `(dormitory_id)`.
 
-### Seeded demo data (`003_seed_demo.sql`)
-- **Dormitories:** `DS-1 Rumcajs` (`ul. Skarżyńskiego 3`), `DS-2 Leon` (`ul. Skarżyńskiego 5`), `DS-3 Bartek` (`ul. Skarżyńskiego 7`), `DS-4 Balon` (`ul. Skarżyńskiego 9`). *(Code mismatch noted: static partials `rooms.php` and `schedule.php` currently display `"DS-3 Akropol"` instead of `"DS-3 Bartek"` — tracked in `UI-03`.)*
-- **Demo accounts:** `DS-4` / `123456` (`student`), `DS-4` / `portier1` (`porter`), `DS-1` / `adm1` (`administration`), `DS-4` / `root` (`admin`). All demo passwords are documented in `003_seed_demo.sql` comments and will be re-hashed to Argon2id in `AUTH-02`.
+### `schema_migrations` (`src/Database/MigrationRunner.php` / `bin/migrate.php`)
+Tracks applied forward-only SQL migration filenames from `database/migrations/`.
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `version` | `VARCHAR(128)` | `PRIMARY KEY`, `CHECK (btrim(version) <> '')` | Applied filename (e.g., `0001_init_dormitories.sql`) |
+| `applied_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Timestamp when the migration committed |
+
+### Seeded demo data (`database/seed.sql` & `docker/db/init/003_seed_demo.sql`)
+- **Dormitories:** `DS-1 Rumcajs` (`ul. Skarżyńskiego 3`), `DS-2 Leon` (`ul. Skarżyńskiego 5`), `DS-3 Bartek` (`ul. Skarżyńskiego 7`), `DS-4 Balon` (`ul. Skarżyńskiego 9`).
+- **Demo accounts:** `DS-4` / `123456` (`student`), `DS-4` / `portier1` (`porter`), `DS-1` / `adm1` (`administration`), `DS-4` / `root` (`admin`). All demo passwords are documented in `database/seed.sql` / `003_seed_demo.sql` comments and will be re-hashed to Argon2id in `AUTH-02`.
 
 ### Verified Current ERD (Mermaid — matches live DB)
 
@@ -72,6 +80,11 @@ erDiagram
         varchar role
         timestamptz created_at
     }
+
+    schema_migrations {
+        varchar version PK
+        timestamptz applied_at
+    }
 ```
 
 ---
@@ -97,7 +110,6 @@ Tables and columns below will be added incrementally through versioned SQL migra
 | `staff_messages` | Operational shift messages between `porter`, `administration`, and `admin` (`subject`, `body`, `is_read`) | `dormitory_id -> dormitories(id) ON DELETE CASCADE`; `sender_id -> users(id) ON DELETE SET NULL`; `recipient_id -> users(id) ON DELETE CASCADE` (`NULL` = dormitory staff channel) |
 | `auth_audit_logs` | Security Bingo `E5` failed/blocked login audit & admin moderation events (`event_type`, `identifier_attempted`, `ip_address`, `user_agent`, `created_at` — **never stores passwords**) | `user_id -> users(id) ON DELETE SET NULL`; `dormitory_id -> dormitories(id) ON DELETE SET NULL` |
 | `cron_runs` | Idempotent CRON execution log (`job_name`, `started_at`, `finished_at`, `status`, `expired_count`, `reminders_sent`, `error_summary`) | None (standalone operational table) |
-| `schema_migrations` | Applied migration registry (`version VARCHAR(64) PK`, `applied_at TIMESTAMPTZ`) | None |
 
 ### Planned PostgreSQL DB objects & invariants (Criterion 25)
 1. **Transactional reservation booking:** `BEGIN` -> `SELECT id FROM common_rooms WHERE id = :room_id AND is_active = TRUE FOR UPDATE` -> overlap check (`status = 'confirmed' AND starts_at < :ends_at AND ends_at > :starts_at`) -> `INSERT` -> `COMMIT` (prevents race-condition double booking; returns `409 Conflict` on overlap). Optionally backed by a PostgreSQL `btree_gist` `EXCLUDE USING gist` constraint as defense-in-depth.
@@ -105,6 +117,7 @@ Tables and columns below will be added incrementally through versioned SQL migra
 3. **Reporting view `v_active_reservations`:** Joins `reservations`, `common_rooms`, `dormitories`, and `users` for active upcoming reservations used by resident schedules, porter key checks, and CRON reminder queries.
 
 ### Planned Target MVP ERD (Mermaid)
+*(Shows the 10 relational domain tables; standalone operational tables `schema_migrations` [active] and `cron_runs` [planned] have no foreign keys and are documented in the tables above.)*
 
 ```mermaid
 erDiagram
@@ -221,12 +234,15 @@ erDiagram
 
 ---
 
-## 3. Planned migration & `.sql` export convention (`INFRA-04`)
+## 3. Active migration & `.sql` export pipeline (`INFRA-04`)
 
-Because `/docker-entrypoint-initdb.d` runs **only when the PostgreSQL data volume is empty**, adding new tables once `pg-data` is mounted requires an incremental migration strategy:
+Because `/docker-entrypoint-initdb.d` runs **only when the PostgreSQL data volume is empty**, incremental schema changes use the versioned migration pipeline:
 
-1. **Bootstrap (`docker/db/init/`):** Keep `001..003` intact for backward compatibility until migrated, or consolidate fresh-boot initialization to run the same ordered migrations.
-2. **Incremental migrations (`database/migrations/`):** Numbered, forward-only, idempotent-guarded SQL files (`0001_init_dormitories.sql`, `0002_init_users.sql`, `0003_users_blocking_and_audit.sql`, `0004_common_rooms_and_reservations.sql`, ...) applied by a lightweight PHP CLI runner (`bin/migrate.php`) recording applied filenames in `schema_migrations`.
-3. **Development seed (`database/seed.sql`):** Separated from schema migrations, idempotent (`ON CONFLICT DO NOTHING`), containing only fictional/synthetic demo accounts and sample bookings/announcements (never real personal data or production credentials).
-4. **Full `.sql` dump (Criterion 12 — `database/dump.sql`):** Regenerated after every schema milestone using `docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-privileges > database/dump.sql` (or verified schema + safe demo data export) and smoke-tested by importing into a clean empty PostgreSQL database.
-5. **README sync (Criterion 6):** Mirror the **currently applied** Mermaid `erDiagram` in `README.md` whenever a migration lands so the README ERD always matches the real database.
+1. **Bootstrap (`docker/db/init/`):** `001..003` remain intact for zero-step fresh-volume Docker bootstrap (`dormitories`, `users`, synthetic demo seed).
+2. **Incremental migrations (`database/migrations/` + `src/Database/MigrationRunner.php` + `bin/migrate.php`):** Numbered, forward-only, idempotent-guarded SQL files matching `NNNN_short_english_description.sql` (`0001_init_dormitories.sql`, `0002_init_users.sql`, and upcoming `0003_*`, `0004_*`, ...). Each pending file executes inside its own PDO transaction under a PostgreSQL session advisory lock and is recorded in `schema_migrations`.
+   - Run pending migrations: `docker compose exec -T php php bin/migrate.php`
+   - Run pending migrations + idempotent demo seed: `docker compose exec -T php php bin/migrate.php --seed`
+   - Read-only status check: `docker compose exec -T php php bin/migrate.php --status`
+3. **Development seed (`database/seed.sql`):** Separated from schema migrations, idempotent (`ON CONFLICT ... DO NOTHING`), containing only fictional/synthetic demo accounts and dormitories (never real personal data or production credentials).
+4. **Full `.sql` dump (Criterion 12 — `database/dump.sql`):** Regenerated after every schema milestone inside the `db` container as UTF-8 LF (using `pg_dump -f` + `docker cp` on Windows to avoid PowerShell UTF-16 redirection) with `--clean --if-exists --no-owner --no-privileges` and smoke-tested with `psql -v ON_ERROR_STOP=1` against an ephemeral empty PostgreSQL 18 database.
+5. **README sync (Criterion 6):** Mirror the **currently applied** Mermaid `erDiagram` in `README.md` once `INFRA-09.2` authors the 14-section README so it always matches the real database.
