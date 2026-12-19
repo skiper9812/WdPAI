@@ -3,7 +3,7 @@
 Section: `platform-infra` (`INFRA`) · Archive: [`history.md`](./history.md) *(contains `INFRA-01`–`INFRA-02`)*.
 
 ## Current state
-Task completed: INFRA-06.2 · Branch: `feat/infra-06-cron-reservations` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: `INFRA-07.1` (safe photo upload infrastructure `UploadService` + `uploads-data` volume).
+Task completed: INFRA-06.2 · Branch: `feat/infra-06-cron-reservations` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: `INFRA-06.3` (**mandatory prerequisite** before `ADM`, `SCH`, `NOTIF`, and `PROF`: shared cross-module helpers — `AppController` query/flash/session helpers, `CampusClock`, `CronJobRunner`, and frontend `public/scripts/api-client.js`).
 
 ## Steps
 
@@ -38,12 +38,20 @@ Task completed: INFRA-06.2 · Branch: `feat/infra-06-cron-reservations` (create 
   - Files: `database/migrations/0009_init_cron_runs.sql`, `src/Service/ReservationCronService.php`, `bin/cron-reservations.php`, `src/Container.php`, `docker-compose.yaml`, `lang/pl.php`, `lang/en.php`, `database/dump.sql`, `docs/database/schema.md`
   - Done when: manual run expires overdue bookings, delivers Mailpit reminders, logs in `cron_runs`, and immediate rerun sends zero duplicates
   - Depends on: INFRA-06.1, `RES` & `SCH` tables *(reservations active; duty/in-app notification hooks deferred until `SCH`/`NOTIF` tables exist)*
+- [ ] INFRA-06.3 **Mandatory prerequisite before `ADM`/`SCH`/`NOTIF`/`PROF`:** Extract shared cross-module backend & frontend primitives so upcoming sections avoid duplicating validation, time, CRON locking, and Fetch API boilerplate:
+  - `AppController`: add `queryEnum()` (strict allowlist + optional `all`), `queryDate()` (`YYYY-MM-DD` validation), unified PRG `setFlash()` / `pullFlash()` matching `partials/flash.php`, and `syncAuthenticatedUser(AuthService)` helper
+  - `src/Support/CampusClock.php`: injectable `Europe/Warsaw` clock (`now()`, `today()`, Mon–Sun week window, date validation) shared across `ReservationService`, `ReservationCronService`, `SCH` (`cleaning_duties` / `DashboardService`), and future PHPUnit tests (`INFRA-08.1`)
+  - `src/Service/CronJobRunner.php` (or `CronRunRepository`): extract PostgreSQL session advisory locking (`pg_try_advisory_lock`) and `cron_runs` lifecycle recording from `ReservationCronService` so `NOTIF-03.1` (`cleaning_duties` reminders) reuses the exact same runner
+  - `public/scripts/api-client.js` (external `defer`, `window.PortalApi`): shared CSRF-aware Fetch wrapper (`X-CSRF-Token`, `Accept`/`Content-Type: application/json`, `AbortController`, standard `{ data, meta }` / `{ error: { code, message, fields } }` envelope parsing), XSS-safe DOM builder (`textContent`/`createElement`), and `aria-busy`/feedback helpers for `admin-users.js`, `admin-rooms.js`, and `dashboard.js`
+  - Files: `src/controllers/AppController.php`, `src/Support/CampusClock.php`, `src/Service/CronJobRunner.php`, `src/Service/ReservationCronService.php`, `src/Service/ReservationService.php`, `src/Container.php`, `public/scripts/api-client.js`, `public/views/layout.html.php`
+  - Done when: `php -l` passes on all PHP files, `node --check public/scripts/api-client.js` passes, existing `/reservations`, `/api/*`, and `bin/cron-reservations.php` flows pass unchanged without regressions
+  - Depends on: INFRA-06.2
 
 ### INFRA-07 Safe photo upload infrastructure
-- [ ] INFRA-07.1 Implement `src/Service/UploadService.php` (size, `finfo` MIME, allowlisted extensions, random filenames) + dedicated `uploads-data` volume
-  - Files: `src/Service/UploadService.php`, `docker-compose.yaml`, `docker/nginx/nginx.conf`
-  - Done when: valid JPEG/PNG/WebP saves with random filename outside `src/`; spoofed PHP/text files and oversized files are rejected
-  - Depends on: INFRA-02.2, INFRA-03.2
+- [ ] INFRA-07.1 Implement `src/Service/UploadService.php` (size cap, `finfo` MIME check, `getimagesize` sanity check, allowlisted extensions mapped from MIME, random filenames, subdirectory allowlist `'rooms'` / `'reports'` via `storeImage(array $file, string $subdirectory): string`, and `delete(string $relativePath): void` for rollback/replacement cleanup) + dedicated `uploads-data` volume
+  - Files: `src/Service/UploadService.php`, `src/Container.php`, `docker-compose.yaml`, `docker/nginx/nginx.conf`
+  - Done when: valid JPEG/PNG/WebP saves with random filename into `/uploads/rooms/` or `/uploads/reports/` outside `src/`, `delete()` removes old files safely without path traversal, and spoofed PHP/text files or oversized files are rejected
+  - Depends on: INFRA-02.2, INFRA-03.2, INFRA-06.3
 
 ### INFRA-08 PHPUnit test harness (Phase 4, ADR-007)
 - [ ] INFRA-08.1 Add `phpunit/phpunit` to `composer.json` `require-dev`, configure `phpunit.xml`, update local `docker-compose.yaml` to install dev deps, and add core unit tests

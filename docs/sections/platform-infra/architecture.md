@@ -66,9 +66,17 @@ No blocking infrastructure defects remain before `AUTH-02` (`PASSWORD_ARGON2ID` 
   4. Writes a summary row to `cron_runs` and prints structured log output.
 - Scheduled via a dedicated lightweight cron container or `crond` configuration in Docker Compose, and directly executable via `docker compose exec -T php php bin/cron-reservations.php` for deterministic demo testing.
 
+### Shared Cross-Module Primitives (`INFRA-06.3` — Planned mandatory prerequisite)
+Before implementing `admin-panel`, `schedules-info`, `notifications-comms`, and `profile-settings`, extract reusable low-level primitives:
+- **`AppController` helpers:** `queryEnum()`, `queryDate()`, unified PRG `setFlash()`/`pullFlash()` matching `partials/flash.php`, and `syncAuthenticatedUser(AuthService)`.
+- **`App\Support\CampusClock`:** injectable `Europe/Warsaw` time source (`now()`, `today()`, Mon–Sun week range, date parsing) shared by `RES`, `SCH`, `DashboardService`, CRON, and deterministic PHPUnit tests (`INFRA-08.1`).
+- **`App\Service\CronJobRunner`:** extracts PostgreSQL advisory locking (`pg_try_advisory_lock`) and `cron_runs` bookkeeping from `ReservationCronService` so future CRON jobs (`cleaning_duties` in `NOTIF-03.1`) reuse one idempotent execution harness.
+- **`public/scripts/api-client.js`:** small `defer` vanilla ES6+ Fetch/DOM utility (`window.PortalApi`) centralizing `<meta name="csrf-token">` injection, `{ data, meta }` / `{ error }` envelope parsing, `AbortController`, `aria-busy` toggles, and `textContent`-only DOM builders for `admin-users.js`, `admin-rooms.js`, and `dashboard.js`.
+
 ### Photo Upload Service (`INFRA-07`)
 - `App\Service\UploadService`:
   - Validates upload error code, max file size (e.g., `5 MiB`), real MIME via `finfo_file()` (`image/jpeg`, `image/png`, `image/webp`), image sanity (`getimagesize`), and allowlisted extension mapped from MIME (never trusting client filename/extension).
+  - Supports allowlisted subdirectories (`'rooms'` for `ADM-02.2`, `'reports'` for `SCH-04.1`) via `storeImage(array $file, string $subdirectory): string` and safe path-validated cleanup via `delete(string $relativePath): void` on replacement or DB rollback.
   - Writes `bin2hex(random_bytes(16)) . '.' . $ext` into a mounted uploads directory (`public/uploads/<subdir>/` backed by a named Docker volume `uploads-data` or dedicated storage path with Nginx `location ^~ /uploads/ { location ~ \.php$ { deny all; } }`).
   - Returns only the relative public path (e.g., `/uploads/rooms/<random>.jpg`) to persist in PostgreSQL.
 
