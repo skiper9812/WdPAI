@@ -134,12 +134,13 @@ Routes below are **planned** unless marked `(Exists)` in Section 1. Exact payloa
 ### Reservations & common rooms (SSR + Fetch API)
 | Method | Path | Access | Notes |
 | --- | --- | --- | --- |
-| `GET` | `/reservations` | Authenticated | SSR page shell for common-room catalog & booking UI (`reservations.js`) |
+| `GET` | `/reservations` *(Exists)* | Authenticated | SSR page shell for common-room catalog & booking UI (`reservations.js`) |
 | `GET` | `/rooms/{id}` | Authenticated | SSR room details with photo and upcoming slots |
-| `GET` | `/api/rooms` | Authenticated | JSON list; query params `?dormitory=<code\|id>&category=<slug>&search=<q>` |
-| `GET` | `/api/reservations` | Authenticated | JSON list; query params `?scope=mine\|dorm&date=YYYY-MM-DD&room_id=<id>` |
-| `POST` | `/api/reservations` | Authenticated + CSRF | Create booking inside DB transaction (`201` / `409` / `422`) |
-| `DELETE` | `/api/reservations/{id}` | Owner or Staff (`porter`/`administration`/`admin`) + CSRF | Cancel booking (`204` / `403` / `404`) |
+| `GET` | `/api/rooms` *(Exists)* | Authenticated | JSON list; query params `?dormitory=<code\|id>&category=<slug>&search=<q>&date=YYYY-MM-DD&availability=available\|full\|maintenance` |
+| `GET` | `/api/rooms/{id}` *(Exists)* | Authenticated | JSON room details, computed day slots (`?date=YYYY-MM-DD`), and effective booking rules |
+| `GET` | `/api/reservations` *(Exists)* | Authenticated | JSON list; query params `?scope=mine\|dorm&date=YYYY-MM-DD&room_id=<id>&status=confirmed\|cancelled\|expired\|completed` |
+| `POST` | `/api/reservations` *(Exists)* | Authenticated + CSRF | Create booking inside DB transaction (`201` / `403` / `409` / `422`) |
+| `DELETE` | `/api/reservations/{id}` *(Exists)* | Owner or Staff (`porter`/`administration`/`admin`) + CSRF | Cancel booking (`204` / `403` / `404` / `409`) |
 
 ### Schedules, duties, directory, announcements & maintenance reports (SSR)
 | Method | Path | Access | Notes |

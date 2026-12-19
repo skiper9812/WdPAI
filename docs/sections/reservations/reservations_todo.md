@@ -3,7 +3,7 @@
 Section: `reservations` (`RES`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task completed: RES-02.1 · Branch: `feat/res-01-backend-reservations` (continue or merge via **Create a merge commit** before `RES-03.1`) · Next step: `RES-03.1` (implement `/api/rooms`, `/api/reservations`, `/api/reservations/{id}`, and wire `public/scripts/reservations.js`).
+Task completed: RES-03.1 · Branch: `feat/res-01-backend-reservations` (ready to commit and merge via **Create a merge commit** into `main`) · Next step: `SCH-01` or `RES` follow-up review (`review-and-handoff`).
 
 ## Steps
 
@@ -20,12 +20,17 @@ Task completed: RES-02.1 · Branch: `feat/res-01-backend-reservations` (continue
   - Depends on: RES-01.1
 
 ### RES-03 REST `/api/rooms` & `/api/reservations` + live `reservations.js` wiring
-- [ ] RES-03.1 Implement `/api/rooms`, `/api/reservations` (`GET`/`POST`), and `/api/reservations/{id}` (`DELETE`) with `X-CSRF-Token`, default-deny RBAC (`Authorization::ACTION_RESERVATION_*`), and wire `public/scripts/reservations.js` to live Fetch API endpoints
+- [x] RES-03.1 Implement `/api/rooms`, `/api/reservations` (`GET`/`POST`), and `/api/reservations/{id}` (`DELETE`) with `X-CSRF-Token`, default-deny RBAC (`Authorization::ACTION_RESERVATION_*`), and wire `public/scripts/reservations.js` to live Fetch API endpoints
   - Files: `src/controllers/ReservationController.php`, `src/controllers/ApiReservationController.php`, `public/index.php`, `public/views/reservations.html.php`, `public/scripts/reservations.js`, `docs/contracts/http-contract.md`
   - Done when: `/reservations` loads live DB rooms & availability, books and cancels slots via Fetch API without page reload, and passes `401`/`403`/`409`/`422` checks
   - Depends on: RES-02.1
 
 ## Handoff log
+### 2026-12-19 · RES-03.1
+- Done: Implemented `src/controllers/ApiReservationController.php` (`GET /api/rooms`, `GET /api/rooms/{id}`, `GET /api/reservations`, `POST /api/reservations`, `DELETE /api/reservations/{id}`) registered in `src/Container.php` and `public/index.php` with `X-CSRF-Token` validation and server-side RBAC/ownership checks. Updated `src/controllers/ReservationController.php` and `public/views/reservations.html.php` to render live DB rooms, day tabs, slots, and active user reservations (removing mock catalog/slots), added `.res-my-*` styles to `public/css/reservations.css` and PL/EN keys to `lang/{pl,en}.php`, rewired `public/scripts/reservations.js` to live Fetch API calls using `textContent`/`createElement` only, and updated `docs/contracts/http-contract.md`.
+- Verified: `docker compose exec -T php php -l` passed on all 7 touched PHP files; end-to-end HTTP checks against `http://localhost:8080` verified unauthenticated `401`, student login `303`, `/reservations` `200`, `GET /api/rooms` `200`, `GET /api/rooms/{id}` `200`, missing `X-CSRF-Token` `403`, invalid payload `422`, `POST /api/reservations` `201`, rule limit `422`, `GET /api/reservations?scope=dorm` as student `403`, `GET /api/reservations?scope=mine` `200`, and `DELETE /api/reservations/{id}` `204`.
+- Next conversation needs to know: `RES-01`–`RES-03` are complete on `feat/res-01-backend-reservations`. Commit and merge via **Create a merge commit** before starting the next section.
+
 ### 2026-12-19 · RES-02.1
 - Done: Implemented `src/Model/CommonRoom.php` and `src/Model/Reservation.php`, `src/Repository/CommonRoomRepository.php` (`findAllFiltered`, `findById`, `findByIdForUpdate`, `findByCode`, `findEffectiveRulesForRoom`) and `src/Repository/ReservationRepository.php` (`findById`, `findByIdForUpdate`, `findFiltered`, batch `findConfirmedForRoomsInRange`, `hasOverlappingConfirmedBooking`, `sumUserConfirmedMinutesInRange`, `countUserConfirmedBookingsInRange`, `create`, `cancel`), and `src/Service/ReservationService.php` (live per-day availability computation across `available`/`full`/`maintenance`, `Europe/Warsaw` 08:00–22:00 slot generation, `room_booking_rules` enforcement including `restrict_to_resident_dormitory`, `max_duration_hours`, `max_daily_hours`, `max_weekly_bookings`, `min_advance_minutes`, `max_advance_days`, and `SELECT ... FOR UPDATE` transactional booking/cancellation with `409`/`422` `HttpException` mapping). Registered repositories and service in `src/Container.php` and added PL/EN error keys to `lang/pl.php` and `lang/en.php`.
 - Verified: `php -l` passed on all 8 touched PHP files; live PDO integration check in the `php` container verified `listRooms()` (`47` rooms: `42` available, `2` full, `3` maintenance; `10` DS-4 laundry rooms), cross-dorm laundry `422`, maintenance `409`, max-duration `422`, valid booking creation with 4-digit PIN, overlap conflict `409`, cancellation, and cleanup.
