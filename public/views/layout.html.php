@@ -24,6 +24,9 @@ $assetUrl = static function (string $path): string {
         <link rel="stylesheet" href="<?= $assetUrl($stylesheet) ?>">
     <?php endforeach; ?>
     <script src="<?= $assetUrl('/scripts/theme.js') ?>" defer></script>
+    <?php if (!empty($currentUser)): ?>
+        <script src="<?= $assetUrl('/scripts/nav-menu.js') ?>" defer></script>
+    <?php endif; ?>
     <?php foreach ($scripts ?? [] as $script): ?>
         <script src="<?= $assetUrl($script) ?>" defer></script>
     <?php endforeach; ?>

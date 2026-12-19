@@ -7,6 +7,8 @@ $isFieldInvalid = static function (string $field) use ($hasError, $invalidFields
 };
 $ssoUnavailableTitle = $t('auth.login.sso_unavailable_title');
 $comingSoonLabel = $t('common.coming_soon');
+$activeLocale = (string) ($locale ?? 'pl');
+$escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8');
 ?>
 <div class="logowanie-dark">
   <main id="main-content" class="portal-mieszkaca">
@@ -44,21 +46,48 @@ $comingSoonLabel = $t('common.coming_soon');
         <?php endforeach; ?>
       </section>
 
-      <button
-        id="theme-toggle"
-        class="przelacznik-motywu"
-        type="button"
-        aria-pressed="false"
-        aria-label="<?= htmlspecialchars($t('theme.toggle_aria'), ENT_QUOTES, 'UTF-8') ?>"
-        data-label-light="<?= htmlspecialchars($t('theme.light'), ENT_QUOTES, 'UTF-8') ?>"
-        data-label-dark="<?= htmlspecialchars($t('theme.dark'), ENT_QUOTES, 'UTF-8') ?>"
-        data-aria-to-light="<?= htmlspecialchars($t('theme.switch_to_light'), ENT_QUOTES, 'UTF-8') ?>"
-        data-aria-to-dark="<?= htmlspecialchars($t('theme.switch_to_dark'), ENT_QUOTES, 'UTF-8') ?>"
-      >
-        <span class="ikona-motyw ikona-mask ikona-slonce" aria-hidden="true"></span>
-        <span class="ikona-motyw ikona-mask ikona-ksiezyc" aria-hidden="true"></span>
-        <span class="etykieta-motywu"><?= htmlspecialchars($t('theme.dark'), ENT_QUOTES, 'UTF-8') ?></span>
-      </button>
+      <div class="login-controls-bar">
+        <button
+          id="theme-toggle"
+          class="przelacznik-motywu"
+          type="button"
+          aria-pressed="false"
+          aria-label="<?= htmlspecialchars($t('theme.toggle_aria'), ENT_QUOTES, 'UTF-8') ?>"
+          data-label-light="<?= htmlspecialchars($t('theme.light'), ENT_QUOTES, 'UTF-8') ?>"
+          data-label-dark="<?= htmlspecialchars($t('theme.dark'), ENT_QUOTES, 'UTF-8') ?>"
+          data-aria-to-light="<?= htmlspecialchars($t('theme.switch_to_light'), ENT_QUOTES, 'UTF-8') ?>"
+          data-aria-to-dark="<?= htmlspecialchars($t('theme.switch_to_dark'), ENT_QUOTES, 'UTF-8') ?>"
+        >
+          <span class="ikona-motyw ikona-mask ikona-slonce" aria-hidden="true"></span>
+          <span class="ikona-motyw ikona-mask ikona-ksiezyc" aria-hidden="true"></span>
+          <span class="etykieta-motywu"><?= htmlspecialchars($t('theme.dark'), ENT_QUOTES, 'UTF-8') ?></span>
+        </button>
+
+        <form method="post" action="/locale" class="login-locale-form">
+          <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
+          <input type="hidden" name="redirect_to" value="/login" />
+          <div class="login-locale-switcher" role="group" aria-label="<?= htmlspecialchars($t('locale.switcher_label'), ENT_QUOTES, 'UTF-8') ?>">
+            <button
+              type="submit"
+              name="locale"
+              value="pl"
+              class="login-locale-btn<?= $activeLocale === 'pl' ? ' is-active' : '' ?>"
+              aria-pressed="<?= $activeLocale === 'pl' ? 'true' : 'false' ?>"
+              aria-label="<?= htmlspecialchars('PL — ' . $t('locale.switch_to_pl'), ENT_QUOTES, 'UTF-8') ?>"
+              title="<?= htmlspecialchars($t('locale.switch_to_pl'), ENT_QUOTES, 'UTF-8') ?>"
+            >PL</button>
+            <button
+              type="submit"
+              name="locale"
+              value="en"
+              class="login-locale-btn<?= $activeLocale === 'en' ? ' is-active' : '' ?>"
+              aria-pressed="<?= $activeLocale === 'en' ? 'true' : 'false' ?>"
+              aria-label="<?= htmlspecialchars('EN — ' . $t('locale.switch_to_en'), ENT_QUOTES, 'UTF-8') ?>"
+              title="<?= htmlspecialchars($t('locale.switch_to_en'), ENT_QUOTES, 'UTF-8') ?>"
+            >EN</button>
+          </div>
+        </form>
+      </div>
     </aside>
 
     <section class="logowanie-i-pomoc">
@@ -117,7 +146,7 @@ $comingSoonLabel = $t('common.coming_soon');
         <?php endif; ?>
 
         <form class="dane-kwaterunkowe-2" action="/login" method="post" novalidate>
-          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken ?? '', ENT_QUOTES, 'UTF-8') ?>" />
+          <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
 
           <div class="pole-logowania">
             <div class="etykieta-wiersz">
