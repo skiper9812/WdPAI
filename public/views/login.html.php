@@ -139,6 +139,10 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
           <span class="separator" aria-hidden="true"></span>
         </div>
 
+        <?php if (!empty($flash)) {
+            require __DIR__ . '/partials/flash.php';
+        } ?>
+
         <?php if ($hasError): ?>
           <div id="<?= $errorId ?>" class="login-error" role="alert">
             <?= htmlspecialchars((string) $error, ENT_QUOTES, 'UTF-8') ?>
@@ -252,7 +256,7 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
 
       <footer class="rekrutacja-i-kontakt">
         <p class="tre-7"><?= htmlspecialchars($t('auth.login.not_housed'), ENT_QUOTES, 'UTF-8') ?></p>
-        <a href="#" class="tre-8"><?= htmlspecialchars($t('auth.login.recruitment_cta'), ENT_QUOTES, 'UTF-8') ?></a>
+        <a href="/register" class="tre-8"><?= htmlspecialchars($t('auth.login.recruitment_cta'), ENT_QUOTES, 'UTF-8') ?></a>
         <hr class="separator-2" />
         <div class="dyur-i-portiernia">
           <span class="kontakt-telefoniczny" aria-hidden="true"><span class="ikona-mask ikona-telephone-ring"></span></span>
