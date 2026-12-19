@@ -470,11 +470,17 @@ abstract class AppController
             $this->setNoStoreHeader();
         }
 
+        $defaultCurrentUser = $this->isAuthenticated()
+            ? $this->normalizeUserViewContext($_SESSION['user'])
+            : null;
+
         $viewVariables = array_merge([
             'translator' => $this->translator,
             'locale' => $this->translator->locale(),
             't' => fn (string $key, array $params = []): string => $this->translator->trans($key, $params),
             'csrfToken' => $this->csrfToken(),
+            'currentPath' => $this->requestPath(),
+            'currentUser' => $defaultCurrentUser,
         ], $variables);
 
         extract($viewVariables, EXTR_SKIP);
@@ -489,6 +495,71 @@ abstract class AppController
         }
 
         require $layoutPath;
+    }
+
+    /**
+     * Normalize raw session or model user data into localized, view-safe metadata.
+     *
+     * @param array<string, mixed> $rawUser
+     * @return array<string, mixed>
+     */
+    protected function normalizeUserViewContext(array $rawUser): array
+    {
+        $fullName = trim((string) ($rawUser['full_name'] ?? ''));
+        if ($fullName === '') {
+            $fullName = $this->trans('user.unknown');
+        }
+
+        $nameParts = preg_split('/\s+/u', $fullName, 2, PREG_SPLIT_NO_EMPTY);
+        $firstName = (is_array($nameParts) && isset($nameParts[0])) ? $nameParts[0] : $fullName;
+
+        $dormitoryCode = trim((string) ($rawUser['dormitory_code'] ?? ''));
+        $dormitoryName = trim((string) ($rawUser['dormitory_name'] ?? ''));
+        $dormitoryLabel = trim($dormitoryCode . ' ' . $dormitoryName);
+        $dormitoryCampus = trim((string) ($rawUser['dormitory_campus'] ?? ''));
+        if ($dormitoryCampus === '') {
+            $dormitoryCampus = 'Czyżyny';
+        }
+
+        $roomNumber = isset($rawUser['room_number']) && is_string($rawUser['room_number'])
+            ? trim($rawUser['room_number'])
+            : '';
+
+        $roomLabel = '';
+        if ($roomNumber !== '') {
+            $roomLabel = preg_match('/^\d/', $roomNumber) === 1
+                ? $this->trans('user.room_prefix', ['room' => $roomNumber])
+                : $roomNumber;
+        }
+
+        $locationLabel = $roomLabel !== '' && $dormitoryLabel !== ''
+            ? $roomLabel . ' • ' . $dormitoryLabel
+            : ($dormitoryLabel !== '' ? $dormitoryLabel : $roomLabel);
+
+        $role = (string) ($rawUser['role'] ?? 'student');
+        $roleKey = in_array($role, ['student', 'porter', 'administration', 'admin'], true)
+            ? $role
+            : 'student';
+
+        return [
+            'id' => isset($rawUser['id']) ? (int) $rawUser['id'] : 0,
+            'identifier' => trim((string) ($rawUser['identifier'] ?? '')),
+            'full_name' => $fullName,
+            'first_name' => $firstName,
+            'room_number' => $roomNumber !== '' ? $roomNumber : null,
+            'room_label' => $roomLabel,
+            'role' => $role,
+            'role_label' => $this->trans('role.' . $roleKey),
+            'status_badge' => $this->trans('greeting.status_' . $roleKey),
+            'is_staff' => in_array($role, ['porter', 'administration', 'admin'], true),
+            'can_access_admin_panel' => in_array($role, ['administration', 'admin'], true),
+            'dormitory_id' => isset($rawUser['dormitory_id']) ? (int) $rawUser['dormitory_id'] : 0,
+            'dormitory_code' => $dormitoryCode,
+            'dormitory_name' => $dormitoryName,
+            'dormitory_label' => $dormitoryLabel,
+            'dormitory_campus' => $dormitoryCampus,
+            'location_label' => $locationLabel,
+        ];
     }
 
     private function emitSafeHeader(string $name, string $value): void

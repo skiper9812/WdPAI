@@ -90,11 +90,14 @@ final class User
     {
         $dormLabel = $this->dormitoryCode . ' ' . $this->dormitoryName;
 
-        if ($this->roomNumber === null || $this->roomNumber === '') {
+        if ($this->roomNumber === null || trim($this->roomNumber) === '') {
             return $dormLabel;
         }
 
-        return 'Pokój ' . $this->roomNumber . ' • ' . $dormLabel;
+        $room = trim($this->roomNumber);
+        $roomLabel = preg_match('/^\d/', $room) === 1 ? 'Pokój ' . $room : $room;
+
+        return $roomLabel . ' • ' . $dormLabel;
     }
 
     /**
@@ -106,12 +109,14 @@ final class User
     {
         return [
             'id' => $this->id,
+            'identifier' => $this->identifier,
             'full_name' => $this->fullName,
             'room_number' => $this->roomNumber,
             'role' => $this->role,
             'dormitory_id' => $this->dormitoryId,
             'dormitory_code' => $this->dormitoryCode,
             'dormitory_name' => $this->dormitoryName,
+            'dormitory_campus' => $this->dormitoryCampus,
             'location_label' => $this->locationLabel(),
         ];
     }

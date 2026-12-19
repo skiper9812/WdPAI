@@ -53,6 +53,7 @@ final class Container
         $container->singleton(
             DashboardController::class,
             static fn (self $c): DashboardController => new DashboardController(
+                $c->get(UserRepository::class),
                 $c->get(Translator::class),
             ),
         );
