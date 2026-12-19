@@ -25,8 +25,22 @@ return [
 
     // Common UI labels
     'common.back_home' => 'Wróć na stronę główną',
+    'common.sign_in' => 'Przejdź do logowania',
     'common.required' => 'Wymagane',
     'common.coming_soon' => 'Wkrótce',
+
+    // Flash alerts & shared UI states
+    'flash.region_label' => 'Powiadomienia systemowe',
+    'flash.type_success' => 'Sukces',
+    'flash.type_error' => 'Błąd',
+    'flash.type_warning' => 'Uwaga',
+    'flash.type_info' => 'Informacja',
+    'state.loading' => 'Ładowanie danych...',
+    'state.empty_title' => 'Brak danych do wyświetlenia',
+    'state.empty_message' => 'Obecnie nie ma żadnych pozycji spełniających wybrane kryteria.',
+    'state.error_title' => 'Nie udało się wczytać danych',
+    'state.error_message' => 'Wystąpił błąd podczas pobierania danych. Spróbuj ponownie.',
+    'state.retry' => 'Spróbuj ponownie',
 
     // HTTP & REST /api/* errors
     'error.heading_400' => 'Nieprawidłowe żądanie',
@@ -52,10 +66,12 @@ return [
     'error.payload_too_large' => 'Treść żądania przekracza maksymalny dozwolony rozmiar.',
     'error.unauthenticated' => 'Wymagane jest zalogowanie.',
     'error.forbidden' => 'Brak uprawnień do wykonania tej operacji.',
+    'error.forbidden_hint' => 'Jeśli uważasz, że to błąd, skontaktuj się z administracją domu studenckiego.',
     'error.account_blocked' => 'Konto zostało zablokowane. Skontaktuj się z administracją domu studenckiego.',
     'error.csrf_invalid' => 'Nieprawidłowy lub brakujący token CSRF.',
     'error.not_found' => 'Nie znaleziono żądanego zasobu.',
     'error.not_found_page' => 'Taka strona nie istnieje.',
+    'error.not_found_hint' => 'Sprawdź adres URL lub wróć na stronę główną portalu.',
     'error.method_not_allowed' => 'Metoda HTTP jest niedozwolona dla tej ścieżki.',
     'error.conflict' => 'Żądanie koliduje z aktualnym stanem zasobu.',
     'error.validation_failed' => 'Dane żądania nie przeszły walidacji.',

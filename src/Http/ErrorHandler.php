@@ -34,7 +34,7 @@ final class ErrorHandler
         $isApi = Routing::isApiPath($path);
 
         if ($exception instanceof HttpException) {
-            $this->handleHttpException($exception, $isApi, $isHead);
+            $this->handleHttpException($exception, $method, $path, $isApi, $isHead);
 
             return;
         }
@@ -75,8 +75,13 @@ final class ErrorHandler
         }
     }
 
-    private function handleHttpException(HttpException $exception, bool $isApi, bool $isHead): void
-    {
+    private function handleHttpException(
+        HttpException $exception,
+        string $method,
+        string $path,
+        bool $isApi,
+        bool $isHead,
+    ): void {
         if (!headers_sent()) {
             foreach ($exception->headers as $name => $value) {
                 $this->emitSafeHeader($name, $value);
@@ -117,11 +122,23 @@ final class ErrorHandler
 
         if ($exception->statusCode === 404) {
             try {
+                $this->defaultController->setRequestContext($method, $path, []);
                 $this->defaultController->notFound();
 
                 return;
             } catch (Throwable $renderError) {
                 $this->logUnexpectedException($renderError, 'RENDER', '/404');
+            }
+        }
+
+        if ($exception->statusCode === 403) {
+            try {
+                $this->defaultController->setRequestContext($method, $path, []);
+                $this->defaultController->forbidden($resolvedMessage);
+
+                return;
+            } catch (Throwable $renderError) {
+                $this->logUnexpectedException($renderError, 'RENDER', '/403');
             }
         }
 

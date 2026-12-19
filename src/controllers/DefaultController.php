@@ -19,6 +19,18 @@ final class DefaultController extends AppController
         ]);
     }
 
+    public function forbidden(?string $message = null): void
+    {
+        if (!headers_sent()) {
+            http_response_code(403);
+        }
+
+        $this->render('forbidden', [
+            'pageTitle' => $this->trans('error.heading_403'),
+            'errorMessage' => $message,
+        ]);
+    }
+
     public function renderFallbackError(int $statusCode, string $heading, string $message): void
     {
         if (!headers_sent()) {
