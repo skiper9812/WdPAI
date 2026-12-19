@@ -7,25 +7,30 @@
   let initialRooms = [];
   let initialDetails = null;
   let initialMyReservations = [];
+  let initialDormReservations = [];
   let i18n = {};
   try {
     initialRooms = JSON.parse(root.dataset.rooms || '[]');
     initialDetails = JSON.parse(root.dataset.initialDetails || 'null');
     initialMyReservations = JSON.parse(root.dataset.myReservations || '[]');
+    initialDormReservations = JSON.parse(root.dataset.dormReservations || '[]');
     i18n = JSON.parse(root.dataset.i18n || '{}');
   } catch {
     return;
   }
 
+  const canBook = root.dataset.canBook !== '0';
+  const canManageDorm = root.dataset.canManageDorm === '1';
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
   const csrfToken = csrfMeta ? (csrfMeta.getAttribute('content') || '') : '';
+  const docLang = document.documentElement.lang || undefined;
 
   const dormButtons = Array.from(document.querySelectorAll('[data-dorm-filter]'));
   const categoryButtons = Array.from(document.querySelectorAll('[data-category-filter]'));
   const dayTabs = Array.from(document.querySelectorAll('[data-day-id]'));
   const nextDayButton = document.getElementById('res-day-next');
   const slotsGrid = document.getElementById('res-slots-grid');
-  const jumpButtons = Array.from(document.querySelectorAll('[data-jump-room]'));
+  const loadingIndicator = document.getElementById('res-loading-indicator');
 
   const roomImage = document.getElementById('res-room-image');
   const roomNumber = document.getElementById('res-room-number');
@@ -35,6 +40,8 @@
   const roomTitle = document.getElementById('res-room-title');
   const roomDesc = document.getElementById('res-room-desc');
   const roomCapacity = document.getElementById('res-room-capacity');
+  const roomDuration = document.getElementById('res-room-duration');
+  const rulesList = document.getElementById('res-rules-list');
   const roomCard = document.getElementById('res-room-card');
   const scheduleCard = document.getElementById('res-schedule-card');
   const matchingRoomsSection = document.getElementById('res-matching-rooms');
@@ -43,6 +50,8 @@
   const emptyStateCard = document.getElementById('res-empty-state');
   const resetFiltersButton = document.getElementById('res-reset-filters-btn');
   const myReservationsList = document.getElementById('res-my-reservations-list');
+  const scopeTabs = Array.from(document.querySelectorAll('[data-res-scope]'));
+  const liveGrid = document.getElementById('res-live-grid');
 
   const summaryDorm = document.getElementById('res-summary-dorm');
   const summaryRoom = document.getElementById('res-summary-room');
@@ -60,17 +69,40 @@
   let activeCategoryId = root.dataset.defaultCategory || 'all';
   let activeDate = root.dataset.activeDate || '';
   let activeDayIndex = 0;
+  let activeResScope = root.dataset.defaultScope || 'mine';
   let roomsCache = Array.isArray(initialRooms) ? initialRooms : [];
+  let campusRoomsCache = [...roomsCache];
   let activeRoom = initialDetails && initialDetails.room ? initialDetails.room : (roomsCache[0] || null);
   let currentSlots = initialDetails && Array.isArray(initialDetails.slots) ? initialDetails.slots : [];
   let selectedSlot = null;
   let myReservations = Array.isArray(initialMyReservations) ? initialMyReservations : [];
+  let dormReservations = Array.isArray(initialDormReservations) ? initialDormReservations : [];
+  let roomsAbortController = null;
+  let detailsAbortController = null;
 
   const getRoomStatus = (room) => room.availability || room.availability_status || 'available';
 
   const sortRoomsByAvailability = (rooms) => {
     const rank = { available: 0, full: 1, maintenance: 2 };
     return [...rooms].sort((a, b) => (rank[getRoomStatus(a)] ?? 0) - (rank[getRoomStatus(b)] ?? 0));
+  };
+
+  const setLoadingState = (isLoading, label = '') => {
+    if (slotsGrid) {
+      slotsGrid.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+    }
+    if (matchingRoomsGrid) {
+      matchingRoomsGrid.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+    }
+    if (loadingIndicator) {
+      if (isLoading && label) {
+        loadingIndicator.textContent = label;
+        loadingIndicator.hidden = false;
+      } else {
+        loadingIndicator.hidden = true;
+        loadingIndicator.textContent = '';
+      }
+    }
   };
 
   const showFeedback = (type, message) => {
@@ -158,13 +190,37 @@
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
       return `${startsAt} – ${endsAt}`;
     }
-    const datePart = startDate.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const startPart = startDate.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-    const endPart = endDate.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const datePart = startDate.toLocaleDateString(docLang, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const startPart = startDate.toLocaleTimeString(docLang, { hour: '2-digit', minute: '2-digit' });
+    const endPart = endDate.toLocaleTimeString(docLang, { hour: '2-digit', minute: '2-digit' });
     return `${datePart} • ${startPart} – ${endPart}`;
   };
 
-  const renderRoom = (room) => {
+  const renderRules = (rules) => {
+    if (!rulesList) {
+      return;
+    }
+    const entries = rules && typeof rules === 'object' ? Object.values(rules) : [];
+    const items = entries
+      .map((entry) => (entry && entry.description ? String(entry.description).trim() : ''))
+      .filter((desc) => desc !== '');
+
+    const fragment = document.createDocumentFragment();
+    if (items.length === 0) {
+      const li = document.createElement('li');
+      li.textContent = i18n.rulesEmpty || 'No additional limits.';
+      fragment.appendChild(li);
+    } else {
+      items.forEach((desc) => {
+        const li = document.createElement('li');
+        li.textContent = desc;
+        fragment.appendChild(li);
+      });
+    }
+    rulesList.replaceChildren(fragment);
+  };
+
+  const renderRoom = (room, rules = null) => {
     activeRoom = room;
     const dormLabel = `${room.dormitory_code} ${room.dormitory_name}`.trim();
     const shortRoom = `${room.name} (${room.room_number})`;
@@ -193,6 +249,12 @@
     }
     if (roomCapacity) {
       roomCapacity.textContent = (i18n.capacityTpl || 'Capacity: max :max').replace(':max', String(room.capacity));
+    }
+    if (roomDuration) {
+      roomDuration.textContent = (i18n.slotDurationTpl || 'Slot: :minutes min').replace(':minutes', String(room.slot_minutes || 120));
+    }
+    if (rules !== null) {
+      renderRules(rules);
     }
     if (summaryDorm) {
       summaryDorm.textContent = dormLabel;
@@ -234,8 +296,10 @@
       ? currentSlots.find((s) => s.starts_at === selectedSlot.starts_at && s.status === 'available')
       : null;
 
-    if (!stillAvailable) {
+    if (!stillAvailable && canBook) {
       selectedSlot = currentSlots.find((s) => s.status === 'available') || null;
+    } else if (!canBook) {
+      selectedSlot = null;
     } else {
       selectedSlot = stillAvailable;
     }
@@ -244,7 +308,7 @@
 
     currentSlots.forEach((slot) => {
       const rawStatus = slot.status || 'available';
-      const isSelected = Boolean(selectedSlot && selectedSlot.starts_at === slot.starts_at && rawStatus === 'available');
+      const isSelected = Boolean(canBook && selectedSlot && selectedSlot.starts_at === slot.starts_at && rawStatus === 'available');
       let uiState = 'available';
       if (rawStatus === 'booked') {
         uiState = 'occupied';
@@ -254,7 +318,7 @@
         uiState = 'selected';
       }
 
-      const isDisabled = uiState === 'occupied' || uiState === 'maintenance';
+      const isDisabled = !canBook || uiState === 'occupied' || uiState === 'maintenance';
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -406,7 +470,11 @@
           : (i18n.roomStatusFull || 'Fully booked');
       } else {
         option.addEventListener('click', () => {
-          loadRoomDetails(room.id, activeDate).catch((err) => showFeedback('error', err.message));
+          loadRoomDetails(room.id, activeDate).catch((err) => {
+            if (err.name !== 'AbortError') {
+              showFeedback('error', err.message);
+            }
+          });
           clearFeedback();
         });
       }
@@ -417,22 +485,138 @@
     matchingRoomsGrid.replaceChildren(fragment);
   };
 
-  const renderMyReservations = (items) => {
-    myReservations = Array.isArray(items) ? items : [];
+  const renderLiveSpotlight = (rooms) => {
+    if (!liveGrid) {
+      return;
+    }
+
+    const candidates = Array.isArray(rooms) ? rooms : [];
+    const preferredCodes = ['ds2-billiards', 'ds3-boardgames', 'ds4-laundry-1', 'ds1-cinema', 'ds4-tabletennis'];
+    const picked = [];
+    const seenIds = new Set();
+
+    preferredCodes.forEach((code) => {
+      if (picked.length >= 3) {
+        return;
+      }
+      const match = candidates.find((r) => r.code === code);
+      if (match && !seenIds.has(match.id)) {
+        picked.push(match);
+        seenIds.add(match.id);
+      }
+    });
+
+    candidates.forEach((room) => {
+      if (picked.length >= 3) {
+        return;
+      }
+      if (!seenIds.has(room.id)) {
+        picked.push(room);
+        seenIds.add(room.id);
+      }
+    });
+
+    const fragment = document.createDocumentFragment();
+    picked.forEach((room, index) => {
+      const card = document.createElement('article');
+      card.className = 'res-live-card';
+
+      const top = document.createElement('div');
+      top.className = 'res-live-card-top';
+
+      const locPill = document.createElement('span');
+      locPill.className = 'res-pill res-pill--info';
+      locPill.textContent = `${room.dormitory_code} ${room.dormitory_name} • ${room.room_number}`.trim();
+
+      const status = getRoomStatus(room);
+      const statusPill = document.createElement('span');
+      if (status === 'available') {
+        statusPill.className = 'res-pill res-pill--success';
+        const free = room.free_slots_count ?? 0;
+        const total = room.total_slots_count ?? 0;
+        statusPill.textContent = `● ${(i18n.freeSlotsTpl || 'Free: :free/:total')
+          .replace(':free', String(free))
+          .replace(':total', String(total))}`;
+      } else if (status === 'maintenance') {
+        statusPill.className = 'res-pill res-pill--warning';
+        statusPill.textContent = `● ${i18n.roomStatusMaintenance || 'Maintenance'}`;
+      } else {
+        statusPill.className = 'res-pill res-pill--warning';
+        statusPill.textContent = `● ${i18n.noFreeSlotsBadge || 'Full'}`;
+      }
+
+      top.append(locPill, statusPill);
+
+      const title = document.createElement('h3');
+      title.className = 'res-live-card-title';
+      title.textContent = room.name;
+
+      const catLabels = i18n.catLabels || {};
+      const catLabel = catLabels[room.category] || room.category;
+      const desc = document.createElement('p');
+      desc.className = 'res-live-card-desc';
+      desc.textContent = (i18n.liveDynamicDescTpl || ':category • Max :capacity • :minutes min')
+        .replace(':category', catLabel)
+        .replace(':capacity', String(room.capacity))
+        .replace(':minutes', String(room.slot_minutes || 120));
+
+      const divider = document.createElement('div');
+      divider.className = 'res-divider';
+      divider.setAttribute('aria-hidden', 'true');
+
+      const footer = document.createElement('div');
+      footer.className = 'res-live-card-footer';
+
+      const note = document.createElement('span');
+      note.className = 'res-live-card-note';
+      note.textContent = i18n.liveDynamicFooter || 'Open schedule';
+
+      const cta = document.createElement('button');
+      cta.type = 'button';
+      cta.className = index === 2 ? 'res-live-cta res-live-cta--crimson' : 'res-live-cta';
+      cta.textContent = i18n.liveDynamicCta || 'View schedule';
+      cta.addEventListener('click', () => {
+        activeDormId = room.dormitory_code;
+        activeCategoryId = room.category;
+        setActiveButton(dormButtons, 'data-dorm-filter', activeDormId, 'aria-pressed');
+        setActiveButton(categoryButtons, 'data-category-filter', activeCategoryId, 'aria-pressed');
+        fetchFilteredRooms(room.id).then(() => {
+          if (roomCard) {
+            roomCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }).catch((err) => {
+          if (err.name !== 'AbortError') {
+            showFeedback('error', err.message);
+          }
+        });
+      });
+
+      footer.append(note, cta);
+      card.append(top, title, desc, divider, footer);
+      fragment.appendChild(card);
+    });
+
+    liveGrid.replaceChildren(fragment);
+  };
+
+  const renderReservationsList = () => {
     if (!myReservationsList) {
       return;
     }
 
-    if (myReservations.length === 0) {
+    const items = activeResScope === 'dorm' ? dormReservations : myReservations;
+    if (items.length === 0) {
       const emptyP = document.createElement('p');
       emptyP.className = 'res-my-empty';
-      emptyP.textContent = i18n.mySectionEmpty || 'No active reservations.';
+      emptyP.textContent = activeResScope === 'dorm'
+        ? (i18n.dormSectionEmpty || 'No active dormitory reservations.')
+        : (i18n.mySectionEmpty || 'No active reservations.');
       myReservationsList.replaceChildren(emptyP);
       return;
     }
 
     const fragment = document.createDocumentFragment();
-    myReservations.forEach((item) => {
+    items.forEach((item) => {
       const card = document.createElement('article');
       card.className = 'res-my-card';
 
@@ -456,6 +640,13 @@
       timeLine.textContent = formatReservationWindow(item.starts_at, item.ends_at);
       meta.appendChild(timeLine);
 
+      if (activeResScope === 'dorm' && item.user_full_name) {
+        const residentLine = document.createElement('span');
+        const roomSuffix = item.user_room_number ? ` (${item.user_room_number})` : '';
+        residentLine.textContent = `${item.user_full_name}${roomSuffix}`;
+        meta.appendChild(residentLine);
+      }
+
       if (item.notes) {
         const notesLine = document.createElement('span');
         notesLine.textContent = item.notes;
@@ -478,10 +669,8 @@
         try {
           await apiFetch(`/api/reservations/${item.id}`, { method: 'DELETE' });
           showFeedback('success', i18n.cancelSuccess || 'Reservation cancelled.');
-          await refreshMyReservations();
-          if (activeRoom && activeRoom.id === item.room_id) {
-            await loadRoomDetails(activeRoom.id, activeDate);
-          }
+          await refreshReservations();
+          await fetchFilteredRooms(activeRoom ? activeRoom.id : null);
         } catch (err) {
           cancelBtn.disabled = false;
           showFeedback('error', err.message || i18n.errorNetwork || 'Error');
@@ -496,20 +685,44 @@
     myReservationsList.replaceChildren(fragment);
   };
 
-  const refreshMyReservations = async () => {
-    const res = await apiFetch('/api/reservations?scope=mine');
-    renderMyReservations(res.data || []);
+  const refreshReservations = async () => {
+    const tasks = [
+      apiFetch('/api/reservations?scope=mine').then((res) => {
+        myReservations = res.data || [];
+      }),
+    ];
+    if (canManageDorm) {
+      tasks.push(
+        apiFetch('/api/reservations?scope=dorm').then((res) => {
+          dormReservations = res.data || [];
+        }),
+      );
+    }
+    await Promise.all(tasks);
+    renderReservationsList();
   };
 
   const loadRoomDetails = async (roomId, date) => {
-    const res = await apiFetch(`/api/rooms/${roomId}?date=${encodeURIComponent(date)}`);
-    if (!res.data || !res.data.room) {
-      return;
+    if (detailsAbortController) {
+      detailsAbortController.abort();
     }
-    renderRoom(res.data.room);
-    renderSlots(res.data.slots || []);
-    const sorted = sortRoomsByAvailability(roomsCache);
-    renderMatchingRooms(sorted);
+    detailsAbortController = new AbortController();
+    setLoadingState(true, i18n.loadingSlots || 'Loading...');
+
+    try {
+      const res = await apiFetch(`/api/rooms/${roomId}?date=${encodeURIComponent(date)}`, {
+        signal: detailsAbortController.signal,
+      });
+      if (!res.data || !res.data.room) {
+        return;
+      }
+      renderRoom(res.data.room, res.data.rules || {});
+      renderSlots(res.data.slots || []);
+      const sorted = sortRoomsByAvailability(roomsCache);
+      renderMatchingRooms(sorted);
+    } finally {
+      setLoadingState(false);
+    }
   };
 
   const applyRoomsCatalog = async (rooms, preferredRoomId = null) => {
@@ -571,19 +784,47 @@
   };
 
   const fetchFilteredRooms = async (preferredRoomId = null) => {
-    const params = new URLSearchParams();
-    if (activeDormId && activeDormId !== 'all') {
-      params.set('dormitory', activeDormId);
+    if (roomsAbortController) {
+      roomsAbortController.abort();
     }
-    if (activeCategoryId && activeCategoryId !== 'all') {
-      params.set('category', activeCategoryId);
-    }
-    if (activeDate) {
-      params.set('date', activeDate);
-    }
+    roomsAbortController = new AbortController();
+    setLoadingState(true, i18n.loadingRooms || 'Loading...');
 
-    const res = await apiFetch(`/api/rooms?${params.toString()}`);
-    await applyRoomsCatalog(res.data || [], preferredRoomId);
+    try {
+      const params = new URLSearchParams();
+      if (activeDormId && activeDormId !== 'all') {
+        params.set('dormitory', activeDormId);
+      }
+      if (activeCategoryId && activeCategoryId !== 'all') {
+        params.set('category', activeCategoryId);
+      }
+      if (activeDate) {
+        params.set('date', activeDate);
+      }
+
+      const res = await apiFetch(`/api/rooms?${params.toString()}`, {
+        signal: roomsAbortController.signal,
+      });
+      const fetchedRooms = res.data || [];
+
+      if (activeDormId === 'all' && activeCategoryId === 'all') {
+        campusRoomsCache = fetchedRooms;
+        renderLiveSpotlight(campusRoomsCache);
+      } else {
+        apiFetch(`/api/rooms?date=${encodeURIComponent(activeDate)}`)
+          .then((allRes) => {
+            if (Array.isArray(allRes.data)) {
+              campusRoomsCache = allRes.data;
+              renderLiveSpotlight(campusRoomsCache);
+            }
+          })
+          .catch(() => {});
+      }
+
+      await applyRoomsCatalog(fetchedRooms, preferredRoomId);
+    } finally {
+      setLoadingState(false);
+    }
   };
 
   dormButtons.forEach((btn) => {
@@ -591,7 +832,11 @@
       activeDormId = btn.dataset.dormFilter || 'all';
       setActiveButton(dormButtons, 'data-dorm-filter', activeDormId, 'aria-pressed');
       clearFeedback();
-      fetchFilteredRooms().catch((err) => showFeedback('error', err.message));
+      fetchFilteredRooms().catch((err) => {
+        if (err.name !== 'AbortError') {
+          showFeedback('error', err.message);
+        }
+      });
     });
   });
 
@@ -600,7 +845,11 @@
       activeCategoryId = btn.dataset.categoryFilter || 'all';
       setActiveButton(categoryButtons, 'data-category-filter', activeCategoryId, 'aria-pressed');
       clearFeedback();
-      fetchFilteredRooms().catch((err) => showFeedback('error', err.message));
+      fetchFilteredRooms().catch((err) => {
+        if (err.name !== 'AbortError') {
+          showFeedback('error', err.message);
+        }
+      });
     });
   });
 
@@ -609,7 +858,11 @@
       activeCategoryId = 'all';
       setActiveButton(categoryButtons, 'data-category-filter', 'all', 'aria-pressed');
       clearFeedback();
-      fetchFilteredRooms().catch((err) => showFeedback('error', err.message));
+      fetchFilteredRooms().catch((err) => {
+        if (err.name !== 'AbortError') {
+          showFeedback('error', err.message);
+        }
+      });
     });
   }
 
@@ -619,7 +872,11 @@
       activeDate = tab.dataset.dayDate || activeDate;
       setActiveButton(dayTabs, 'data-day-id', tab.dataset.dayId || '', 'aria-selected');
       clearFeedback();
-      fetchFilteredRooms(activeRoom ? activeRoom.id : null).catch((err) => showFeedback('error', err.message));
+      fetchFilteredRooms(activeRoom ? activeRoom.id : null).catch((err) => {
+        if (err.name !== 'AbortError') {
+          showFeedback('error', err.message);
+        }
+      });
     });
   });
 
@@ -630,34 +887,28 @@
       activeDate = nextTab.dataset.dayDate || activeDate;
       setActiveButton(dayTabs, 'data-day-id', nextTab.dataset.dayId || '', 'aria-selected');
       clearFeedback();
-      fetchFilteredRooms(activeRoom ? activeRoom.id : null).catch((err) => showFeedback('error', err.message));
+      fetchFilteredRooms(activeRoom ? activeRoom.id : null).catch((err) => {
+        if (err.name !== 'AbortError') {
+          showFeedback('error', err.message);
+        }
+      });
     });
   }
 
-  jumpButtons.forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const targetCode = btn.dataset.jumpRoom || '';
-      if (!targetCode) {
+  scopeTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const nextScope = tab.dataset.resScope || 'mine';
+      if (nextScope === activeResScope) {
         return;
       }
-      try {
-        const res = await apiFetch(`/api/rooms?date=${encodeURIComponent(activeDate)}`);
-        const allRooms = Array.isArray(res.data) ? res.data : [];
-        const target = allRooms.find((r) => r.code === targetCode);
-        if (!target) {
-          return;
+      activeResScope = nextScope;
+      setActiveButton(scopeTabs, 'data-res-scope', activeResScope, 'aria-selected');
+      renderReservationsList();
+      refreshReservations().catch((err) => {
+        if (err.name !== 'AbortError') {
+          showFeedback('error', err.message || i18n.errorNetwork || 'Request failed.');
         }
-        activeDormId = target.dormitory_code;
-        activeCategoryId = target.category;
-        setActiveButton(dormButtons, 'data-dorm-filter', activeDormId, 'aria-pressed');
-        setActiveButton(categoryButtons, 'data-category-filter', activeCategoryId, 'aria-pressed');
-        await fetchFilteredRooms(target.id);
-        if (roomCard) {
-          roomCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      } catch (err) {
-        showFeedback('error', err.message);
-      }
+      });
     });
   });
 
@@ -675,6 +926,9 @@
   if (confirmForm) {
     confirmForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (!canBook) {
+        return;
+      }
 
       if (!activeRoom || !selectedSlot) {
         showFeedback('error', i18n.errSelectSlot || 'Please select a slot.');
@@ -718,8 +972,8 @@
         }
 
         selectedSlot = null;
-        await loadRoomDetails(activeRoom.id, activeDate);
-        await refreshMyReservations();
+        await refreshReservations();
+        await fetchFilteredRooms(activeRoom.id);
         showFeedback('success', msg);
       } catch (err) {
         showFeedback('error', err.message || i18n.errorNetwork || 'Booking failed.');
@@ -727,7 +981,7 @@
           loadRoomDetails(activeRoom.id, activeDate).catch(() => {});
         }
       } finally {
-        if (submitButton) {
+        if (submitButton && canBook) {
           submitButton.disabled = false;
         }
       }
@@ -741,7 +995,9 @@
         && (activeCategoryId === 'all' || r.category === activeCategoryId),
     ),
   );
+  roomsCache = initialFiltered;
   renderMatchingRooms(initialFiltered);
   renderSlots(currentSlots);
-  renderMyReservations(myReservations);
+  renderReservationsList();
+  renderLiveSpotlight(campusRoomsCache);
 })();
