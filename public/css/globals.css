@@ -558,6 +558,91 @@ body.light-mode .ikona-ksiezyc {
   width: 100%;
 }
 
+.status-card-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+  margin-top: 4px;
+}
+
+.status-card-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.status-card-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.status-card-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-input);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.status-card-input:focus-visible {
+  outline: 2px solid var(--accent-crimson-solid);
+  outline-offset: 2px;
+}
+
+.status-card-input.is-invalid {
+  border-color: var(--status-error-border);
+}
+
+.status-card-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.status-card-input--password {
+  padding-right: 42px;
+}
+
+.status-card-eye-btn {
+  position: absolute;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.status-card-eye-btn:hover {
+  color: var(--text-primary);
+}
+
+.status-card-eye-btn:focus-visible {
+  outline: 2px solid var(--accent-crimson-solid);
+  outline-offset: 2px;
+}
+
+.status-card-alert {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: var(--status-error-bg);
+  border: 1px solid var(--status-error-border);
+  color: var(--status-error-text);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+}
+
 .status-page-footer {
   padding: 18px 20px;
   text-align: center;
