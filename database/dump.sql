@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict XwBKwDA6rC2sHnz5R6kMdUY7nxpyv7LtK6ozINP14l9I4xe4qi1FbuYLxw3FFTJ
+\restrict ocdWa3BjXoiOx8FYmv5MeifkE6uvq6cQasAuC8nN5nAlQ4QH6k3GGsXxkf2wL8f
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -20,7 +20,11 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_dormitory_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_blocked_by_fkey;
+DROP TRIGGER IF EXISTS trg_users_set_updated_at ON public.users;
+DROP INDEX IF EXISTS public.idx_users_is_blocked;
 DROP INDEX IF EXISTS public.idx_users_dormitory_id;
+DROP INDEX IF EXISTS public.idx_users_blocked_by;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_pkey;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_email_key;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_dormitory_id_identifier_key;
@@ -34,6 +38,21 @@ DROP TABLE IF EXISTS public.users;
 DROP TABLE IF EXISTS public.schema_migrations;
 DROP SEQUENCE IF EXISTS public.dormitories_id_seq;
 DROP TABLE IF EXISTS public.dormitories;
+DROP FUNCTION IF EXISTS public.set_updated_at();
+--
+-- Name: set_updated_at(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_updated_at() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    NEW.updated_at := CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$;
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -97,6 +116,13 @@ CREATE TABLE public.users (
     room_number character varying(20),
     role character varying(20) DEFAULT 'student'::character varying NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    is_blocked boolean DEFAULT false NOT NULL,
+    blocked_at timestamp with time zone,
+    blocked_by bigint,
+    blocked_reason character varying(255),
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT chk_users_blocked_by_not_self CHECK (((blocked_by IS NULL) OR (blocked_by <> id))),
+    CONSTRAINT chk_users_blocked_reason_nonempty CHECK (((blocked_reason IS NULL) OR (btrim((blocked_reason)::text) <> ''::text))),
     CONSTRAINT users_role_check CHECK (((role)::text = ANY ((ARRAY['student'::character varying, 'porter'::character varying, 'administration'::character varying, 'admin'::character varying])::text[])))
 );
 
@@ -153,6 +179,7 @@ COPY public.dormitories (id, code, name, campus, address, description, created_a
 COPY public.schema_migrations (version, applied_at) FROM stdin;
 0001_init_dormitories.sql	2026-12-19 12:41:32.364681+00
 0002_init_users.sql	2026-12-19 12:41:32.37299+00
+0003_users_blocking.sql	2026-12-19 13:08:04.464356+00
 \.
 
 
@@ -160,11 +187,11 @@ COPY public.schema_migrations (version, applied_at) FROM stdin;
 -- Data for Name: users; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.users (id, dormitory_id, identifier, email, password_hash, full_name, room_number, role, created_at) FROM stdin;
-1	4	123456	piotr.katniak@student.pk.edu.pl	$2y$10$ApmfOVVotRZHCPgedwayee9jUERHOqvsfoR2w4YVXS8zbDLBqYiLm	Piotr Kątniak	330	student	2026-12-14 14:35:03.789764+00
-2	4	portier1	portiernia.ds4@pk.edu.pl	$2y$10$zrGBSQuAbCtDxssmMccSRuQ2Wo0ob802psqv5nt3GA45.Y.zIwfGG	Marek Nowak	Portiernia	porter	2026-12-14 14:35:03.789764+00
-3	1	adm1	administracja.osiedle@pk.edu.pl	$2y$10$dtaeiVYaVH3GkR5qfoSXfeJ/Dga/fOJIC6MkWJ0jF8uRk8VJ8aSb6	Anna Kowalska	Biuro 101	administration	2026-12-14 14:35:03.789764+00
-4	4	root	admin.osiedle@pk.edu.pl	$2y$10$iQgL.c0QRnykH90Ihyjb0.3UV5sl.7qLAGiyF9HebyHi1OM5p8HKy	Administrator Systemu	\N	admin	2026-12-14 14:35:03.789764+00
+COPY public.users (id, dormitory_id, identifier, email, password_hash, full_name, room_number, role, created_at, is_blocked, blocked_at, blocked_by, blocked_reason, updated_at) FROM stdin;
+2	4	portier1	portiernia.ds4@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$R016Lm5WMnRPL2FkMHY3NA$F9+koe6FDMPIWWyh3cdX2MUblha7sOvNlSigYDuzus0	Marek Nowak	Portiernia	porter	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 13:08:29.234154+00
+3	1	adm1	administracja.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$SW9NQVR2TFVjeG5nbnh1bA$IMHO+o4qeVTYz3grWE0jalvoIYLKJ4D/Z56v00WeWr0	Anna Kowalska	Biuro 101	administration	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 13:08:29.554796+00
+4	4	root	admin.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$TFRBcHhuNXBzWVN3MmE1dQ$PTqfejEUI+aNDzCatGVOrY7zt8Znd0YZy1SeZirO5UI	Administrator Systemu	\N	admin	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 13:08:29.866173+00
+1	4	123456	piotr.katniak@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$TExES2lIbjJNMm5jd2lxUA$P3j2khc2a9EmnHZ7Kqyeqm9K5P8apGDR+MMyCv+8y2Y	Piotr Kątniak	330	student	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 13:09:15.659631+00
 \.
 
 
@@ -172,14 +199,14 @@ COPY public.users (id, dormitory_id, identifier, email, password_hash, full_name
 -- Name: dormitories_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.dormitories_id_seq', 8, true);
+SELECT pg_catalog.setval('public.dormitories_id_seq', 16, true);
 
 
 --
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 8, true);
+SELECT pg_catalog.setval('public.users_id_seq', 16, true);
 
 
 --
@@ -231,10 +258,39 @@ ALTER TABLE ONLY public.users
 
 
 --
+-- Name: idx_users_blocked_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_users_blocked_by ON public.users USING btree (blocked_by) WHERE (blocked_by IS NOT NULL);
+
+
+--
 -- Name: idx_users_dormitory_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_users_dormitory_id ON public.users USING btree (dormitory_id);
+
+
+--
+-- Name: idx_users_is_blocked; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_users_is_blocked ON public.users USING btree (is_blocked) WHERE (is_blocked = true);
+
+
+--
+-- Name: users trg_users_set_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_users_set_updated_at BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: users users_blocked_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_blocked_by_fkey FOREIGN KEY (blocked_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -249,5 +305,5 @@ ALTER TABLE ONLY public.users
 -- PostgreSQL database dump complete
 --
 
-\unrestrict XwBKwDA6rC2sHnz5R6kMdUY7nxpyv7LtK6ozINP14l9I4xe4qi1FbuYLxw3FFTJ
+\unrestrict ocdWa3BjXoiOx8FYmv5MeifkE6uvq6cQasAuC8nN5nAlQ4QH6k3GGsXxkf2wL8f
 

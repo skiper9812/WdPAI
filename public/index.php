@@ -8,7 +8,9 @@ use App\Controller\DashboardController;
 use App\Controller\LocaleController;
 use App\Controller\SecurityController;
 use App\Http\ErrorHandler;
+use App\Http\HttpException;
 use App\Routing;
+use App\Service\AuthService;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -83,6 +85,39 @@ try {
     }
 
     $routing = new Routing($container);
+    $routing->setAccessGuard(static function (array $access, string $method, string $path) use ($container): void {
+        if ($access['mode'] === Routing::ACCESS_PUBLIC) {
+            return;
+        }
+
+        /** @var AuthService $authService */
+        $authService = $container->get(AuthService::class);
+        $sessionState = $authService->revalidateSession();
+
+        if ($sessionState['status'] === AuthService::SESSION_ACCOUNT_BLOCKED) {
+            if (Routing::isApiPath($path)) {
+                throw HttpException::forbidden(
+                    'account_blocked',
+                    messageKey: 'error.account_blocked',
+                );
+            }
+
+            throw HttpException::unauthenticated(messageKey: 'error.account_blocked');
+        }
+
+        $principal = $sessionState['user'];
+        if ($principal === null) {
+            throw HttpException::unauthenticated();
+        }
+
+        if ($access['action'] !== null) {
+            throw HttpException::forbidden();
+        }
+
+        if ($access['roles'] !== [] && !$principal->hasRole(...$access['roles'])) {
+            throw HttpException::forbidden();
+        }
+    });
 
     $routing->get('/', DashboardController::class, 'index', Routing::ACCESS_AUTHENTICATED);
     $routing->get('/main', DashboardController::class, 'index', Routing::ACCESS_AUTHENTICATED);

@@ -11,13 +11,17 @@ final class User
         private readonly int $dormitoryId,
         private readonly string $identifier,
         private readonly ?string $email,
-        private readonly string $passwordHash,
+        private readonly ?string $passwordHash,
         private readonly string $fullName,
         private readonly ?string $roomNumber,
         private readonly string $role,
         private readonly string $dormitoryCode,
         private readonly string $dormitoryName,
         private readonly string $dormitoryCampus,
+        private readonly bool $isBlocked = false,
+        private readonly ?string $blockedAt = null,
+        private readonly ?int $blockedBy = null,
+        private readonly ?string $blockedReason = null,
     ) {
     }
 
@@ -71,9 +75,73 @@ final class User
         return $this->dormitoryCampus;
     }
 
+    public function isBlocked(): bool
+    {
+        return $this->isBlocked;
+    }
+
+    public function blockedAt(): ?string
+    {
+        return $this->blockedAt;
+    }
+
+    public function blockedBy(): ?int
+    {
+        return $this->blockedBy;
+    }
+
+    public function blockedReason(): ?string
+    {
+        return $this->blockedReason;
+    }
+
     public function verifyPassword(string $plainPassword): bool
     {
+        if ($this->passwordHash === null || $this->passwordHash === '') {
+            return false;
+        }
+
         return password_verify($plainPassword, $this->passwordHash);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    public function passwordNeedsRehash(string|int|null $algorithm, array $options = []): bool
+    {
+        if ($this->passwordHash === null || $this->passwordHash === '') {
+            return false;
+        }
+
+        return password_needs_rehash($this->passwordHash, $algorithm, $options);
+    }
+
+    /**
+     * Return a copy of this user entity strictly stripped of password_hash.
+     */
+    public function withoutPasswordHash(): self
+    {
+        if ($this->passwordHash === null) {
+            return $this;
+        }
+
+        return new self(
+            id: $this->id,
+            dormitoryId: $this->dormitoryId,
+            identifier: $this->identifier,
+            email: $this->email,
+            passwordHash: null,
+            fullName: $this->fullName,
+            roomNumber: $this->roomNumber,
+            role: $this->role,
+            dormitoryCode: $this->dormitoryCode,
+            dormitoryName: $this->dormitoryName,
+            dormitoryCampus: $this->dormitoryCampus,
+            isBlocked: $this->isBlocked,
+            blockedAt: $this->blockedAt,
+            blockedBy: $this->blockedBy,
+            blockedReason: $this->blockedReason,
+        );
     }
 
     public function hasRole(string ...$roles): bool
@@ -118,6 +186,23 @@ final class User
             'dormitory_name' => $this->dormitoryName,
             'dormitory_campus' => $this->dormitoryCampus,
             'location_label' => $this->locationLabel(),
+        ];
+    }
+
+    /**
+     * Redact sensitive password hash if the entity is ever dumped for diagnostics.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'id' => $this->id,
+            'dormitoryId' => $this->dormitoryId,
+            'identifier' => $this->identifier,
+            'role' => $this->role,
+            'isBlocked' => $this->isBlocked,
+            'hasPasswordHash' => $this->passwordHash !== null && $this->passwordHash !== '',
         ];
     }
 }
