@@ -19,6 +19,7 @@ use App\Repository\ReservationRepository;
 use App\Repository\UserRepository;
 use App\Service\AuthService;
 use App\Service\MailService;
+use App\Service\ReservationCronService;
 use App\Service\ReservationService;
 use App\Service\Translator;
 use Closure;
@@ -94,6 +95,15 @@ final class Container
         $container->singleton(
             MailService::class,
             static fn (): MailService => MailService::fromEnv(),
+        );
+
+        $container->singleton(
+            ReservationCronService::class,
+            static fn (self $c): ReservationCronService => new ReservationCronService(
+                $c->get(PDO::class),
+                $c->get(MailService::class),
+                $c->get(Translator::class),
+            ),
         );
 
         $container->singleton(

@@ -59,6 +59,33 @@ services:
     networks:
       - pg-network
 
+  cron:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    volumes:
+      - .:/app
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-noreply@osiedle.pk.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Portal Mieszkanca PK}
+    depends_on:
+      db:
+        condition: service_healthy
+      php:
+        condition: service_started
+    command: >-
+      sh -c 'until [ -f /app/vendor/autoload.php ]; do sleep 1; done; printf "*/5 * * * * cd /app && /usr/local/bin/php /app/bin/cron-reservations.php >> /proc/1/fd/1 2>> /proc/1/fd/2\n" > /etc/crontabs/root && exec crond -f -l 8'
+    networks:
+      - pg-network
+
   #ollama:
   #  image: ollama/ollama:latest
   #  gpus: all

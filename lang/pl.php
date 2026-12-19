@@ -588,4 +588,9 @@ return [
     'room_catalog.ds2-chillout.name' => 'Strefa chillout',
     'room_catalog.ds2-chillout.location' => 'I piętro',
     'room_catalog.ds2-chillout.desc' => 'Strefa relaksu z pufami, telewizorem i konsolą.',
+
+    // CRON reservation reminders
+    'cron.reservation_reminder.mail_subject' => 'Portal Mieszkańca PK — Przypomnienie o rezerwacji: :room',
+    'cron.reservation_reminder.mail_text' => "Cześć :name,\n\nPrzypominamy o nadchodzącej rezerwacji w Portalu Mieszkańca PK:\n- Sala: :room (:dormitory)\n- Termin: :starts_at – :ends_at\n\nJeśli nie możesz skorzystać z rezerwacji, anuluj ją w panelu rezerwacji.\n",
+    'cron.reservation_reminder.mail_html' => '<p>Cześć <strong>:name</strong>,</p><p>Przypominamy o nadchodzącej rezerwacji w Portalu Mieszkańca PK:</p><ul><li><strong>Sala:</strong> :room (:dormitory)</li><li><strong>Termin:</strong> :starts_at – :ends_at</li></ul><p>Jeśli nie możesz skorzystać z rezerwacji, anuluj ją w panelu rezerwacji.</p>',
 ];

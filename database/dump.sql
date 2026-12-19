@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 2K8SUfAVUxRMOy6ldVeYZCUZaeO4M12cvcC9bgqbN6Ql20dZem3Wvh7HkNzFUtU
+\restrict VgAdIIwb0P1Hi6c2LCm1r3VNtpRDt9Lj3nLvZIeeeq7CFgbvws4wkfDqgZtKUHD
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -43,6 +43,7 @@ DROP INDEX IF EXISTS public.idx_room_booking_rules_active;
 DROP INDEX IF EXISTS public.idx_reservations_user_status;
 DROP INDEX IF EXISTS public.idx_reservations_room_time;
 DROP INDEX IF EXISTS public.idx_reservations_cron_reminder;
+DROP INDEX IF EXISTS public.idx_cron_runs_job_started;
 DROP INDEX IF EXISTS public.idx_common_rooms_dormitory_category;
 DROP INDEX IF EXISTS public.idx_common_rooms_active_status;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_pkey;
@@ -54,12 +55,14 @@ ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS reserva
 ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS excl_reservations_no_overlap;
 ALTER TABLE IF EXISTS ONLY public.dormitories DROP CONSTRAINT IF EXISTS dormitories_pkey;
 ALTER TABLE IF EXISTS ONLY public.dormitories DROP CONSTRAINT IF EXISTS dormitories_code_key;
+ALTER TABLE IF EXISTS ONLY public.cron_runs DROP CONSTRAINT IF EXISTS cron_runs_pkey;
 ALTER TABLE IF EXISTS ONLY public.common_rooms DROP CONSTRAINT IF EXISTS common_rooms_pkey;
 ALTER TABLE IF EXISTS ONLY public.common_rooms DROP CONSTRAINT IF EXISTS common_rooms_code_key;
 ALTER TABLE IF EXISTS public.users ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.room_booking_rules ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.reservations ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.dormitories ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.cron_runs ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.common_rooms ALTER COLUMN id DROP DEFAULT;
 DROP VIEW IF EXISTS public.v_active_reservations;
 DROP SEQUENCE IF EXISTS public.users_id_seq;
@@ -71,6 +74,8 @@ DROP SEQUENCE IF EXISTS public.reservations_id_seq;
 DROP TABLE IF EXISTS public.reservations;
 DROP SEQUENCE IF EXISTS public.dormitories_id_seq;
 DROP TABLE IF EXISTS public.dormitories;
+DROP SEQUENCE IF EXISTS public.cron_runs_id_seq;
+DROP TABLE IF EXISTS public.cron_runs;
 DROP SEQUENCE IF EXISTS public.common_rooms_id_seq;
 DROP TABLE IF EXISTS public.common_rooms;
 DROP FUNCTION IF EXISTS public.set_updated_at();
@@ -153,6 +158,45 @@ CREATE SEQUENCE public.common_rooms_id_seq
 --
 
 ALTER SEQUENCE public.common_rooms_id_seq OWNED BY public.common_rooms.id;
+
+
+--
+-- Name: cron_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cron_runs (
+    id bigint NOT NULL,
+    job_name character varying(80) NOT NULL,
+    started_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    finished_at timestamp with time zone,
+    status character varying(20) DEFAULT 'running'::character varying NOT NULL,
+    expired_count integer DEFAULT 0 NOT NULL,
+    reminders_sent integer DEFAULT 0 NOT NULL,
+    error_summary character varying(1000) DEFAULT ''::character varying NOT NULL,
+    CONSTRAINT chk_cron_runs_finished_after_start CHECK (((finished_at IS NULL) OR (finished_at >= started_at))),
+    CONSTRAINT cron_runs_expired_count_check CHECK ((expired_count >= 0)),
+    CONSTRAINT cron_runs_reminders_sent_check CHECK ((reminders_sent >= 0)),
+    CONSTRAINT cron_runs_status_check CHECK (((status)::text = ANY ((ARRAY['running'::character varying, 'success'::character varying, 'partial'::character varying, 'failed'::character varying])::text[])))
+);
+
+
+--
+-- Name: cron_runs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.cron_runs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: cron_runs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.cron_runs_id_seq OWNED BY public.cron_runs.id;
 
 
 --
@@ -382,6 +426,13 @@ ALTER TABLE ONLY public.common_rooms ALTER COLUMN id SET DEFAULT nextval('public
 
 
 --
+-- Name: cron_runs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cron_runs ALTER COLUMN id SET DEFAULT nextval('public.cron_runs_id_seq'::regclass);
+
+
+--
 -- Name: dormitories id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -465,6 +516,16 @@ COPY public.common_rooms (id, dormitory_id, code, room_number, name, category, l
 
 
 --
+-- Data for Name: cron_runs; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.cron_runs (id, job_name, started_at, finished_at, status, expired_count, reminders_sent, error_summary) FROM stdin;
+1	reservations	2026-12-19 18:57:02.643458+00	2026-12-19 18:57:02.869384+00	success	11	4	
+2	reservations	2026-12-19 18:57:02.965462+00	2026-12-19 18:57:02.983042+00	success	0	0	
+\.
+
+
+--
 -- Data for Name: dormitories; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -481,21 +542,27 @@ COPY public.dormitories (id, code, name, campus, address, description, created_a
 --
 
 COPY public.reservations (id, room_id, user_id, starts_at, ends_at, status, key_pin, notes, cancelled_at, cancelled_by, reminder_sent_at, created_at, updated_at) FROM stdin;
-1	12	2	2026-12-19 11:00:00+00	2026-12-19 13:00:00+00	confirmed	1212	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-2	12	2	2026-12-19 09:00:00+00	2026-12-19 11:00:00+00	confirmed	1210	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-3	12	2	2026-12-19 15:00:00+00	2026-12-19 17:00:00+00	confirmed	1216	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
 4	23	2	2026-12-19 17:00:00+00	2026-12-19 19:00:00+00	confirmed	2318	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-5	23	2	2026-12-19 13:00:00+00	2026-12-19 15:00:00+00	confirmed	2314	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-6	12	2	2026-12-19 07:00:00+00	2026-12-19 09:00:00+00	confirmed	1208	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-7	12	2	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	1220	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-8	23	2	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	2320	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-9	23	2	2026-12-19 07:00:00+00	2026-12-19 09:00:00+00	confirmed	2308	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-10	12	2	2026-12-19 13:00:00+00	2026-12-19 15:00:00+00	confirmed	1214	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-11	23	2	2026-12-19 15:00:00+00	2026-12-19 17:00:00+00	confirmed	2316	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
 12	12	2	2026-12-19 17:00:00+00	2026-12-19 19:00:00+00	confirmed	1218	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-13	23	2	2026-12-19 09:00:00+00	2026-12-19 11:00:00+00	confirmed	2310	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-14	23	2	2026-12-19 11:00:00+00	2026-12-19 13:00:00+00	confirmed	2312	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-15	1	1	2026-12-20 15:00:00+00	2026-12-20 17:00:00+00	confirmed	4821	Trening po zajęciach	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+18	1	1	2026-12-20 07:00:00+00	2026-12-20 09:00:00+00	cancelled	8315	RES-03.1 test	2026-12-19 18:20:58.990612+00	1	\N	2026-12-19 18:20:58.748483+00	2026-12-19 18:20:58.990612+00
+15	1	1	2026-12-20 15:00:00+00	2026-12-20 17:00:00+00	cancelled	4821	Trening po zajęciach	2026-12-19 18:24:44.762261+00	1	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:24:44.762261+00
+19	1	1	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	cancelled	7186		2026-12-19 18:25:28.2521+00	1	\N	2026-12-19 18:25:20.290844+00	2026-12-19 18:25:28.2521+00
+22	1	1	2026-12-20 09:00:00+00	2026-12-20 11:00:00+00	cancelled	4302	RES-05 test	2026-12-19 18:42:34.259618+00	1	\N	2026-12-19 18:42:34.163441+00	2026-12-19 18:42:34.259618+00
+23	11	1	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	cancelled	2080		2026-12-19 18:49:09.556635+00	1	\N	2026-12-19 18:49:06.830846+00	2026-12-19 18:49:09.556635+00
+21	47	1	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	cancelled	1913		2026-12-19 18:49:15.241076+00	1	\N	2026-12-19 18:27:03.085065+00	2026-12-19 18:49:15.241076+00
+1	12	2	2026-12-19 11:00:00+00	2026-12-19 13:00:00+00	expired	1212	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+2	12	2	2026-12-19 09:00:00+00	2026-12-19 11:00:00+00	expired	1210	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+3	12	2	2026-12-19 15:00:00+00	2026-12-19 17:00:00+00	expired	1216	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+5	23	2	2026-12-19 13:00:00+00	2026-12-19 15:00:00+00	expired	2314	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+6	12	2	2026-12-19 07:00:00+00	2026-12-19 09:00:00+00	expired	1208	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+9	23	2	2026-12-19 07:00:00+00	2026-12-19 09:00:00+00	expired	2308	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+10	12	2	2026-12-19 13:00:00+00	2026-12-19 15:00:00+00	expired	1214	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+11	23	2	2026-12-19 15:00:00+00	2026-12-19 17:00:00+00	expired	2316	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+13	23	2	2026-12-19 09:00:00+00	2026-12-19 11:00:00+00	expired	2310	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+14	23	2	2026-12-19 11:00:00+00	2026-12-19 13:00:00+00	expired	2312	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
+7	12	2	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	1220	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-19 18:57:02.673696+00	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.673696+00
+8	23	2	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	2320	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-19 18:57:02.776296+00	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.776296+00
+20	1	1	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	6046		\N	\N	2026-12-19 18:57:02.823942+00	2026-12-19 18:25:32.961376+00	2026-12-19 18:57:02.823942+00
 \.
 
 
@@ -535,6 +602,7 @@ COPY public.schema_migrations (version, applied_at) FROM stdin;
 0006_users_session_version.sql	2026-12-19 16:49:30.337683+00
 0007_init_common_rooms.sql	2026-12-19 18:08:48.414274+00
 0008_init_reservations.sql	2026-12-19 18:08:48.589786+00
+0009_init_cron_runs.sql	2026-12-19 18:55:44.876051+00
 \.
 
 
@@ -559,6 +627,13 @@ SELECT pg_catalog.setval('public.common_rooms_id_seq', 94, true);
 
 
 --
+-- Name: cron_runs_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.cron_runs_id_seq', 2, true);
+
+
+--
 -- Name: dormitories_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
@@ -569,7 +644,7 @@ SELECT pg_catalog.setval('public.dormitories_id_seq', 32, true);
 -- Name: reservations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.reservations_id_seq', 15, true);
+SELECT pg_catalog.setval('public.reservations_id_seq', 27, true);
 
 
 --
@@ -600,6 +675,14 @@ ALTER TABLE ONLY public.common_rooms
 
 ALTER TABLE ONLY public.common_rooms
     ADD CONSTRAINT common_rooms_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cron_runs cron_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cron_runs
+    ADD CONSTRAINT cron_runs_pkey PRIMARY KEY (id);
 
 
 --
@@ -686,6 +769,13 @@ CREATE INDEX idx_common_rooms_active_status ON public.common_rooms USING btree (
 --
 
 CREATE INDEX idx_common_rooms_dormitory_category ON public.common_rooms USING btree (dormitory_id, category);
+
+
+--
+-- Name: idx_cron_runs_job_started; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_cron_runs_job_started ON public.cron_runs USING btree (job_name, started_at DESC);
 
 
 --
@@ -868,5 +958,5 @@ ALTER TABLE ONLY public.users
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 2K8SUfAVUxRMOy6ldVeYZCUZaeO4M12cvcC9bgqbN6Ql20dZem3Wvh7HkNzFUtU
+\unrestrict VgAdIIwb0P1Hi6c2LCm1r3VNtpRDt9Lj3nLvZIeeeq7CFgbvws4wkfDqgZtKUHD
 
