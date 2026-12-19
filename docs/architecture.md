@@ -27,15 +27,16 @@ Overview of the containerized modular-monolith architecture across sections. Eac
 │  Front Controller: public/index.php (session + error/shutdown hook) │
 │  Composition Root / DI Container: src/Container.php                 │
 │  Router & HTTP Errors: src/Routing.php, src/Http/ErrorHandler.php   │
-│  Guards: Session, CSRF, default-deny route access (+ RBAC planned)  │
+│  Guards: Session, CSRF, per-request DB principal + blocking guard   │
+│          (full 4-role Authorization policy planned in AUTH-03.1)    │
 │                                                                     │
 │  Controllers (src/controllers/):                                    │
 │    • SSR: SecurityController, DashboardController, LocaleController │
 │    • REST JSON /api/*: ReservationsApi, AdminUsersApi (planned)     │
 │  Services (src/Service/):                                           │
-│    • Active: Translator (lang/pl|en.php)                            │
-│    • Planned: AuthService, ReservationService, MailService,         │
-│      UploadService (finfo + volume), AuditLog                       │
+│    • Active: AuthService (+ AuthResult), Translator (lang/pl|en.php)│
+│    • Planned: ReservationService, MailService,                      │
+│      UploadService (finfo + volume), RateLimiter, AuditLog          │
 │  Domain Models (src/Model/): Dormitory, User, ...                   │
 │  Repositories / DAO (src/Repository/): PDO prepared statements      │
 └───────┬───────────────────────┬────────────────────────┬────────────┘
@@ -60,8 +61,8 @@ Overview of the containerized modular-monolith architecture across sections. Eac
 
 | Flow | Path | Status | Sections |
 | --- | --- | --- | --- |
-| **Login & session bootstrap** | `GET/POST /login` -> `SecurityController` -> `UserRepository` (`PDO`) -> `password_verify()` -> `session_regenerate_id(true)` + CSRF rotation -> `303 /` | Exists (Argon2id & rate-limit queued) | `auth-rbac`, `ui-shell` |
-| **Safe logout** | `POST /logout` (Authenticated + CSRF) -> destroy `$_SESSION` + expire cookie -> `303 /login` | Exists (`POST /logout` live; nav form queued in `UI-03`) | `auth-rbac`, `ui-shell` |
+| **Login & session bootstrap** | `GET/POST /login` -> `SecurityController` -> `AuthService` -> `UserRepository::findForAuthentication()` -> `PASSWORD_ARGON2ID` + transparent rehash + `is_blocked` check -> `session_regenerate_id(true)` + CSRF rotation -> `303 /` | Exists (rate-limit & audit queued in `AUTH-05`) | `auth-rbac`, `ui-shell` |
+| **Safe logout** | `POST /logout` (Authenticated + CSRF) -> `AuthService::destroySession()` (clear `$_SESSION` + expire cookie) -> `303 /login` | Exists | `auth-rbac`, `ui-shell` |
 | **Resident registration & welcome e-mail** | `GET/POST /register` (CSRF) -> server validation -> `PASSWORD_ARGON2ID` -> `UserRepository` -> `MailService` -> Mailpit (`:1025`) | Planned | `auth-rbac`, `platform-infra` |
 | **Common-room & laundry reservations (Fetch API)** | `/reservations` SSR shell -> `fetch('/api/rooms?...')` + `fetch('/api/reservations', POST/DELETE + X-CSRF-Token)` -> transactional overlap check -> JSON `201`/`204`/`409` -> DOM update | Planned | `reservations`, `ui-shell`, `auth-rbac` |
 | **Admin user management & blocking (Fetch API)** | `/admin/users` SSR shell -> `fetch('/api/admin/users')` + `PATCH /{id}/block` / `DELETE /{id}` (`X-CSRF-Token`) -> RBAC check (`admin`) -> immediate session rejection for blocked user | Planned | `admin-panel`, `auth-rbac`, `ui-shell` |
