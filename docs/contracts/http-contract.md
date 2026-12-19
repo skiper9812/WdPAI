@@ -136,7 +136,10 @@ Routes below are **planned** unless marked `(Exists)` in Section 1. Exact payloa
 | `GET` | `/register/verify` *(Exists)* | Public | Verify single-use SHA-256 e-mail token and activate `student` account |
 | `POST` | `/logout` *(Exists)* | Authenticated + CSRF | Destroy session, expire cookie, `303 /login` |
 | `POST` | `/locale` *(Exists)* | Public + CSRF | Switch UI language (`pl` / `en`) in session, redirect back (`303`) |
-| `GET` | `/` | Authenticated | Resident/staff dashboard (`main.html.php` backed by live DB) |
+| `GET` | `/` | Authenticated | Resident/staff dashboard (`main.html.php` backed by live DB via `DashboardService` in `SCH-05`) |
+| `GET` | `/profile-settings` | Authenticated (`profile.manage`, self-only) | Extensible profile & account settings page linked from avatar `#profile-menu` (`PROF-01.1`) |
+| `POST` | `/profile-settings/password` | Authenticated (`profile.manage`, self-only) + CSRF | Verify current password, update Argon2id hash, bump `session_version`, rotate session/CSRF -> `303 /profile-settings` (`PROF-02.1`) |
+| `POST` | `/profile-settings/delete` | Authenticated (`profile.manage`, self-only) + CSRF | Verify current password + confirmation, guard last active `admin`, delete user, destroy session -> `303 /login` (`PROF-02.2`) |
 
 ### Reservations & common rooms (SSR + Fetch API)
 | Method | Path | Access | Notes |
@@ -175,5 +178,7 @@ Routes below are **planned** unless marked `(Exists)` in Section 1. Exact payloa
 | `GET` | `/api/admin/users` | `administration`, `admin` | JSON user list (scoped by dormitory for `administration`, global for `admin`; `?dormitory=...&role=...&q=...`) |
 | `PATCH` | `/api/admin/users/{id}/block` | `administration` (students in own dorm), `admin` (non-self) + CSRF | Toggle `is_blocked` (`{ "is_blocked": true, "reason": "..." }`) -> `200` |
 | `DELETE` | `/api/admin/users/{id}` | `admin` (non-self) + CSRF | Delete account -> `204` (`403` on self-delete or insufficient role) |
-| `GET` | `/admin/rooms` | `administration`, `admin` | Common-room management page |
-| `POST` | `/admin/rooms` | `administration`, `admin` + CSRF (`multipart/form-data`) | Create/update room including safe photo upload (`UploadService`) |
+| `GET` | `/admin/rooms` | `administration`, `admin` | Common-room availability, rules, photo & status management page (`ADM-02.1`) |
+| `POST` | `/admin/rooms` | `administration`, `admin` + CSRF | Create/update room availability & `room_booking_rules` (`ADM-02.1`) |
+| `POST` | `/admin/rooms/{id}/photo` | `administration`, `admin` + CSRF (`multipart/form-data`) | Upload/replace room photo via `UploadService('rooms')` (`ADM-02.2`) |
+| `POST` | `/admin/rooms/{id}/status` | `administration`, `admin` + CSRF | Soft-deactivate / reactivate `common_rooms.is_active` with transactional upcoming-booking handling (`ADM-02.3`) |

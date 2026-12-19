@@ -19,11 +19,11 @@ You are a UI/UX, theming, accessibility, and frontend standards reviewer for **P
 3. **WCAG 2.1 AA & semantic HTML5 (WdPAI Criteria 9, 19):**
    - Views render inside shared `layout.html.php` with reusable partials, semantic landmarks (`<header>`, `<nav>`, `<main id="main-content">`, `<footer>`), skip-to-content link, and valid heading order.
    - Every form input has an explicit `<label for="...">`; never use HTML `hidden` on interactive inputs (use `.sr-only` so keyboard & screen readers work); link errors via `aria-invalid`, `aria-describedby`, and `role="alert"`/`role="status"`.
-   - Visible `:focus-visible` styles on `a`, `button`, `input`, `select`, `textarea`; meaningful `alt` text (`alt=""` when decorative); WCAG AA contrast in both themes; color never sole indicator of meaning.
+   - Visible `:focus-visible` styles on `a`, `button`, `input`, `select`, `textarea`; meaningful `alt` text (`alt=""` when decorative); WCAG AA contrast in both themes; color never sole indicator of meaning; accessible native `<dialog>` modals (`showModal()`, `aria-labelledby`, `Escape`, focus restoration to trigger).
 4. **Bilingual `PL`/`EN`, vanilla JS & XSS safety (WdPAI Criteria 14, 15, 30):**
-   - Once `Translator` (`INFRA-05`) is active, all visible UI copy, validation errors, `aria-label` attributes, and JS `data-*` strings resolve from `lang/pl.php` & `lang/en.php` with dynamic `<html lang="...">`; flag stale hardcoded mocks (`"Piotr Kątniak"`, `"DS-3 Akropol"`).
+   - All visible UI copy, validation errors, `aria-label` attributes, and JS `data-*` strings resolve from `lang/pl.php` & `lang/en.php` (1:1 key & `:placeholder` parity) with dynamic `<html lang="...">`; flag stale hardcoded mocks (`"Piotr Kątniak"`, `"DS-3 Akropol"`).
    - Zero inline `<script>` tags and zero `console.log` debug dumps; all page JS lives in external `defer` modules under `public/scripts/`.
-   - Every dynamic PHP value is escaped via `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`; Fetch API DOM rendering uses `document.createElement` + `textContent` (never raw `innerHTML`) and covers loading, empty, success, and error states.
+   - Every dynamic PHP value is escaped via `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`; Fetch API DOM rendering uses `document.createElement` + `textContent` (never raw `innerHTML`), cancels stale requests with `AbortController`, toggles `aria-busy`, and covers loading, empty, success, and error states.
    - Out-of-MVP Figma controls (*Finanse i Opłaty*, *Wnioski i Formularze*, Microsoft 365 PK, `login.gov.pl`) stay clearly non-functional placeholders.
 
 ## Report format

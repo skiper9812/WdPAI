@@ -15,14 +15,10 @@ Use this skill at the close of every implementation or documentation step (and b
 4. Read the applicable reviewer profile(s) in `.agents/subagents/`.
 
 ## 3. Step-by-step procedure
-1. **Execute Docker Definition of Done checks:**
-   - If `docker-compose.yaml`, `compose.production.yaml`, or `.env.example` changed:
+1. **Execute Docker & Host Definition of Done checks:**
+   - Run the unified read-only DoD runner (validates `docker compose config --quiet`, `php -l` on changed PHP files, `node --check` on changed JS files, PL/EN key & `:placeholder` parity via `bin/check-i18n.php`, `database/dump.sql` UTF-8 LF hygiene, plus optional `--migrations` / `--cron` / `--all`):
      ```sh
-     docker compose config
-     ```
-   - For every modified `.php` file (`public/`, `src/`, `bin/`, `lang/`, `tests/`):
-     ```sh
-     docker compose exec -T php php -l <changed-file.php>
+     node .agents/scripts/verify-dod.mjs
      ```
    - *(Phase 4+, once `phpunit/phpunit` is installed in `INFRA-08`)* Run unit tests:
      ```sh
@@ -39,7 +35,7 @@ Use this skill at the close of every implementation or documentation step (and b
    - **Optional live UI verification (`browser` subagent):** Whenever views, CSS, theme, JS, or routes changed and the stack is running on `http://localhost:8080`, delegate a live visual/interactive check to the built-in `browser` subagent (happy path + `401`/`403`/`404`, Dark & Light modes with zero FOUC, `375px` / `768px` / `1280px+` viewports, keyboard focus, and `PL`/`EN` switch).
    - Resolve all `[REQUIRED CHANGE]` blockers before handing off (or escalate explicitly if out of step scope).
 3. **Sync documentation & section `*_todo.md`:**
-   - Update affected living docs when live behavior or module inventory changed (`AGENTS.md`, `docs/project-status.md`, `docs/contracts/http-contract.md`, `docs/database/schema.md`, `docs/sections/auth-rbac/permissions.md`, `docs/sections/auth-rbac/security.md`).
+   - Update affected living docs when live behavior or module inventory changed (`AGENTS.md`, `README.md`, `docs/project-status.md`, `docs/contracts/http-contract.md`, `docs/database/schema.md`, `docs/sections/auth-rbac/permissions.md`, `docs/sections/auth-rbac/security.md`).
    - Update `docs/sections/<section>/<section>_todo.md`:
      - Tick completed step checkbox(es) `[x]`.
      - Update `## Current state` cleanly (1–2 plain lines, zero `~~...~~` lines, stating completed/active task ID and exact next step so `.agents/hooks/session-start.mjs` injects accurate context).
@@ -64,7 +60,7 @@ Use this skill at the close of every implementation or documentation step (and b
 - **One step per conversation:** If review uncovers unrelated debt outside the active step, record it in the appropriate section `*_todo.md` instead of expanding scope mid-handoff.
 
 ## 5. Verification checklist (DoD)
-- [ ] Applicable Docker DoD commands (`docker compose config`, `php -l`, Phase 4 `phpunit`) executed and reported honestly.
+- [ ] Applicable DoD checks (`node .agents/scripts/verify-dod.mjs`, including `docker compose config`, `php -l`, `node --check`, `bin/check-i18n.php`, `dump.sql` hygiene, plus Phase 4 `phpunit`) executed and reported honestly.
 - [ ] Relevant reviewer subagent(s) (and optional `browser` check for UI/route changes) completed with zero unresolved `[REQUIRED CHANGE]` items.
 - [ ] Section `*_todo.md` (`## Current state` clean without `~~...~~`, ticked steps, dated `## Handoff log`) and affected docs synced.
 - [ ] Exact `git add <explicit files>` + Conventional Commit commands (and PR description with **Create a merge commit** when branch is complete) presented to the owner.

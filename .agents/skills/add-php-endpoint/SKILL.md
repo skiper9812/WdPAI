@@ -12,7 +12,7 @@ Use this skill whenever adding or modifying HTTP routes in `public/index.php` / 
 1. Read the target section's `AGENTS.md`, `architecture.md`, and active sections (`## Current state`, active `## Steps`, `## Open questions`) of `<section>_todo.md` (root `AGENTS.md` is already loaded; read `history.md` only when tracing past decisions).
 2. Read [`docs/contracts/http-contract.md`](../../../docs/contracts/http-contract.md) (Dual HTTP contract: SSR PRG + REST `/api/*` JSON envelopes & canonical status codes).
 3. Read [`docs/sections/auth-rbac/permissions.md`](../../../docs/sections/auth-rbac/permissions.md) and [`docs/sections/auth-rbac/security.md`](../../../docs/sections/auth-rbac/security.md).
-4. Check [`docs/database/schema.md`](../../../docs/database/schema.md) and inspect live files (`public/index.php`, `src/Routing.php`, `src/controllers/AppController.php`, `docs/project-status.md`) before coding — never import planned modules (`Container`, `Authorization`, `Translator`, `PATCH`/`DELETE` routing) before their prerequisite steps exist.
+4. Check [`docs/database/schema.md`](../../../docs/database/schema.md) and inspect live files (`public/index.php`, `src/Container.php`, `src/Routing.php`, `src/controllers/AppController.php`, `docs/project-status.md`) before coding — reuse active shared services (`Container`, `Authorization`, `Translator`, `MailService`, and upcoming `INFRA-06.3` helpers) and never import planned modules before their prerequisite steps exist.
 
 ## 3. Step-by-step procedure
 1. **Align HTTP contract & permission matrix first:**
@@ -27,7 +27,8 @@ Use this skill whenever adding or modifying HTTP routes in `public/index.php` / 
 3. **Implement Service & default-deny RBAC (`src/Service/`, `src/Auth/`):**
    - Place domain validation, input length caps (Security Bingo `D2`), business rules, and calls to `UploadService` / `MailService` / `AuditLogRepository` inside OOP service classes rather than controllers or views.
    - Enforce server-side default-deny authorization (`Authorization::can($caller, $action, $resource)`) using per-request DB caller facts (`userId`, `role`, `dormitoryId`, `isBlocked`) across the 4 canonical roles (`student`, `porter`, `administration`, `admin`). Never trust hidden UI controls or client-supplied role/user IDs.
-   - Resolve user-facing validation and error messages through `Translator` (`lang/pl.php`, `lang/en.php`) once `INFRA-05` is active.
+   - Resolve all user-facing validation, flash, e-mail, and API error messages through `Translator` (`lang/pl.php`, `lang/en.php`) and check parity with `docker compose exec -T php php bin/check-i18n.php`.
+   - For security/session flows (password change/reset, account block, single-use token flows): store only `hash('sha256', $token)` digests + expiry TTL, never mutate/log in on `GET` (`A2`), and increment `users.session_version` when invalidating active sessions.
 4. **Wire Dependency Injection in the Composition Root (`public/index.php` / `src/Container.php`):**
    - Construct shared `PDO`, repositories, and services once at the application edge and inject them via controller/service constructors (ADR-002, Security Bingo `D1`). Never instantiate `new UserRepository()` or other repositories inside controller action methods.
 5. **Implement thin Controller (`src/controllers/`) obeying the Dual HTTP contract:**
@@ -56,5 +57,5 @@ Use this skill whenever adding or modifying HTTP routes in `public/index.php` / 
 - [ ] `declare(strict_types=1)` and PSR-12 applied; strict MVC/Service/Repository OOP layering with DI (no `new Repository()` inside actions).
 - [ ] [`docs/contracts/http-contract.md`](../../../docs/contracts/http-contract.md) and [`docs/sections/auth-rbac/permissions.md`](../../../docs/sections/auth-rbac/permissions.md) (plus `security.md` if security behavior changed) updated.
 - [ ] CSRF (`csrf_token` or `X-CSRF-Token`), default-deny RBAC, input length limits, and canonical HTTP status codes verified.
-- [ ] `docker compose exec -T php php -l <changed-files>` passes (and `docker compose exec -T php vendor/bin/phpunit` in Phase 4+).
+- [ ] `node .agents/scripts/verify-dod.mjs` passes (`php -l`, `bin/check-i18n.php`, `docker compose config`; plus `docker compose exec -T php vendor/bin/phpunit` in Phase 4+).
 - [ ] Checked affected route(s) on `http://localhost:8080` (happy path + `401`/`403`/`404`, JSON-only on `/api/*`), or explicitly noted if Docker was stopped.

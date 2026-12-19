@@ -11,30 +11,28 @@ You are a verification and Definition-of-Done runner for **Portal Mieszkańca Do
 ## Verification scope
 PHP runs exclusively inside the Docker `php` container (never assume host `php`). Always check what is relevant to the changed files:
 
-1. **Docker & Compose validation:**
+1. **Unified DoD verification script (recommended first pass):**
+   - Run the read-only project DoD runner (`docker compose config --quiet`, `php -l` on changed PHP files, `node --check` on changed JS files, PL/EN key & `:placeholder` parity via `bin/check-i18n.php`, and `database/dump.sql` UTF-8 without BOM / LF hygiene):
+     ```sh
+     node .agents/scripts/verify-dod.mjs --migrations --cron
+     ```
+   - Use `--all` when verifying a full branch or release sweep.
+2. **Docker, PHP 8.3 & JS targeted checks:**
    - Check running services: `docker compose ps`
-   - When `docker-compose.yaml`, `compose.production.yaml`, `docker/**`, or `.env.example` changed:
-     ```sh
-     docker compose config
-     ```
-2. **PHP 8.3 syntax lint (Current DoD — every changed `.php` file):**
-   - Run inside the `php` container for each modified file in `public/`, `src/`, `bin/`, `lang/`, `tests/`:
-     ```sh
-     docker compose exec -T php php -l <changed-file.php>
-     ```
-   - When verifying Argon2id readiness (`AUTH-02`):
-     ```sh
-     docker compose exec -T php php -r "var_dump(defined('PASSWORD_ARGON2ID'));"
-     ```
+   - When `docker-compose.yaml`, `compose.production.yaml`, `docker/**`, or `.env.example` changed: `docker compose config --quiet`
+   - Targeted PHP lint inside `php`: `docker compose exec -T php php -l <changed-file.php>`
+   - Targeted JS lint on host Node.js: `node --check public/scripts/<changed-file.js>`
+   - Targeted PL/EN catalog parity inside `php`: `docker compose exec -T php php bin/check-i18n.php`
 3. **PHPUnit suite & test quality audit (Phase 4+, once `INFRA-08` installs `phpunit/phpunit`):**
    - Run:
      ```sh
      docker compose exec -T php vendor/bin/phpunit
      ```
    - Audit test quality (not only exit code): confirm unit tests cover happy paths **and** error/security paths (`400`/`401`/`403` wrong role & foreign resource/`409`/`422`, invalid CSRF, blocked user), remain isolated, and contain no unexplained skipped tests.
-4. **Database migration & non-destructive smoke checks (when SQL/migrations changed in Phase 4+):**
-   - Verify idempotent execution of `docker compose exec -T php php bin/migrate.php` (run twice) when present.
-   - Check HTTP status codes and headers on `http://localhost:8080` only when explicitly requested as a backend HTTP check (visual/UI checks belong to the built-in `browser` subagent).
+4. **Database migration, CRON & non-destructive smoke checks (when SQL/migrations/CRON/mail changed):**
+   - Verify idempotent execution of `docker compose exec -T php php bin/migrate.php --status` (and re-run `php bin/migrate.php` when migrations changed).
+   - When CRON code changed: test `docker compose exec -T php php bin/cron-reservations.php --window-hours=24` and verify immediate rerun sends `0` duplicates and logs cleanly in `cron_runs`.
+   - Check HTTP status codes and headers on `http://localhost:8080` (or Mailpit `http://localhost:8025/api/v1/messages`) only when explicitly requested as a backend check (visual/UI checks belong to the built-in `browser` subagent).
 5. **Strict safety & honesty rules:**
    - **Never** read `.env`, private keys, or print host/container secrets or credentials.
    - **Never** run Git write commands (`commit`, `push`, `merge`, `rebase`, `switch`, `checkout`) or destructive Docker/SQL commands (`docker compose down -v`, `DROP`, `TRUNCATE`). Read-only `git status` and `git diff --stat` are permitted.
