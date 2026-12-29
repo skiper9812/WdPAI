@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use App\Container;
+use App\Service\CronJobRunner;
 use App\Service\ReservationCronService;
 
 if (PHP_SAPI !== 'cli') {
@@ -75,6 +76,12 @@ try {
 
     exit($result['status'] === 'partial' ? 1 : 0);
 } catch (Throwable $exception) {
-    fwrite(STDERR, sprintf("[cron:reservations] status=failed error=\"%s\"\n", $exception->getMessage()));
+    fwrite(
+        STDERR,
+        sprintf(
+            "[cron:reservations] status=failed error=\"%s\"\n",
+            CronJobRunner::sanitizeSummary($exception->getMessage()),
+        ),
+    );
     exit(1);
 }

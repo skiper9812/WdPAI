@@ -21,20 +21,12 @@ final class DashboardController extends AppController
     public function index(): void
     {
         $this->authorize(Authorization::ACTION_DASHBOARD_VIEW);
-
-        $user = $this->authService->currentPrincipal();
-        if ($user === null) {
-            $this->setNoStoreHeader();
-            $this->redirect('/login', 303);
-        }
-
-        $sessionUser = $user->toSessionArray();
-        $_SESSION['user'] = $sessionUser;
+        $user = $this->syncAuthenticatedUser($this->authService);
 
         $this->render('main', [
             'pageTitle' => $this->trans('dashboard.page_title'),
             'stylesheets' => ['/css/main.css'],
-            'currentUser' => $this->normalizeUserViewContext($sessionUser),
+            'currentUser' => $this->normalizeUserViewContext($user->toSessionArray()),
         ]);
     }
 }

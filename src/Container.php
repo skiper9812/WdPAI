@@ -18,10 +18,12 @@ use App\Repository\DormitoryRepository;
 use App\Repository\ReservationRepository;
 use App\Repository\UserRepository;
 use App\Service\AuthService;
+use App\Service\CronJobRunner;
 use App\Service\MailService;
 use App\Service\ReservationCronService;
 use App\Service\ReservationService;
 use App\Service\Translator;
+use App\Support\CampusClock;
 use Closure;
 use PDO;
 use RuntimeException;
@@ -98,11 +100,23 @@ final class Container
         );
 
         $container->singleton(
+            CampusClock::class,
+            static fn (): CampusClock => new CampusClock(),
+        );
+
+        $container->singleton(
+            CronJobRunner::class,
+            static fn (self $c): CronJobRunner => new CronJobRunner($c->get(PDO::class)),
+        );
+
+        $container->singleton(
             ReservationCronService::class,
             static fn (self $c): ReservationCronService => new ReservationCronService(
                 $c->get(PDO::class),
                 $c->get(MailService::class),
                 $c->get(Translator::class),
+                $c->get(CronJobRunner::class),
+                $c->get(CampusClock::class),
             ),
         );
 
@@ -114,6 +128,7 @@ final class Container
                 $c->get(ReservationRepository::class),
                 $c->get(Authorization::class),
                 $c->get(Translator::class),
+                $c->get(CampusClock::class),
             ),
         );
 
@@ -133,6 +148,7 @@ final class Container
                 $c->get(DormitoryRepository::class),
                 $c->get(Translator::class),
                 $c->get(Authorization::class),
+                $c->get(CampusClock::class),
             ),
         );
         $container->singleton(
