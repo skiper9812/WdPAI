@@ -7,6 +7,7 @@ services:
       - "${APP_PORT:-8080}:80"
     volumes:
       - ./public:/app/public:ro
+      - uploads-data:/app/public/uploads:ro
     depends_on:
       - php
     networks:
@@ -39,6 +40,7 @@ services:
       dockerfile: docker/php/Dockerfile
     volumes:
       - .:/app
+      - uploads-data:/app/public/uploads
     environment:
       APP_ENV: ${APP_ENV:-development}
       DB_HOST: db
@@ -121,4 +123,5 @@ networks:
 
 volumes:
   pg-data:
+  uploads-data:
   ollama_data:

@@ -39,5 +39,9 @@ COPY lang ./lang
 COPY public ./public
 COPY src ./src
 
+RUN mkdir -p /app/public/uploads/rooms /app/public/uploads/reports \
+    && chown -R www-data:www-data /app/public/uploads \
+    && chmod 0755 /app/public/uploads /app/public/uploads/rooms /app/public/uploads/reports
+
 ENTRYPOINT ["/usr/local/bin/portal-entrypoint.sh"]
 CMD ["php-fpm"]
