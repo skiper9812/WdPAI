@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use DateTimeImmutable;
-use DateTimeZone;
+use App\Support\CampusClock;
 use InvalidArgumentException;
 use PDO;
 use Throwable;
@@ -19,14 +18,19 @@ final class ReservationCronService
     public const DEFAULT_REMINDER_WINDOW_HOURS = 24;
     private const ADVISORY_LOCK_KEY = 4206021;
     private const MAX_REMINDER_WINDOW_HOURS = 168;
-    private const MAX_ERROR_SUMMARY_LENGTH = 1000;
-    private const CAMPUS_TIMEZONE = 'Europe/Warsaw';
+
+    private readonly CronJobRunner $cronJobRunner;
+    private readonly CampusClock $clock;
 
     public function __construct(
         private readonly PDO $pdo,
         private readonly MailService $mailService,
         private readonly Translator $translator,
+        ?CronJobRunner $cronJobRunner = null,
+        ?CampusClock $clock = null,
     ) {
+        $this->cronJobRunner = $cronJobRunner ?? new CronJobRunner($pdo);
+        $this->clock = $clock ?? new CampusClock();
     }
 
     /**
@@ -50,131 +54,46 @@ final class ReservationCronService
             );
         }
 
-        if (!$this->tryAcquireLock()) {
-            return [
-                'locked' => false,
-                'run_id' => null,
-                'status' => 'skipped_locked',
-                'expired_count' => 0,
-                'reminders_sent' => 0,
-                'reminder_failures' => 0,
-                'error_summary' => '',
-            ];
-        }
+        return $this->cronJobRunner->run(
+            self::JOB_NAME,
+            self::ADVISORY_LOCK_KEY,
+            function (callable $reportProgress) use ($reminderWindowHours): array {
+                $expiredCount = $this->expireOverdueReservations();
+                $remindersSent = 0;
+                $reminderFailures = 0;
+                $failureMessages = [];
 
-        $runId = null;
-        $expiredCount = 0;
-        $remindersSent = 0;
-        $reminderFailures = 0;
-        $failureMessages = [];
+                $reportProgress($expiredCount, $remindersSent);
 
-        try {
-            $runId = $this->startCronRun();
+                $candidates = $this->findUpcomingReservations($reminderWindowHours);
 
-            $expiredCount = $this->expireOverdueReservations();
-            $candidates = $this->findUpcomingReservations($reminderWindowHours);
-
-            foreach ($candidates as $candidate) {
-                $outcome = $this->processReminder($candidate);
-                if ($outcome === true) {
-                    $remindersSent++;
-                } elseif ($outcome === false) {
-                    $reminderFailures++;
-                    $failureMessages[] = sprintf('reservation #%d', (int) $candidate['id']);
+                foreach ($candidates as $candidate) {
+                    $outcome = $this->processReminder($candidate);
+                    if ($outcome === true) {
+                        $remindersSent++;
+                        $reportProgress($expiredCount, $remindersSent);
+                    } elseif ($outcome === false) {
+                        $reminderFailures++;
+                        $failureMessages[] = sprintf('reservation #%d', (int) $candidate['id']);
+                    }
                 }
-            }
 
-            $status = $reminderFailures > 0 ? 'partial' : 'success';
-            $errorSummary = $reminderFailures > 0
-                ? $this->truncateSummary(
-                    sprintf('Failed to send %d reminder(s): %s', $reminderFailures, implode(', ', $failureMessages))
-                )
-                : '';
+                $status = $reminderFailures > 0
+                    ? CronJobRunner::STATUS_PARTIAL
+                    : CronJobRunner::STATUS_SUCCESS;
+                $errorSummary = $reminderFailures > 0
+                    ? sprintf('Failed to send %d reminder(s): %s', $reminderFailures, implode(', ', $failureMessages))
+                    : '';
 
-            $this->finishCronRun($runId, $status, $expiredCount, $remindersSent, $errorSummary);
-
-            return [
-                'locked' => true,
-                'run_id' => $runId,
-                'status' => $status,
-                'expired_count' => $expiredCount,
-                'reminders_sent' => $remindersSent,
-                'reminder_failures' => $reminderFailures,
-                'error_summary' => $errorSummary,
-            ];
-        } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-
-            if ($runId !== null) {
-                $summary = $this->truncateSummary($exception->getMessage());
-                try {
-                    $this->finishCronRun($runId, 'failed', $expiredCount, $remindersSent, $summary);
-                } catch (Throwable) {
-                    // Preserve original exception if recording the failed run also fails.
-                }
-            }
-
-            throw $exception;
-        } finally {
-            $this->releaseLock();
-        }
-    }
-
-    private function tryAcquireLock(): bool
-    {
-        $stmt = $this->pdo->prepare('SELECT pg_try_advisory_lock(:key)');
-        $stmt->execute(['key' => self::ADVISORY_LOCK_KEY]);
-
-        return (bool) $stmt->fetchColumn();
-    }
-
-    private function releaseLock(): void
-    {
-        try {
-            $stmt = $this->pdo->prepare('SELECT pg_advisory_unlock(:key)');
-            $stmt->execute(['key' => self::ADVISORY_LOCK_KEY]);
-        } catch (Throwable) {
-            // Connection teardown releases session advisory locks automatically.
-        }
-    }
-
-    private function startCronRun(): int
-    {
-        $stmt = $this->pdo->prepare(
-            "INSERT INTO cron_runs (job_name, status)
-             VALUES (:job_name, 'running')
-             RETURNING id"
+                return [
+                    'status' => $status,
+                    'expired_count' => $expiredCount,
+                    'reminders_sent' => $remindersSent,
+                    'reminder_failures' => $reminderFailures,
+                    'error_summary' => $errorSummary,
+                ];
+            },
         );
-        $stmt->execute(['job_name' => self::JOB_NAME]);
-
-        return (int) $stmt->fetchColumn();
-    }
-
-    private function finishCronRun(
-        int $runId,
-        string $status,
-        int $expiredCount,
-        int $remindersSent,
-        string $errorSummary,
-    ): void {
-        $stmt = $this->pdo->prepare(
-            'UPDATE cron_runs
-             SET finished_at = CURRENT_TIMESTAMP,
-                 status = :status,
-                 expired_count = :expired_count,
-                 reminders_sent = :reminders_sent,
-                 error_summary = :error_summary
-             WHERE id = :id'
-        );
-        $stmt->execute([
-            'id' => $runId,
-            'status' => $status,
-            'expired_count' => $expiredCount,
-            'reminders_sent' => $remindersSent,
-            'error_summary' => $errorSummary,
-        ]);
     }
 
     private function expireOverdueReservations(): int
@@ -235,12 +154,14 @@ final class ReservationCronService
             $this->pdo->beginTransaction();
 
             $lockStmt = $this->pdo->prepare(
-                "SELECT id
-                 FROM reservations
-                 WHERE id = :id
-                   AND status = 'confirmed'
-                   AND reminder_sent_at IS NULL
-                 FOR UPDATE SKIP LOCKED"
+                "SELECT r.id
+                 FROM reservations r
+                 INNER JOIN users u ON u.id = r.user_id
+                 WHERE r.id = :id
+                   AND r.status = 'confirmed'
+                   AND r.reminder_sent_at IS NULL
+                   AND u.is_blocked = FALSE
+                 FOR UPDATE OF r SKIP LOCKED"
             );
             $lockStmt->execute(['id' => $reservationId]);
 
@@ -289,8 +210,8 @@ final class ReservationCronService
         $roomName = (string) ($candidate['room_name'] ?? '');
         $dormitory = trim((string) ($candidate['dormitory_code'] ?? '') . ' ' . (string) ($candidate['dormitory_name'] ?? ''));
         $fullName = (string) ($candidate['user_full_name'] ?? '');
-        $startsAt = $this->formatCampusTime((string) ($candidate['starts_at'] ?? ''));
-        $endsAt = $this->formatCampusTime((string) ($candidate['ends_at'] ?? ''));
+        $startsAt = $this->clock->formatTimestamp((string) ($candidate['starts_at'] ?? ''));
+        $endsAt = $this->clock->formatTimestamp((string) ($candidate['ends_at'] ?? ''));
 
         $locale = Translator::DEFAULT_LOCALE;
 
@@ -323,30 +244,5 @@ final class ReservationCronService
         );
 
         return $this->mailService->send($email, $subject, $textBody, $htmlBody);
-    }
-
-    private function formatCampusTime(string $timestamp): string
-    {
-        if ($timestamp === '') {
-            return '';
-        }
-
-        try {
-            $dt = new DateTimeImmutable($timestamp);
-
-            return $dt->setTimezone(new DateTimeZone(self::CAMPUS_TIMEZONE))->format('Y-m-d H:i');
-        } catch (Throwable) {
-            return $timestamp;
-        }
-    }
-
-    private function truncateSummary(string $message): string
-    {
-        $sanitized = preg_replace('/[\x00-\x1F\x7F]/', ' ', trim($message)) ?? '';
-        if (mb_strlen($sanitized, 'UTF-8') <= self::MAX_ERROR_SUMMARY_LENGTH) {
-            return $sanitized;
-        }
-
-        return mb_substr($sanitized, 0, self::MAX_ERROR_SUMMARY_LENGTH - 3, 'UTF-8') . '...';
     }
 }

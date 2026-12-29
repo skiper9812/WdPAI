@@ -3,7 +3,7 @@
 Section: `schedules-info` (`SCH`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task completed: none · Branch: `feat/sch-01-dormitories-directory` (create branch from `main` before starting; complete mandatory `INFRA-06.3` first) · Next step: `SCH-01.1` (extend `dormitories` contacts migration + `/dormitories` directory).
+Task completed: none · Branch: `feat/sch-01-dormitories-directory` (create branch from `main` after merging `INFRA-06.3`) · Next step: `SCH-01.1` (extend `dormitories` contacts migration + `/dormitories` directory).
 
 ## Steps
 

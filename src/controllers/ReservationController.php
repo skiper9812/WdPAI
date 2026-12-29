@@ -13,51 +13,37 @@ use App\Repository\DormitoryRepository;
 use App\Service\AuthService;
 use App\Service\ReservationService;
 use App\Service\Translator;
+use App\Support\CampusClock;
 use DateInterval;
 use DateTimeImmutable;
-use DateTimeZone;
 
 final class ReservationController extends AppController
 {
+    private readonly CampusClock $clock;
+
     public function __construct(
         private readonly AuthService $authService,
         private readonly ReservationService $reservationService,
         private readonly DormitoryRepository $dormitoryRepository,
         Translator $translator,
         ?Authorization $authorization = null,
+        ?CampusClock $clock = null,
     ) {
         parent::__construct($translator, $authorization);
+        $this->clock = $clock ?? new CampusClock();
     }
 
     public function index(): void
     {
         $caller = $this->authorize(Authorization::ACTION_ROOM_READ);
-
-        $user = $this->authService->currentPrincipal();
-        if ($user === null) {
-            $this->setNoStoreHeader();
-            $this->redirect('/login', 303);
-        }
-
+        $user = $this->syncAuthenticatedUser($this->authService);
         $sessionUser = $user->toSessionArray();
-        $_SESSION['user'] = $sessionUser;
 
         $dormFilter = $this->queryString('dormitory', null, 50);
-        $categoryFilter = $this->queryString('category', null, 40);
+        $categoryFilter = $this->queryEnum('category', CommonRoom::VALID_CATEGORIES, allowAll: true);
         $roomIdFilter = $this->queryInt('room');
 
-        if ($categoryFilter !== null && strtolower($categoryFilter) !== 'all') {
-            if (!in_array(strtolower($categoryFilter), CommonRoom::VALID_CATEGORIES, true)) {
-                throw HttpException::badRequest(
-                    'invalid_parameter',
-                    messageKey: 'error.invalid_query_param',
-                );
-            }
-            $categoryFilter = strtolower($categoryFilter);
-        }
-
-        $tz = new DateTimeZone(ReservationService::CAMPUS_TIMEZONE);
-        $today = (new DateTimeImmutable('now', $tz))->setTime(0, 0, 0);
+        $today = $this->clock->today();
         $todayStr = $today->format('Y-m-d');
 
         $days = $this->buildDayTabs($today);

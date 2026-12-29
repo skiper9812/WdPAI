@@ -36,7 +36,7 @@ final class SecurityController extends AppController
 
         $dormitories = $this->dormitoryRepository->findAll();
 
-        $flash = $this->consumeFlash('login_flash');
+        $flash = $this->pullFlash('login');
         $error = null;
         $invalidFields = [];
         $showMagicLinkOption = false;
@@ -133,7 +133,7 @@ final class SecurityController extends AppController
         }
 
         $dormitories = $this->dormitoryRepository->findAll();
-        $flash = $this->consumeFlash('register_flash');
+        $flash = $this->pullFlash('register');
         $error = null;
         $invalidFields = [];
         $oldInput = [
@@ -181,10 +181,7 @@ final class SecurityController extends AppController
                 );
 
                 if ($result->isSubmitted()) {
-                    $_SESSION['register_flash'] = [
-                        'type' => 'success',
-                        'message' => $this->trans('auth.register.submitted_notice'),
-                    ];
+                    $this->setFlash('success', $this->trans('auth.register.submitted_notice'), channel: 'register');
                     $this->redirect('/register', 303);
                 }
 
@@ -214,10 +211,7 @@ final class SecurityController extends AppController
         $rawToken = is_string($_GET['token'] ?? null) ? $_GET['token'] : '';
 
         if ($this->authService->verifyRegistrationToken($rawToken)) {
-            $_SESSION['login_flash'] = [
-                'type' => 'success',
-                'message' => $this->trans('auth.register.verify_success'),
-            ];
+            $this->setFlash('success', $this->trans('auth.register.verify_success'), channel: 'login');
             $this->redirect('/login', 303);
         }
 
@@ -257,7 +251,7 @@ final class SecurityController extends AppController
             $this->redirect('/forgot-password');
         }
 
-        $flash = $this->consumeFlash('forgot_password_flash');
+        $flash = $this->pullFlash('forgot_password');
         $error = null;
         $invalidFields = [];
         $oldEmail = '';
@@ -275,10 +269,11 @@ final class SecurityController extends AppController
             } else {
                 $result = $this->authService->requestPasswordReset($email, $this->resolveAppBaseUrl());
                 if ($result['submitted']) {
-                    $_SESSION['forgot_password_flash'] = [
-                        'type' => 'success',
-                        'message' => $this->trans('auth.forgot_password.submitted_notice'),
-                    ];
+                    $this->setFlash(
+                        'success',
+                        $this->trans('auth.forgot_password.submitted_notice'),
+                        channel: 'forgot_password',
+                    );
                     $this->redirect('/forgot-password', 303);
                 }
 
@@ -323,10 +318,7 @@ final class SecurityController extends AppController
                 $result = $this->authService->resetPasswordWithToken($rawToken, $password, $passwordConfirm);
 
                 if ($result['status'] === 'success') {
-                    $_SESSION['login_flash'] = [
-                        'type' => 'success',
-                        'message' => $this->trans('auth.reset_password.success'),
-                    ];
+                    $this->setFlash('success', $this->trans('auth.reset_password.success'), channel: 'login');
                     $this->redirect('/login', 303);
                 }
 
@@ -370,10 +362,7 @@ final class SecurityController extends AppController
             $this->authService->requestMagicLoginLink($dormitoryId, $identifier, $this->resolveAppBaseUrl());
         }
 
-        $_SESSION['login_flash'] = [
-            'type' => 'info',
-            'message' => $this->trans('auth.magic_login.submitted_notice'),
-        ];
+        $this->setFlash('info', $this->trans('auth.magic_login.submitted_notice'), channel: 'login');
         $this->redirect('/login', 303);
     }
 
@@ -417,17 +406,6 @@ final class SecurityController extends AppController
             'tokenValid' => $tokenValid,
             'error' => $error,
         ]);
-    }
-
-    /**
-     * @return array{type: string, message: string}|null
-     */
-    private function consumeFlash(string $sessionKey): ?array
-    {
-        $flash = $_SESSION[$sessionKey] ?? null;
-        unset($_SESSION[$sessionKey]);
-
-        return is_array($flash) && isset($flash['message']) ? $flash : null;
     }
 
     private function resolveAppBaseUrl(): string

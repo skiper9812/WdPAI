@@ -3,7 +3,7 @@
 Section: `admin-panel` (`ADM`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task completed: none · Branch: `feat/adm-01-admin-panel` (create branch from `main` before starting; complete mandatory `INFRA-06.3` first) · Next step: `ADM-01.1` (user management `/admin/users` + `/api/admin/users/*`).
+Task completed: none · Branch: `feat/adm-01-admin-panel` (create branch from `main` after merging `INFRA-06.3`) · Next step: `ADM-01.1` (user management `/admin/users` + `/api/admin/users/*`).
 
 ## Steps
 

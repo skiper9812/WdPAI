@@ -3,7 +3,7 @@
 Section: `notifications-comms` (`NOTIF`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task completed: none · Branch: `feat/notif-01-notifications-inbox` (create branch from `main` before starting; complete mandatory `INFRA-06.3` first) · Next step: `NOTIF-01.1` (notifications migration, reusable `NotificationService`, and `/notifications` inbox).
+Task completed: none · Branch: `feat/notif-01-notifications-inbox` (create branch from `main` after merging `INFRA-06.3`) · Next step: `NOTIF-01.1` (notifications migration, reusable `NotificationService`, and `/notifications` inbox).
 
 ## Steps
 

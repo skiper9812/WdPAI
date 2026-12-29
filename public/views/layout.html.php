@@ -26,8 +26,23 @@ $assetUrl = static function (string $path): string {
     <script src="<?= $assetUrl('/scripts/theme.js') ?>" defer></script>
     <?php if (!empty($currentUser)): ?>
         <script src="<?= $assetUrl('/scripts/nav-menu.js') ?>" defer></script>
+        <script src="<?= $assetUrl('/scripts/api-client.js') ?>" defer></script>
     <?php endif; ?>
-    <?php foreach ($scripts ?? [] as $script): ?>
+    <?php
+    $loadedScripts = [
+        '/scripts/theme-init.js' => true,
+        '/scripts/theme.js' => true,
+    ];
+    if (!empty($currentUser)) {
+        $loadedScripts['/scripts/nav-menu.js'] = true;
+        $loadedScripts['/scripts/api-client.js'] = true;
+    }
+    foreach ($scripts ?? [] as $script):
+        if (isset($loadedScripts[$script])) {
+            continue;
+        }
+        $loadedScripts[$script] = true;
+    ?>
         <script src="<?= $assetUrl($script) ?>" defer></script>
     <?php endforeach; ?>
 </head>

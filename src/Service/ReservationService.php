@@ -11,10 +11,10 @@ use App\Model\CommonRoom;
 use App\Model\Reservation;
 use App\Repository\CommonRoomRepository;
 use App\Repository\ReservationRepository;
+use App\Support\CampusClock;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeInterface;
-use DateTimeZone;
 use PDO;
 use PDOException;
 use Throwable;
@@ -25,10 +25,12 @@ use Throwable;
  */
 final class ReservationService
 {
-    public const CAMPUS_TIMEZONE = 'Europe/Warsaw';
+    public const CAMPUS_TIMEZONE = CampusClock::DEFAULT_TIMEZONE;
     public const OPEN_HOUR = 8;
     public const CLOSE_HOUR = 22;
     private const MAX_NOTES_LENGTH = 500;
+
+    private readonly CampusClock $clock;
 
     public function __construct(
         private readonly PDO $connection,
@@ -36,7 +38,9 @@ final class ReservationService
         private readonly ReservationRepository $reservationRepository,
         private readonly Authorization $authorization,
         private readonly Translator $translator,
+        ?CampusClock $clock = null,
     ) {
+        $this->clock = $clock ?? new CampusClock();
     }
 
     /**
@@ -52,9 +56,8 @@ final class ReservationService
         ?string $date = null,
         ?string $availabilityFilter = null,
     ): array {
-        $tz = new DateTimeZone(self::CAMPUS_TIMEZONE);
-        $targetDate = $this->parseDateOrToday($date, $tz);
-        [$dayStart, $dayEnd] = $this->dayBounds($targetDate);
+        $targetDate = $this->parseDateOrToday($date);
+        [$dayStart, $dayEnd] = $this->clock->dayBounds($targetDate);
 
         $rooms = $this->roomRepository->findAllFiltered($dormitoryFilter, $category, $search, true);
         if ($rooms === []) {
@@ -68,7 +71,7 @@ final class ReservationService
             $dayEnd->format(DateTimeInterface::ATOM),
         );
 
-        $now = new DateTimeImmutable('now', $tz);
+        $now = $this->clock->now();
         $normalizedAvailability = $availabilityFilter !== null ? strtolower(trim($availabilityFilter)) : null;
         if ($normalizedAvailability === '' || $normalizedAvailability === 'all') {
             $normalizedAvailability = null;
@@ -140,9 +143,8 @@ final class ReservationService
             );
         }
 
-        $tz = new DateTimeZone(self::CAMPUS_TIMEZONE);
-        $targetDate = $this->parseDateOrToday($date, $tz);
-        [$dayStart, $dayEnd] = $this->dayBounds($targetDate);
+        $targetDate = $this->parseDateOrToday($date);
+        [$dayStart, $dayEnd] = $this->clock->dayBounds($targetDate);
 
         $reservationsByRoom = $this->reservationRepository->findConfirmedForRoomsInRange(
             [$room->id()],
@@ -150,7 +152,7 @@ final class ReservationService
             $dayEnd->format(DateTimeInterface::ATOM),
         );
 
-        $now = new DateTimeImmutable('now', $tz);
+        $now = $this->clock->now();
         $slots = $this->buildDaySlots(
             $room,
             $targetDate,
@@ -229,9 +231,8 @@ final class ReservationService
         $rangeStartIso = null;
         $rangeEndIso = null;
         if ($date !== null && trim($date) !== '') {
-            $tz = new DateTimeZone(self::CAMPUS_TIMEZONE);
-            $targetDate = $this->parseDateOrToday($date, $tz);
-            [$dayStart, $dayEnd] = $this->dayBounds($targetDate);
+            $targetDate = $this->parseDateOrToday($date);
+            [$dayStart, $dayEnd] = $this->clock->dayBounds($targetDate);
             $rangeStartIso = $dayStart->format(DateTimeInterface::ATOM);
             $rangeEndIso = $dayEnd->format(DateTimeInterface::ATOM);
         }
@@ -263,9 +264,8 @@ final class ReservationService
         string $endsAtInput,
         string $notes = '',
     ): Reservation {
-        $tz = new DateTimeZone(self::CAMPUS_TIMEZONE);
-        $startsAt = $this->parseDateTime($startsAtInput, $tz, 'starts_at');
-        $endsAt = $this->parseDateTime($endsAtInput, $tz, 'ends_at');
+        $startsAt = $this->parseDateTime($startsAtInput, 'starts_at');
+        $endsAt = $this->parseDateTime($endsAtInput, 'ends_at');
 
         if ($endsAt <= $startsAt) {
             $message = $this->translator->trans('reservations.error_end_before_start');
@@ -277,7 +277,7 @@ final class ReservationService
             );
         }
 
-        $now = new DateTimeImmutable('now', $tz);
+        $now = $this->clock->now();
         if ($startsAt < $now) {
             $message = $this->translator->trans('reservations.error_past_slot');
             throw HttpException::unprocessableEntity(
@@ -334,8 +334,8 @@ final class ReservationService
                 );
             }
 
-            $this->enforceOperatingHours($startsAt, $endsAt, $tz);
-            $this->enforceBookingRules($caller, $room, $startsAt, $endsAt, $now, $tz);
+            $this->enforceOperatingHours($startsAt, $endsAt);
+            $this->enforceBookingRules($caller, $room, $startsAt, $endsAt, $now);
 
             if ($this->reservationRepository->hasOverlappingConfirmedBooking($room->id(), $startsAtIso, $endsAtIso)) {
                 $this->rollBackQuietly();
@@ -442,10 +442,9 @@ final class ReservationService
     private function enforceOperatingHours(
         DateTimeImmutable $startsAt,
         DateTimeImmutable $endsAt,
-        DateTimeZone $tz,
     ): void {
-        $startLocal = $startsAt->setTimezone($tz);
-        $endLocal = $endsAt->setTimezone($tz);
+        $startLocal = $this->clock->toCampus($startsAt);
+        $endLocal = $this->clock->toCampus($endsAt);
 
         $dayOpen = $startLocal->setTime(self::OPEN_HOUR, 0, 0);
         $dayClose = $startLocal->setTime(self::CLOSE_HOUR, 0, 0);
@@ -474,7 +473,6 @@ final class ReservationService
         DateTimeImmutable $startsAt,
         DateTimeImmutable $endsAt,
         DateTimeImmutable $now,
-        DateTimeZone $tz,
     ): void {
         $rules = $this->roomRepository->findEffectiveRulesForRoom($room);
         $durationMinutes = (int) round(($endsAt->getTimestamp() - $startsAt->getTimestamp()) / 60);
@@ -517,8 +515,7 @@ final class ReservationService
             $maxDailyHours = (float) $rules['max_daily_hours']['rule_value'];
             $maxDailyMinutes = (int) round($maxDailyHours * 60);
             if ($maxDailyMinutes > 0) {
-                $localDay = $startsAt->setTimezone($tz);
-                [$dayStart, $dayEnd] = $this->dayBounds($localDay);
+                [$dayStart, $dayEnd] = $this->clock->dayBounds($startsAt);
                 $existingMinutes = $this->reservationRepository->sumUserConfirmedMinutesInRange(
                     $caller->userId,
                     $dayStart->format(DateTimeInterface::ATOM),
@@ -544,9 +541,7 @@ final class ReservationService
         if (isset($rules['max_weekly_bookings'])) {
             $maxWeekly = (int) $rules['max_weekly_bookings']['rule_value'];
             if ($maxWeekly > 0) {
-                $localDay = $startsAt->setTimezone($tz);
-                $weekStart = $localDay->modify('monday this week')->setTime(0, 0, 0);
-                $weekEnd = $weekStart->add(new DateInterval('P7D'));
+                [$weekStart, $weekEnd] = $this->clock->weekRange($startsAt);
                 $existingCount = $this->reservationRepository->countUserConfirmedBookingsInRange(
                     $caller->userId,
                     $weekStart->format(DateTimeInterface::ATOM),
@@ -622,9 +617,9 @@ final class ReservationService
         DateTimeImmutable $now,
         ?Caller $caller,
     ): array {
-        $tz = new DateTimeZone(self::CAMPUS_TIMEZONE);
-        $dayOpen = $date->setTime(self::OPEN_HOUR, 0, 0);
-        $dayClose = $date->setTime(self::CLOSE_HOUR, 0, 0);
+        $localDate = $this->clock->toCampus($date);
+        $dayOpen = $localDate->setTime(self::OPEN_HOUR, 0, 0);
+        $dayClose = $localDate->setTime(self::CLOSE_HOUR, 0, 0);
         $interval = new DateInterval('PT' . $room->slotMinutes() . 'M');
 
         $slots = [];
@@ -639,9 +634,9 @@ final class ReservationService
 
             $matchedReservation = null;
             foreach ($reservations as $reservation) {
-                $resStart = new DateTimeImmutable($reservation->startsAt());
-                $resEnd = new DateTimeImmutable($reservation->endsAt());
-                if ($resStart->setTimezone($tz) < $slotEnd && $resEnd->setTimezone($tz) > $cursor) {
+                $resStart = $this->clock->toCampus(new DateTimeImmutable($reservation->startsAt()));
+                $resEnd = $this->clock->toCampus(new DateTimeImmutable($reservation->endsAt()));
+                if ($resStart < $slotEnd && $resEnd > $cursor) {
                     $matchedReservation = $reservation;
                     break;
                 }
@@ -683,23 +678,10 @@ final class ReservationService
         return $slots;
     }
 
-    private function parseDateOrToday(?string $date, DateTimeZone $tz): DateTimeImmutable
+    private function parseDateOrToday(?string $date): DateTimeImmutable
     {
-        if ($date === null || trim($date) === '') {
-            return (new DateTimeImmutable('now', $tz))->setTime(0, 0, 0);
-        }
-
-        $trimmed = trim($date);
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) !== 1) {
-            throw HttpException::badRequest(
-                'invalid_parameter',
-                $this->translator->trans('error.invalid_query_param'),
-                'error.invalid_query_param',
-            );
-        }
-
-        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed, $tz);
-        if ($parsed === false || $parsed->format('Y-m-d') !== $trimmed) {
+        $parsed = $this->clock->parseDateOrToday($date);
+        if ($parsed === null) {
             throw HttpException::badRequest(
                 'invalid_parameter',
                 $this->translator->trans('error.invalid_query_param'),
@@ -710,10 +692,10 @@ final class ReservationService
         return $parsed;
     }
 
-    private function parseDateTime(string $input, DateTimeZone $tz, string $field): DateTimeImmutable
+    private function parseDateTime(string $input, string $field): DateTimeImmutable
     {
-        $trimmed = trim($input);
-        if ($trimmed === '') {
+        $parsed = $this->clock->parseDateTime($input);
+        if ($parsed === null) {
             $message = $this->translator->trans('reservations.error_invalid_datetime');
             throw HttpException::unprocessableEntity(
                 [$field => $message],
@@ -723,30 +705,7 @@ final class ReservationService
             );
         }
 
-        try {
-            $dt = new DateTimeImmutable($trimmed, $tz);
-
-            return $dt->setTimezone($tz);
-        } catch (Throwable) {
-            $message = $this->translator->trans('reservations.error_invalid_datetime');
-            throw HttpException::unprocessableEntity(
-                [$field => $message],
-                $message,
-                'validation_failed',
-                'reservations.error_invalid_datetime',
-            );
-        }
-    }
-
-    /**
-     * @return array{0: DateTimeImmutable, 1: DateTimeImmutable}
-     */
-    private function dayBounds(DateTimeImmutable $date): array
-    {
-        $start = $date->setTime(0, 0, 0);
-        $end = $start->add(new DateInterval('P1D'));
-
-        return [$start, $end];
+        return $parsed;
     }
 
     private function rollBackQuietly(): void
