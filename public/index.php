@@ -8,6 +8,7 @@ use App\Controller\ApiReservationController;
 use App\Controller\AppController;
 use App\Controller\DashboardController;
 use App\Controller\LocaleController;
+use App\Controller\ProfileController;
 use App\Controller\ReservationController;
 use App\Controller\SecurityController;
 use App\Http\ErrorHandler;
@@ -97,6 +98,7 @@ try {
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_DASHBOARD_VIEW,
     ]);
+    $routing->get('/profile-settings', ProfileController::class, 'index', Routing::ACCESS_AUTHENTICATED);
     $routing->get('/reservations', ReservationController::class, 'index', [
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_ROOM_READ,
