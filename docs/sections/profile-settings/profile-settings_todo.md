@@ -3,7 +3,7 @@
 Section: `profile-settings` (`PROF`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task completed: none · Branch: `feat/prof-01-profile-settings-shell` (create branch from `main` before starting; complete mandatory `INFRA-06.3` first) · Next step: `PROF-01.1` (avatar dropdown link, extensible `/profile-settings` SSR page & `ACTION_PROFILE_MANAGE`).
+Task completed: none · Branch: `feat/prof-01-profile-settings-shell` (create branch from `main` after merging `INFRA-06.3`) · Next step: `PROF-01.1` (avatar dropdown link, extensible `/profile-settings` SSR page & `ACTION_PROFILE_MANAGE`).
 
 ## Steps
 
