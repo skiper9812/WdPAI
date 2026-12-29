@@ -6,24 +6,30 @@ Authenticate dormitory residents and staff against PostgreSQL, maintain secure P
 
 ---
 
-## 1. Current verified state (as of 2026-12-19)
+## 1. Current verified state (as of 2026-12-29)
 
 ```text
 GET/POST /login -> public/index.php (AppController::isHttpsRequest() + session_set_cookie_params + session_start + Container DI)
-                -> Routing (public) -> SecurityController (injected DormitoryRepository, AuthService, Translator)
+                -> Routing (public) -> SecurityController (injected DormitoryRepository, AuthService, Translator, Authorization)
                 -> [GET/HEAD if authenticated] AuthService::revalidateSession()
                      -> valid: Cache-Control: no-store, private -> 303 /
                      -> blocked/missing: destroySession() -> 303 /login (fresh CSRF session)
                 -> DormitoryRepository::findAll()
                 -> [POST] Cache-Control: no-store, private
                 -> AppController::isCsrfTokenValid($_POST['csrf_token']) [fail: 403]
-                -> validate required fields [fail: 422]
-                -> AuthService::authenticate($dormId, $id, $password)
+                -> validate required fields & dormitory NUL/UTF-8 [fail: 422]
+                -> AuthService::authenticate($dormId, $id, $password, $clientIp, $userAgent)
+                     -> D2 length/NUL/UTF-8 caps (identifier <= 64, password <= 128) BEFORE Argon2id
+                          [fail: audit login_input_rejected -> 422]
+                     -> A4 DB-backed RateLimiter::checkLoginAttempt() (5/account, 20/IP per 15 min) BEFORE Argon2id
+                          [blocked: audit login_rate_limited -> 429 + Retry-After header]
                      -> UserRepository::findForAuthentication($dormId, $id)
-                     -> $user->verifyPassword($password) [fail: 401 generic invalid_credentials]
-                     -> $user->isBlocked() [blocked after valid password: 403 error.account_blocked]
-                     -> !$user->isEmailVerified() [unverified after valid password: 403 auth.error.email_unverified]
+                     -> [null user] timing-safe dummy Argon2id verify (m=65536,t=4,p=1) -> audit login_failed -> 401 generic
+                     -> $user->verifyPassword($password) [fail: audit login_failed -> 401 generic invalid_credentials]
+                     -> $user->isBlocked() [blocked after valid password: audit login_blocked -> 403 error.account_blocked]
+                     -> !$user->isEmailVerified() [unverified after valid password: audit login_unverified -> 403 auth.error.email_unverified]
                      -> password_needs_rehash(PASSWORD_ARGON2ID) -> UserRepository::updatePasswordHash()
+                     -> audit login_success (resets rolling per-account failure counter)
                 -> AuthService::establishSession($user) (session_regenerate_id(true) + rotate CSRF + strip passwordHash)
                 -> Cache-Control: no-store, private -> 303 /
 
@@ -42,7 +48,8 @@ POST /logout    -> Routing::enforceAccess() -> AuthService::revalidateSession() 
                 -> default-on route CSRF check [fail: 403 csrf_invalid]
                 -> Authorization::can($caller, 'auth.logout') -> inject Caller into controller
                 -> SecurityController::logout() -> authorize('auth.logout') + requireFormCsrf()
-                -> AuthService::destroySession() ($_SESSION = [], setcookie expiry, session_destroy)
+                -> AuthService::destroySession() unconditionally ($_SESSION = [], setcookie expiry, session_destroy)
+                -> best-effort try/catch AuthService::recordLogout() -> auth_audit_logs
                 -> Cache-Control: no-store, private -> 303 /login
                 (GET/HEAD /logout -> 405 Method Not Allowed, Allow: POST)
 
@@ -51,11 +58,12 @@ GET /, /main    -> Routing::enforceAccess() -> AuthService::revalidateSession()
                      -> blocked: destroySession() -> 303 /login (SSR) or 403 account_blocked JSON (/api/*)
                      -> active: refreshes $_SESSION['user'] from live DB role/profile
                 -> Authorization::can($caller, 'dashboard.view') -> inject Caller into controller
-                -> DashboardController::index() (authorize('dashboard.view') + AuthService::currentPrincipal() + Cache-Control: no-store, private)
+                -> DashboardController::index() (authorize('dashboard.view') + syncAuthenticatedUser() + Cache-Control: no-store, private)
 ```
 
 ### Verified live gaps & defects
-1. **Missing login abuse controls:** No login input length limits (`D2`), no login attempt rate limiter (`A4`), no timing-safe dummy hash check on unknown accounts (`B1`), no failed-login audit log (`E5`), and `remember` checkbox in `login.html.php` is silently ignored (`AUTH-05.1`).
+1. **Unresolved UX decision:** `remember` checkbox in `login.html.php` is still parsed and ignored pending owner decision in `auth-rbac_todo.md` (`Open questions`).
+2. **Production HTTPS (`E1`):** Enforced via `Caddyfile` + `compose.production.yaml` in `INFRA-09.1` (together with `TRUSTED_PROXIES` CIDR/proxy configuration for `AppController::clientIpAddress()`).
 
 ---
 
