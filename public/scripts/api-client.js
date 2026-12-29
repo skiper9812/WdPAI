@@ -266,6 +266,24 @@
     };
   };
 
+  const isSafeImageUrl = (rawValue) => {
+    if (typeof rawValue !== 'string') {
+      return false;
+    }
+    if (/[\u0000-\u001F\u007F\\]/.test(rawValue)) {
+      return false;
+    }
+    const trimmed = rawValue.trim();
+    if (trimmed === '' || !trimmed.startsWith('/') || trimmed.startsWith('//')) {
+      return false;
+    }
+    return !/(?:^|\/)\.\.(?:\/|\?|#|$)/.test(trimmed);
+  };
+
+  const resolveSafeImageUrl = (rawValue, fallback = '') => (
+    isSafeImageUrl(rawValue) ? rawValue.trim() : fallback
+  );
+
   const isSafeUrlAttrValue = (rawValue) => {
     const raw = String(rawValue);
     if (/[\u0000-\u001F\u007F\\]/.test(raw)) {
@@ -472,7 +490,7 @@
       return source;
     }
 
-    return source.replace(/:([a-zA-Z0-9_]+)/g, (match, key) => {
+    return source.replace(/:([a-zA-Z_][a-zA-Z0-9_]*)/g, (match, key) => {
       if (Object.prototype.hasOwnProperty.call(params, key) && params[key] !== undefined && params[key] !== null) {
         return String(params[key]);
       }
@@ -499,5 +517,7 @@
     clearFeedback,
     readJsonDataset,
     formatTemplate,
+    isSafeImageUrl,
+    resolveSafeImageUrl,
   });
 })();

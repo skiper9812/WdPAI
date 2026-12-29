@@ -132,7 +132,7 @@
       return i18n.durationNone || '—';
     }
     const hours = Math.round(((endMs - startMs) / 3600000) * 10) / 10;
-    return (i18n.durationHoursTpl || ':hours h').replace(':hours', String(hours));
+    return api.formatTemplate(i18n.durationHoursTpl || ':hours h', { hours });
   };
 
   const formatReservationWindow = (startsAt, endsAt) => {
@@ -224,7 +224,7 @@
     const shortRoom = `${room.name} (${room.room_number})`;
 
     if (roomImage) {
-      roomImage.src = room.photo_path || '/img/room-tabletennis.jpg';
+      roomImage.src = api.resolveSafeImageUrl(room.photo_path, '/img/room-tabletennis.jpg');
       roomImage.alt = room.name;
     }
     if (roomNumber) {
@@ -246,10 +246,14 @@
       roomDesc.textContent = room.description;
     }
     if (roomCapacity) {
-      roomCapacity.textContent = (i18n.capacityTpl || 'Capacity: max :max').replace(':max', String(room.capacity));
+      roomCapacity.textContent = api.formatTemplate(i18n.capacityTpl || 'Capacity: max :max', {
+        max: room.capacity,
+      });
     }
     if (roomDuration) {
-      roomDuration.textContent = (i18n.slotDurationTpl || 'Slot: :minutes min').replace(':minutes', String(room.slot_minutes || 120));
+      roomDuration.textContent = api.formatTemplate(i18n.slotDurationTpl || 'Slot: :minutes min', {
+        minutes: room.slot_minutes || 120,
+      });
     }
     if (rules !== null) {
       renderRules(rules);
@@ -461,8 +465,10 @@
 
     matchingRoomsSection.hidden = false;
     if (matchingRoomsHeading) {
-      matchingRoomsHeading.textContent = (i18n.matchingRoomsTpl || 'Available rooms (:count)')
-        .replace(':count', String(matches.length));
+      matchingRoomsHeading.textContent = api.formatTemplate(
+        i18n.matchingRoomsTpl || 'Available rooms (:count)',
+        { count: matches.length },
+      );
     }
 
     const fragment = document.createDocumentFragment();
@@ -565,9 +571,10 @@
         statusPill.className = 'res-pill res-pill--success';
         const free = room.free_slots_count ?? 0;
         const total = room.total_slots_count ?? 0;
-        statusPill.textContent = `● ${(i18n.freeSlotsTpl || 'Free: :free/:total')
-          .replace(':free', String(free))
-          .replace(':total', String(total))}`;
+        statusPill.textContent = `● ${api.formatTemplate(
+          i18n.freeSlotsTpl || 'Free: :free/:total',
+          { free, total },
+        )}`;
       } else if (status === 'maintenance') {
         statusPill.className = 'res-pill res-pill--warning';
         statusPill.textContent = `● ${i18n.roomStatusMaintenance || 'Maintenance'}`;
@@ -586,10 +593,14 @@
       const catLabel = catLabels[room.category] || room.category;
       const desc = document.createElement('p');
       desc.className = 'res-live-card-desc';
-      desc.textContent = (i18n.liveDynamicDescTpl || ':category • Max :capacity • :minutes min')
-        .replace(':category', catLabel)
-        .replace(':capacity', String(room.capacity))
-        .replace(':minutes', String(room.slot_minutes || 120));
+      desc.textContent = api.formatTemplate(
+        i18n.liveDynamicDescTpl || ':category • Max :capacity • :minutes min',
+        {
+          category: catLabel,
+          capacity: room.capacity,
+          minutes: room.slot_minutes || 120,
+        },
+      );
 
       const divider = document.createElement('div');
       divider.className = 'res-divider';
@@ -754,9 +765,10 @@
   const openCancelDialog = (item, triggerBtn) => {
     const roomLabel = item.room_name || `#${item.room_id}`;
     const slotLabel = formatReservationWindow(item.starts_at, item.ends_at);
-    const message = (i18n.cancelConfirmMessageTpl || 'Are you sure you want to cancel the booking for :room (:slot)?')
-      .replace(':room', roomLabel)
-      .replace(':slot', slotLabel);
+    const message = api.formatTemplate(
+      i18n.cancelConfirmMessageTpl || 'Are you sure you want to cancel the booking for :room (:slot)?',
+      { room: roomLabel, slot: slotLabel },
+    );
 
     if (!cancelDialog || typeof cancelDialog.showModal !== 'function') {
       if (window.confirm(message)) {
@@ -1121,10 +1133,14 @@
         const dayLabel = activeDayTab ? (activeDayTab.dataset.dayLabel || activeDayTab.textContent.trim()) : activeDate;
         const slotLabel = `${dayLabel} • ${selectedSlot.label}`;
 
-        const msg = (i18n.bookingSuccessTpl || 'Booked :room (:slot). Key PIN: :pin')
-          .replace(':room', activeRoom.name)
-          .replace(':slot', slotLabel)
-          .replace(':pin', created.key_pin || '----');
+        const msg = api.formatTemplate(
+          i18n.bookingSuccessTpl || 'Booked :room (:slot). Key PIN: :pin',
+          {
+            room: activeRoom.name,
+            slot: slotLabel,
+            pin: created.key_pin || '----',
+          },
+        );
 
         if (coResidentInput) {
           coResidentInput.value = '';

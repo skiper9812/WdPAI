@@ -12,6 +12,7 @@ use App\Routing;
 use App\Service\AuthService;
 use App\Service\Translator;
 use App\Support\CampusClock;
+use App\Support\LogSanitizer;
 use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
@@ -427,8 +428,8 @@ abstract class AppController
      * Load the DB-revalidated authenticated User principal, sync $_SESSION['user'],
      * and enforce non-cacheable headers on authenticated responses.
      *
-     * Throws 401 unauthenticated when no active principal exists (ErrorHandler converts
-     * 401 into 303 /login with Cache-Control: no-store on SSR and JSON 401 on /api/*).
+     * Throws 403 account_blocked on /api/* (or 401 -> 303 /login on SSR) when the
+     * account was blocked, and 401 unauthenticated otherwise.
      */
     protected function syncAuthenticatedUser(AuthService $authService): User
     {
@@ -436,12 +437,77 @@ abstract class AppController
 
         $user = $authService->currentPrincipal();
         if ($user === null) {
+            $sessionStatus = $authService->lastSessionStatus();
+            if ($sessionStatus === AuthService::SESSION_UNAUTHENTICATED) {
+                $sessionStatus = $authService->revalidateSession()['status'];
+            }
+
+            if ($sessionStatus === AuthService::SESSION_ACCOUNT_BLOCKED) {
+                if ($this->isApiRequest()) {
+                    throw HttpException::forbidden(
+                        'account_blocked',
+                        messageKey: 'error.account_blocked',
+                    );
+                }
+
+                throw HttpException::unauthenticated(messageKey: 'error.account_blocked');
+            }
+
             throw HttpException::unauthenticated();
         }
 
         $_SESSION['user'] = $user->toSessionArray();
 
         return $user;
+    }
+
+    /**
+     * Resolve client IP address safely without trusting spoofable X-Forwarded-For headers
+     * unless REMOTE_ADDR matches an explicitly configured TRUSTED_PROXIES entry.
+     */
+    protected function clientIpAddress(): string
+    {
+        $remoteAddr = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+        $validRemote = ($remoteAddr !== '' && filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false)
+            ? $remoteAddr
+            : '';
+
+        $trustedRaw = trim((string) (getenv('TRUSTED_PROXIES') ?: ''));
+        if ($validRemote !== '' && $trustedRaw !== '') {
+            $trustedProxies = array_values(array_filter(
+                array_map('trim', explode(',', $trustedRaw)),
+                static fn (string $ip): bool => $ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) !== false,
+            ));
+
+            if (in_array($validRemote, $trustedProxies, true)) {
+                $forwardedFor = trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
+                if ($forwardedFor !== '') {
+                    $hops = array_values(array_filter(
+                        array_map('trim', explode(',', $forwardedFor)),
+                        static fn (string $hop): bool => $hop !== '' && filter_var($hop, FILTER_VALIDATE_IP) !== false,
+                    ));
+
+                    for ($i = count($hops) - 1; $i >= 0; $i--) {
+                        if (!in_array($hops[$i], $trustedProxies, true)) {
+                            return $hops[$i];
+                        }
+                    }
+
+                    if ($hops !== []) {
+                        return $hops[0];
+                    }
+                }
+            }
+        }
+
+        return $validRemote !== '' ? $validRemote : 'unknown';
+    }
+
+    protected function clientUserAgent(): string
+    {
+        $rawAgent = is_string($_SERVER['HTTP_USER_AGENT'] ?? null) ? $_SERVER['HTTP_USER_AGENT'] : '';
+
+        return LogSanitizer::redactAndSanitize($rawAgent, 255);
     }
 
     protected function redirect(string $path, int $statusCode = 303): never
