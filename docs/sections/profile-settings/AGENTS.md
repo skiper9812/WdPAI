@@ -17,15 +17,15 @@ Local rules for the authenticated user profile & account settings section (`/pro
 
 ## Owned paths
 
-- **Service:** `src/Service/ProfileService.php` *(planned; collaborates with `AuthService`, `UserRepository`, `MailService`, and optional `AuditLogRepository`)*
-- **Controller:** `src/controllers/ProfileController.php` *(planned)*
-- **Views, CSS & JS:** `public/views/profile-settings.html.php` *(planned)*, `public/css/profile-settings.css` *(planned)*, `public/scripts/profile-settings.js` *(planned; navigation entry link in `public/views/partials/navigation.php`)*
+- **Service:** `src/Service/ProfileService.php` *(planned for `PROF-02.1`–`PROF-02.2`; collaborates with `AuthService`, `UserRepository`, `MailService`, and `AuditLogRepository`)*
+- **Controller:** `src/controllers/ProfileController.php` *(exists: `PROF-01.1` `GET /profile-settings` shell; `POST` mutations planned for `PROF-02.1`–`PROF-02.2`)*
+- **Views, CSS & JS:** `public/views/profile-settings.html.php` *(exists, `PROF-01.1`)*, `public/css/profile-settings.css` *(exists, `PROF-01.1`)*, `public/scripts/profile-settings.js` *(exists, `PROF-01.1`; navigation entry link in `public/views/partials/navigation.php`)*
 
 ## Section rules
 
 1. **Mandatory shared prerequisites:** Require `INFRA-06.3` (`AppController::setFlash()`/`pullFlash()`, `syncAuthenticatedUser()`, `public/scripts/api-client.js`) and `AUTH-02.1`/`AUTH-03.1` (`PASSWORD_ARGON2ID`, `session_version`, `Authorization`).
 2. **Strictly self-only access:** Every `/profile-settings*` route MUST operate exclusively on `$caller->userId` (never accept a client-supplied `user_id` parameter). Always emit `Cache-Control: no-store, private`.
-3. **Re-authentication on sensitive mutations:** Both password changes (`POST /profile-settings/password`) and account self-deletion (`POST /profile-settings/delete`) MUST verify the caller's current password via `UserRepository::findForAuthentication()` + `password_verify()`, enforce CSRF (`403`), and never echo submitted passwords back into HTML or logs.
+3. **Re-authentication on sensitive mutations:** Both password changes (`POST /profile-settings/password`) and account self-deletion (`POST /profile-settings/delete`) MUST verify the caller's current password via `UserRepository::findForAuthenticationById($caller->userId)` + `password_verify()`, enforce CSRF (`403`), and never echo submitted passwords back into HTML or logs.
 4. **Session invalidation & rotation:**
    - On successful password change: hash with `PASSWORD_ARGON2ID`, increment `users.session_version` (evicting all other sessions), update `$_SESSION['user']['session_version']`, call `session_regenerate_id(true)`, and rotate the CSRF token (`B3`).
    - On successful self-deletion: guard against deleting the last active `admin` account, run inside a PDO transaction, destroy the session + expire `PHPSESSID` cookie (`AuthService::destroySession()`), and redirect `303 /login`.
