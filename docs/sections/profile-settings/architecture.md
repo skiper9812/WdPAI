@@ -20,11 +20,11 @@ Provides an authenticated self-service settings workspace at `/profile-settings`
 ## 2. Backend Layering & Security Flows
 
 ### Authorization & Route Contract
-- Add `Authorization::ACTION_PROFILE_MANAGE = 'profile.manage'` (`allow` for all 4 active roles strictly scoped to `['userId' => $caller->userId]`) in `src/Auth/Authorization.php` and sync `docs/sections/auth-rbac/permissions.md`.
-- Routes registered in `public/index.php` (`Routing::ACCESS_AUTHENTICATED`, default-on CSRF for `POST`):
-  - `GET /profile-settings` -> `ProfileController::index`
-  - `POST /profile-settings/password` -> `ProfileController::changePassword`
-  - `POST /profile-settings/delete` -> `ProfileController::deleteAccount`
+- `Authorization::ACTION_PROFILE_MANAGE = 'profile.manage'` *(Exists, `PROF-01.1`)*: `allow-if-owner` for all 4 active roles strictly scoped to `['userId' => $caller->userId]` in `src/Auth/Authorization.php` and synced in `docs/sections/auth-rbac/permissions.md`.
+- Routes (`Routing::ACCESS_AUTHENTICATED`, default-on CSRF for `POST`):
+  - `GET /profile-settings` -> `ProfileController::index` *(Exists, `PROF-01.1`)*
+  - `POST /profile-settings/password` -> `ProfileController::changePassword` *(Planned — `PROF-02.1`; not yet registered in `public/index.php`)*
+  - `POST /profile-settings/delete` -> `ProfileController::deleteAccount` *(Planned — `PROF-02.2`; not yet registered in `public/index.php`)*
 
 ### Password Modification (`PROF-02.1`)
 1. `ProfileController::changePassword()` verifies CSRF (`403`), enforces `ACTION_PROFILE_MANAGE`, and reads `current_password`, `new_password`, `new_password_confirm` (capped for `D2`, never preserved in `$oldInput` or logs).
@@ -32,7 +32,7 @@ Provides an authenticated self-service settings workspace at `/profile-settings`
    - Verifies `current_password` (`422` field error on mismatch).
    - Validates `new_password` using the shared `AuthService` password policy (`8–128` chars, letter + digit, confirmation match, must differ from current password -> `422`).
    - Hashes with `PASSWORD_ARGON2ID`, updates `password_hash` and increments `session_version` inside a transaction (`updated_at` maintained by `trg_users_set_updated_at`), clearing any pending reset/magic tokens.
-   - Regenerates current session (`session_regenerate_id(true)`), updates `$_SESSION['user']['session_version']`, rotates `$_SESSION['csrf_token']`, optionally sends a localized security alert e-mail via `MailService` and records `password_changed` via `AuditLogRepository` (once `AUTH-05.1` lands).
+   - Regenerates current session (`session_regenerate_id(true)`), updates `$_SESSION['user']['session_version']`, rotates `$_SESSION['csrf_token']`, optionally sends a localized security alert e-mail via `MailService` and records `password_changed` via `AuditLogRepository`.
    - Sets PRG success flash (`AppController::setFlash()`) and redirects `303 /profile-settings`.
 
 ### Account Self-Deletion (`PROF-02.2`)
@@ -41,7 +41,7 @@ Provides an authenticated self-service settings workspace at `/profile-settings`
    - Verifies `current_password` via `password_verify()` (`422` on mismatch).
    - **Last-admin safeguard:** Inside a transaction (`FOR UPDATE` on `users WHERE role = 'admin' AND is_blocked = FALSE`), refuses self-deletion (`409` / localized `422` flash) if the caller is the **only active `admin`** in the system.
    - Deletes the `users` row inside the transaction (PostgreSQL FKs cleanly cascade `reservations`/`notifications` and `SET NULL` on `announcements`/`cleaning_duties`/`maintenance_reports` per `schema.md`).
-   - Records `account_self_deleted` in `AuditLogRepository` (once `AUTH-05.1` lands) and optionally sends a farewell confirmation e-mail via `MailService`.
+   - Records `account_self_deleted` in `AuditLogRepository` and optionally sends a farewell confirmation e-mail via `MailService`.
    - Calls `AuthService::destroySession()` (clears `$_SESSION`, expires `PHPSESSID`), starts a fresh flash session for the login notice (or query-free one-time flash), and redirects `303 /login`.
 
 ---

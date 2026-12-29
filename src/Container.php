@@ -9,6 +9,7 @@ use App\Controller\ApiReservationController;
 use App\Controller\DashboardController;
 use App\Controller\DefaultController;
 use App\Controller\LocaleController;
+use App\Controller\ProfileController;
 use App\Controller\ReservationController;
 use App\Controller\SecurityController;
 use App\Database\MigrationRunner;
@@ -161,6 +162,14 @@ final class Container
         $container->singleton(
             DashboardController::class,
             static fn (self $c): DashboardController => new DashboardController(
+                $c->get(AuthService::class),
+                $c->get(Translator::class),
+                $c->get(Authorization::class),
+            ),
+        );
+        $container->singleton(
+            ProfileController::class,
+            static fn (self $c): ProfileController => new ProfileController(
                 $c->get(AuthService::class),
                 $c->get(Translator::class),
                 $c->get(Authorization::class),

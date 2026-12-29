@@ -41,6 +41,7 @@ $activePath = (string) ($currentPath ?? '/');
 $redirectTarget = $activePath !== '' ? $activePath : '/';
 $isDashboardActive = ($activePath === '/' || $activePath === '/main');
 $isReservationsActive = str_starts_with($activePath, '/reservations') || str_starts_with($activePath, '/rooms');
+$isProfileSettingsActive = str_starts_with($activePath, '/profile-settings');
 $isStaffMessagesActive = str_starts_with($activePath, '/staff/messages');
 $isAdminPanelActive = str_starts_with($activePath, '/admin');
 $comingSoonLabel = $t('common.coming_soon');
@@ -120,6 +121,17 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                                 <span class="profile-menu-role"><?= htmlspecialchars($userRoleLabel, ENT_QUOTES, 'UTF-8') ?></span>
                             <?php endif; ?>
                         </div>
+
+                        <div class="profile-menu-divider" aria-hidden="true"></div>
+
+                        <a
+                            href="/profile-settings"
+                            class="profile-menu-link<?= $isProfileSettingsActive ? ' is-active' : '' ?>"
+                            <?= $isProfileSettingsActive ? ' aria-current="page"' : '' ?>
+                        >
+                            <span class="ikona-mask ikona-user" aria-hidden="true"></span>
+                            <span><?= htmlspecialchars($t('profile.nav_link'), ENT_QUOTES, 'UTF-8') ?></span>
+                        </a>
 
                         <div class="profile-menu-divider" aria-hidden="true"></div>
 

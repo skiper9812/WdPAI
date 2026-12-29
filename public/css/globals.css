@@ -125,6 +125,9 @@ a {
 [aria-pressed="true"] > .ikona-eye { width: 19px; height: 15px; -webkit-mask-image: var(--mask-eye-off); mask-image: var(--mask-eye-off); }
 .ikona-arrow-bracket { width: 15px; height: 15px; -webkit-mask-image: var(--mask-arrow-bracket); mask-image: var(--mask-arrow-bracket); }
 .ikona-shield { width: 12px; height: 15px; -webkit-mask-image: var(--mask-shield); mask-image: var(--mask-shield); }
+.ikona-trash { width: 16px; height: 16px; -webkit-mask-image: var(--mask-trash); mask-image: var(--mask-trash); }
+.ikona-info { width: 16px; height: 16px; -webkit-mask-image: var(--mask-info); mask-image: var(--mask-info); }
+.ikona-arrow-left { width: 16px; height: 16px; -webkit-mask-image: var(--mask-arrow-left); mask-image: var(--mask-arrow-left); }
 
 /* Shared Theme Toggle Button */
 .przelacznik-motywu {
