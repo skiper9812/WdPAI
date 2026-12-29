@@ -7,8 +7,11 @@ namespace App\Controller;
 use App\Auth\Authorization;
 use App\Auth\Caller;
 use App\Http\HttpException;
+use App\Model\User;
 use App\Routing;
+use App\Service\AuthService;
 use App\Service\Translator;
+use App\Support\CampusClock;
 use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
@@ -18,6 +21,12 @@ use Throwable;
 abstract class AppController
 {
     private const DEFAULT_MAX_JSON_BYTES = 65536;
+
+    /** @var list<string> */
+    protected const FLASH_TYPES = ['success', 'error', 'warning', 'info'];
+
+    private const FLASH_SESSION_BUCKET = '_portal_flashes';
+    private const DEFAULT_FLASH_CHANNEL = 'default';
 
     private readonly Authorization $authorization;
 
@@ -230,7 +239,7 @@ abstract class AppController
         }
 
         $value = $this->queryParams[$key];
-        if (!is_string($value) && !is_int($value)) {
+        if ((!is_string($value) && !is_int($value)) || (is_string($value) && str_contains($value, "\0"))) {
             throw HttpException::badRequest('invalid_parameter', messageKey: 'error.invalid_numeric_param');
         }
 
@@ -250,6 +259,189 @@ abstract class AppController
         }
 
         return $parsed;
+    }
+
+    /**
+     * Read and strictly validate a query parameter against an explicit allowlist.
+     *
+     * Matches case-insensitively and returns the canonical allowlisted value.
+     * When $allowAll is true, 'all' is also permitted and returned as 'all'
+     * (unless explicitly present in $allowedValues).
+     *
+     * @param list<string> $allowedValues
+     */
+    protected function queryEnum(
+        string $key,
+        array $allowedValues,
+        ?string $default = null,
+        bool $allowAll = false,
+    ): ?string {
+        $maxLength = 64;
+        $lookup = [];
+
+        foreach ($allowedValues as $allowed) {
+            $trimmedAllowed = trim($allowed);
+            if ($trimmedAllowed === '') {
+                continue;
+            }
+
+            $maxLength = max($maxLength, mb_strlen($trimmedAllowed, 'UTF-8'));
+            $normalizedKey = mb_strtolower($trimmedAllowed, 'UTF-8');
+            if (!array_key_exists($normalizedKey, $lookup)) {
+                $lookup[$normalizedKey] = $trimmedAllowed;
+            }
+        }
+
+        if ($allowAll && !array_key_exists('all', $lookup)) {
+            $lookup['all'] = 'all';
+        }
+
+        $raw = $this->queryString($key, null, $maxLength);
+        if ($raw === null) {
+            return $default;
+        }
+
+        $normalized = mb_strtolower($raw, 'UTF-8');
+        if (!array_key_exists($normalized, $lookup)) {
+            throw HttpException::badRequest(
+                'invalid_parameter',
+                messageKey: 'error.invalid_query_param',
+            );
+        }
+
+        return $lookup[$normalized];
+    }
+
+    /**
+     * Read and strictly validate a calendar-valid YYYY-MM-DD query parameter.
+     */
+    protected function queryDate(string $key, ?string $default = null): ?string
+    {
+        $raw = $this->queryString($key, null, 20);
+        if ($raw === null) {
+            return $default;
+        }
+
+        if (!CampusClock::isValidDateString($raw)) {
+            throw HttpException::badRequest(
+                'invalid_parameter',
+                messageKey: 'error.invalid_query_param',
+            );
+        }
+
+        return $raw;
+    }
+
+    /**
+     * Store a one-time PRG flash message in session matching public/views/partials/flash.php.
+     */
+    protected function setFlash(
+        string $type,
+        string $message,
+        ?string $title = null,
+        string $channel = self::DEFAULT_FLASH_CHANNEL,
+    ): void {
+        $trimmedMessage = trim($message);
+        if ($trimmedMessage === '') {
+            return;
+        }
+
+        $normalizedType = strtolower(trim($type));
+        if (!in_array($normalizedType, self::FLASH_TYPES, true)) {
+            $normalizedType = 'info';
+        }
+
+        $payload = [
+            'type' => $normalizedType,
+            'message' => $trimmedMessage,
+        ];
+
+        if ($title !== null && trim($title) !== '') {
+            $payload['title'] = trim($title);
+        }
+
+        $normalizedChannel = trim($channel);
+        if ($normalizedChannel === '') {
+            $normalizedChannel = self::DEFAULT_FLASH_CHANNEL;
+        }
+
+        if (!isset($_SESSION[self::FLASH_SESSION_BUCKET]) || !is_array($_SESSION[self::FLASH_SESSION_BUCKET])) {
+            $_SESSION[self::FLASH_SESSION_BUCKET] = [];
+        }
+
+        $_SESSION[self::FLASH_SESSION_BUCKET][$normalizedChannel] = $payload;
+    }
+
+    /**
+     * Consume and return a one-time PRG flash message formatted for public/views/partials/flash.php.
+     *
+     * @return array{type: string, message: string, title?: string}|null
+     */
+    protected function pullFlash(string $channel = self::DEFAULT_FLASH_CHANNEL): ?array
+    {
+        $normalizedChannel = trim($channel);
+        if ($normalizedChannel === '') {
+            $normalizedChannel = self::DEFAULT_FLASH_CHANNEL;
+        }
+
+        if (
+            !isset($_SESSION[self::FLASH_SESSION_BUCKET])
+            || !is_array($_SESSION[self::FLASH_SESSION_BUCKET])
+            || !array_key_exists($normalizedChannel, $_SESSION[self::FLASH_SESSION_BUCKET])
+        ) {
+            return null;
+        }
+
+        $raw = $_SESSION[self::FLASH_SESSION_BUCKET][$normalizedChannel];
+        unset($_SESSION[self::FLASH_SESSION_BUCKET][$normalizedChannel]);
+
+        if ($_SESSION[self::FLASH_SESSION_BUCKET] === []) {
+            unset($_SESSION[self::FLASH_SESSION_BUCKET]);
+        }
+
+        if (!is_array($raw) || !isset($raw['message']) || !is_string($raw['message'])) {
+            return null;
+        }
+
+        $trimmedMessage = trim($raw['message']);
+        if ($trimmedMessage === '') {
+            return null;
+        }
+
+        $rawType = isset($raw['type']) && is_string($raw['type']) ? strtolower(trim($raw['type'])) : 'info';
+        $type = in_array($rawType, self::FLASH_TYPES, true) ? $rawType : 'info';
+
+        $flash = [
+            'type' => $type,
+            'message' => $trimmedMessage,
+        ];
+
+        if (isset($raw['title']) && is_string($raw['title']) && trim($raw['title']) !== '') {
+            $flash['title'] = trim($raw['title']);
+        }
+
+        return $flash;
+    }
+
+    /**
+     * Load the DB-revalidated authenticated User principal, sync $_SESSION['user'],
+     * and enforce non-cacheable headers on authenticated responses.
+     *
+     * Throws 401 unauthenticated when no active principal exists (ErrorHandler converts
+     * 401 into 303 /login with Cache-Control: no-store on SSR and JSON 401 on /api/*).
+     */
+    protected function syncAuthenticatedUser(AuthService $authService): User
+    {
+        $this->setNoStoreHeader();
+
+        $user = $authService->currentPrincipal();
+        if ($user === null) {
+            throw HttpException::unauthenticated();
+        }
+
+        $_SESSION['user'] = $user->toSessionArray();
+
+        return $user;
     }
 
     protected function redirect(string $path, int $statusCode = 303): never
