@@ -56,6 +56,7 @@ final class UserRepository extends Repository
                 users.id,
                 users.dormitory_id,
                 users.identifier,
+                users.email,
                 users.full_name,
                 users.room_number,
                 users.role,

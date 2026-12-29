@@ -31,6 +31,7 @@ final class Authorization
     public const ACTION_REPORT_READ = 'report.read';
     public const ACTION_REPORT_UPDATE_STATUS = 'report.update-status';
     public const ACTION_NOTIFICATION_READ = 'notification.read';
+    public const ACTION_PROFILE_MANAGE = 'profile.manage';
     public const ACTION_STAFF_MESSAGE_USE = 'staff-message.use';
     public const ACTION_ADMIN_USERS_LIST = 'admin.users.list';
     public const ACTION_ADMIN_USERS_BLOCK = 'admin.users.block';
@@ -58,6 +59,7 @@ final class Authorization
         self::ACTION_REPORT_READ,
         self::ACTION_REPORT_UPDATE_STATUS,
         self::ACTION_NOTIFICATION_READ,
+        self::ACTION_PROFILE_MANAGE,
         self::ACTION_STAFF_MESSAGE_USE,
         self::ACTION_ADMIN_USERS_LIST,
         self::ACTION_ADMIN_USERS_BLOCK,
@@ -85,6 +87,7 @@ final class Authorization
      * - report.read: ['reporterId' => int, 'dormitoryId' => int]
      * - report.update-status: ['dormitoryId' => int]
      * - notification.read: ['userId' => int]
+     * - profile.manage: ['userId' => int]
      * - staff-message.use: ['dormitoryId' => int]
      * - admin.users.list: ['dormitoryId' => int] (required for administration)
      * - admin.users.block: ['id' => int, 'role' => string, 'dormitoryId' => int]
@@ -139,7 +142,8 @@ final class Authorization
             self::ACTION_REPORT_UPDATE_STATUS,
             self::ACTION_STAFF_MESSAGE_USE => $this->canStaffDormOrAdmin($caller, $resource),
 
-            self::ACTION_NOTIFICATION_READ => $this->matchesUser($caller, $resource, 'userId'),
+            self::ACTION_NOTIFICATION_READ,
+            self::ACTION_PROFILE_MANAGE => $this->matchesUser($caller, $resource, 'userId'),
 
             self::ACTION_ADMIN_USERS_BLOCK => $this->canBlockUser($caller, $resource),
 

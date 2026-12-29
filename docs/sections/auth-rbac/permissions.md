@@ -39,6 +39,7 @@ Pass flat associative arrays into `Authorization::can($caller, $action, $resourc
 - `report.read`: `['reporterId' => int, 'dormitoryId' => int]`
 - `report.update-status`: `['dormitoryId' => int]`
 - `notification.read`: `['userId' => int]`
+- `profile.manage`: `['userId' => int]`
 - `staff-message.use`: `['dormitoryId' => int]`
 - `admin.users.list`: `['dormitoryId' => int]` (required for `administration`)
 - `admin.users.block`: `['id' => int, 'role' => string, 'dormitoryId' => int]`
@@ -71,6 +72,7 @@ Pass flat associative arrays into `Authorization::can($caller, $action, $resourc
 | `report.read` | View maintenance reports | allow-if-owner | allow-if-dorm | allow-if-dorm | allow | `student`: `report.reporterId === caller.userId`; `porter`/`administration`: own dorm |
 | `report.update-status` | Update fault report status (`in_progress`/`resolved`/`rejected`) | deny | allow-if-dorm | allow-if-dorm | allow | `report.dormitoryId === caller.dormitoryId` |
 | `notification.read` | Read and mark own notifications as read | allow-if-owner | allow-if-owner | allow-if-owner | allow-if-owner | `notification.userId === caller.userId` |
+| `profile.manage` | View and manage own profile settings, password, and self-deletion | allow-if-owner | allow-if-owner | allow-if-owner | allow-if-owner | `profile.userId === caller.userId` (strictly self-only) |
 | `staff-message.use` | Read & send staff-to-staff operational messages | deny | allow-if-dorm | allow-if-dorm | allow | `porter`/`administration`: `message.dormitoryId === caller.dormitoryId`; `admin`: any dorm |
 | `admin.users.list` | List users in admin panel (`GET /api/admin/users`) | deny | deny | allow-if-dorm | allow | `administration`: filtered strictly to `caller.dormitoryId`; `admin`: all dorms |
 | `admin.users.block` | Block or unblock an account (`PATCH /api/admin/users/{id}/block`) | deny | deny | allow-if-dorm | allow | Never self (`targetUser.id !== caller.userId`); `administration`: only `targetUser.role === 'student'` AND `targetUser.dormitoryId === caller.dormitoryId`; `admin`: any non-self account |
