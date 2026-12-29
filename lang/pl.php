@@ -608,4 +608,14 @@ return [
     'cron.reservation_reminder.mail_subject' => 'Portal Mieszkańca PK — Przypomnienie o rezerwacji: :room',
     'cron.reservation_reminder.mail_text' => "Cześć :name,\n\nPrzypominamy o nadchodzącej rezerwacji w Portalu Mieszkańca PK:\n- Sala: :room (:dormitory)\n- Termin: :starts_at – :ends_at\n\nJeśli nie możesz skorzystać z rezerwacji, anuluj ją w panelu rezerwacji.\n",
     'cron.reservation_reminder.mail_html' => '<p>Cześć <strong>:name</strong>,</p><p>Przypominamy o nadchodzącej rezerwacji w Portalu Mieszkańca PK:</p><ul><li><strong>Sala:</strong> :room (:dormitory)</li><li><strong>Termin:</strong> :starts_at – :ends_at</li></ul><p>Jeśli nie możesz skorzystać z rezerwacji, anuluj ją w panelu rezerwacji.</p>',
+
+    // Photo uploads (UploadService)
+    'upload.error.no_file' => 'Nie wybrano pliku do przesłania.',
+    'upload.error.invalid_upload' => 'Przesłany plik jest nieprawidłowy. Spróbuj ponownie.',
+    'upload.error.partial' => 'Plik został przesłany tylko częściowo. Spróbuj ponownie.',
+    'upload.error.empty_file' => 'Przesłany plik jest pusty.',
+    'upload.error.too_large' => 'Plik przekracza maksymalny dozwolony rozmiar (:max_mb MB).',
+    'upload.error.unsupported_type' => 'Dozwolone są wyłącznie obrazy w formacie JPEG, PNG lub WebP.',
+    'upload.error.invalid_image' => 'Plik nie jest prawidłowym obrazem.',
+    'upload.error.dimensions_too_large' => 'Wymiary obrazu przekraczają maksymalny limit (:max_px × :max_px px).',
 ];
