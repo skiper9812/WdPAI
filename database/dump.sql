@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict VgAdIIwb0P1Hi6c2LCm1r3VNtpRDt9Lj3nLvZIeeeq7CFgbvws4wkfDqgZtKUHD
+\restrict 1qNZ5TWNIWjmEOyIXtdGO8PAXObVoSW5Un3spCyr9r0SnguOoa7bei3y20e8jYx
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -27,6 +27,9 @@ ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS reserva
 ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS reservations_room_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.reservations DROP CONSTRAINT IF EXISTS reservations_cancelled_by_fkey;
 ALTER TABLE IF EXISTS ONLY public.common_rooms DROP CONSTRAINT IF EXISTS common_rooms_dormitory_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.auth_audit_logs DROP CONSTRAINT IF EXISTS auth_audit_logs_user_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.auth_audit_logs DROP CONSTRAINT IF EXISTS auth_audit_logs_dormitory_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.auth_audit_logs DROP CONSTRAINT IF EXISTS auth_audit_logs_actor_user_id_fkey;
 DROP TRIGGER IF EXISTS trg_users_set_updated_at ON public.users;
 DROP TRIGGER IF EXISTS trg_room_booking_rules_set_updated_at ON public.room_booking_rules;
 DROP TRIGGER IF EXISTS trg_reservations_set_updated_at ON public.reservations;
@@ -46,6 +49,10 @@ DROP INDEX IF EXISTS public.idx_reservations_cron_reminder;
 DROP INDEX IF EXISTS public.idx_cron_runs_job_started;
 DROP INDEX IF EXISTS public.idx_common_rooms_dormitory_category;
 DROP INDEX IF EXISTS public.idx_common_rooms_active_status;
+DROP INDEX IF EXISTS public.idx_auth_audit_logs_user_created;
+DROP INDEX IF EXISTS public.idx_auth_audit_logs_ip_window;
+DROP INDEX IF EXISTS public.idx_auth_audit_logs_event_created;
+DROP INDEX IF EXISTS public.idx_auth_audit_logs_account_window;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_pkey;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_email_key;
 ALTER TABLE IF EXISTS ONLY public.users DROP CONSTRAINT IF EXISTS users_dormitory_id_identifier_key;
@@ -58,12 +65,14 @@ ALTER TABLE IF EXISTS ONLY public.dormitories DROP CONSTRAINT IF EXISTS dormitor
 ALTER TABLE IF EXISTS ONLY public.cron_runs DROP CONSTRAINT IF EXISTS cron_runs_pkey;
 ALTER TABLE IF EXISTS ONLY public.common_rooms DROP CONSTRAINT IF EXISTS common_rooms_pkey;
 ALTER TABLE IF EXISTS ONLY public.common_rooms DROP CONSTRAINT IF EXISTS common_rooms_code_key;
+ALTER TABLE IF EXISTS ONLY public.auth_audit_logs DROP CONSTRAINT IF EXISTS auth_audit_logs_pkey;
 ALTER TABLE IF EXISTS public.users ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.room_booking_rules ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.reservations ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.dormitories ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.cron_runs ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.common_rooms ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.auth_audit_logs ALTER COLUMN id DROP DEFAULT;
 DROP VIEW IF EXISTS public.v_active_reservations;
 DROP SEQUENCE IF EXISTS public.users_id_seq;
 DROP TABLE IF EXISTS public.users;
@@ -78,6 +87,8 @@ DROP SEQUENCE IF EXISTS public.cron_runs_id_seq;
 DROP TABLE IF EXISTS public.cron_runs;
 DROP SEQUENCE IF EXISTS public.common_rooms_id_seq;
 DROP TABLE IF EXISTS public.common_rooms;
+DROP SEQUENCE IF EXISTS public.auth_audit_logs_id_seq;
+DROP TABLE IF EXISTS public.auth_audit_logs;
 DROP FUNCTION IF EXISTS public.set_updated_at();
 DROP EXTENSION IF EXISTS btree_gist;
 --
@@ -111,6 +122,46 @@ $$;
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
+
+--
+-- Name: auth_audit_logs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auth_audit_logs (
+    id bigint NOT NULL,
+    user_id bigint,
+    actor_user_id bigint,
+    dormitory_id bigint,
+    event_type character varying(40) NOT NULL,
+    identifier_attempted character varying(64),
+    ip_address character varying(45) NOT NULL,
+    user_agent character varying(255) DEFAULT ''::character varying NOT NULL,
+    details character varying(255) DEFAULT ''::character varying NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT auth_audit_logs_event_type_check CHECK (((event_type)::text = ANY ((ARRAY['login_success'::character varying, 'login_failed'::character varying, 'login_blocked'::character varying, 'login_unverified'::character varying, 'login_rate_limited'::character varying, 'login_input_rejected'::character varying, 'logout'::character varying, 'password_reset_requested'::character varying, 'password_reset_completed'::character varying, 'magic_login_requested'::character varying, 'magic_login_completed'::character varying, 'admin_user_blocked'::character varying, 'admin_user_unblocked'::character varying, 'admin_user_role_changed'::character varying, 'admin_user_deleted'::character varying])::text[]))),
+    CONSTRAINT auth_audit_logs_identifier_attempted_check CHECK (((identifier_attempted IS NULL) OR (btrim((identifier_attempted)::text) <> ''::text))),
+    CONSTRAINT auth_audit_logs_ip_address_check CHECK ((btrim((ip_address)::text) <> ''::text))
+);
+
+
+--
+-- Name: auth_audit_logs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.auth_audit_logs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: auth_audit_logs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.auth_audit_logs_id_seq OWNED BY public.auth_audit_logs.id;
+
 
 --
 -- Name: common_rooms; Type: TABLE; Schema: public; Owner: -
@@ -419,6 +470,13 @@ CREATE VIEW public.v_active_reservations AS
 
 
 --
+-- Name: auth_audit_logs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_audit_logs ALTER COLUMN id SET DEFAULT nextval('public.auth_audit_logs_id_seq'::regclass);
+
+
+--
 -- Name: common_rooms id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -461,57 +519,65 @@ ALTER TABLE ONLY public.users ALTER COLUMN id SET DEFAULT nextval('public.users_
 
 
 --
+-- Data for Name: auth_audit_logs; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.auth_audit_logs (id, user_id, actor_user_id, dormitory_id, event_type, identifier_attempted, ip_address, user_agent, details, created_at) FROM stdin;
+\.
+
+
+--
 -- Data for Name: common_rooms; Type: TABLE DATA; Schema: public; Owner: -
 --
 
 COPY public.common_rooms (id, dormitory_id, code, room_number, name, category, location, description, capacity, slot_minutes, availability_status, is_active, photo_path, created_at, updated_at) FROM stdin;
-1	4	ds4-tabletennis	0.14	Sala do tenisa stołowego (Ping-Pong)	tabletennis	Parter (skrzydło B)	Profesjonalny stół do tenisa stołowego, komplet rakietek i piłeczek dostępny na portierni.	8	120	available	t	/img/room-tabletennis.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-2	4	ds4-study	1.12	Sala cichej nauki	study	I piętro	Przestrzeń do cichej nauki indywidualnej z gniazdkami zasilania i szybkim Wi-Fi.	12	120	available	t	/img/room-coworking.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-3	2	ds2-billiards	008	Sala bilardowa	billiards	Parter	Dwa pełnowymiarowe stoły bilardowe, kije i komplet bil.	10	120	available	t	/img/room-billiards.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-4	3	ds3-boardgames	102	Sala gier planszowych	boardgames	I piętro	Duże stoły do gier planszowych oraz biblioteczka tytułów integracyjnych.	12	120	available	t	/img/room-boardgames.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-5	1	ds1-cinema	0.11	Sala kinowa i TV	cinema	Parter	Projektor 4K, nagłośnienie oraz wygodne fotele do seansów filmowych.	16	120	available	t	/img/room-cinema.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-6	1	ds1-study	2.04	Sala cichej nauki	study	II piętro	Cicha przestrzeń coworkingowa z biurkami do pracy grupowej i indywidualnej.	14	120	available	t	/img/room-coworking.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-7	2	ds2-chillout	1.08	Strefa chillout	chillout	I piętro	Strefa relaksu z pufami, telewizorem i konsolą.	10	120	available	t	/img/room-cinema.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-8	1	ds1-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-9	2	ds2-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-10	3	ds3-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-11	4	ds4-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-12	1	ds1-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-13	2	ds2-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-14	3	ds3-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-15	4	ds4-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-16	1	ds1-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-17	2	ds2-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-18	3	ds3-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-19	4	ds4-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-20	1	ds1-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-21	2	ds2-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-22	3	ds3-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-23	4	ds4-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-24	1	ds1-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-25	2	ds2-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-26	3	ds3-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-27	4	ds4-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-28	1	ds1-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-29	2	ds2-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-30	3	ds3-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-31	4	ds4-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-32	1	ds1-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-33	2	ds2-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-34	3	ds3-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-35	4	ds4-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-36	1	ds1-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-37	2	ds2-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-38	3	ds3-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-39	4	ds4-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-40	1	ds1-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-41	2	ds2-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-42	3	ds3-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-43	4	ds4-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-44	1	ds1-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-45	2	ds2-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-46	3	ds3-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-47	4	ds4-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+1	4	ds4-tabletennis	0.14	Sala do tenisa stołowego (Ping-Pong)	tabletennis	Parter (skrzydło B)	Profesjonalny stół do tenisa stołowego, komplet rakietek i piłeczek dostępny na portierni.	8	120	available	t	/img/room-tabletennis.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+2	4	ds4-study	1.12	Sala cichej nauki	study	I piętro	Przestrzeń do cichej nauki indywidualnej z gniazdkami zasilania i szybkim Wi-Fi.	12	120	available	t	/img/room-coworking.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+3	2	ds2-billiards	008	Sala bilardowa	billiards	Parter	Dwa pełnowymiarowe stoły bilardowe, kije i komplet bil.	10	120	available	t	/img/room-billiards.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+4	3	ds3-boardgames	102	Sala gier planszowych	boardgames	I piętro	Duże stoły do gier planszowych oraz biblioteczka tytułów integracyjnych.	12	120	available	t	/img/room-boardgames.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+5	1	ds1-cinema	0.11	Sala kinowa i TV	cinema	Parter	Projektor 4K, nagłośnienie oraz wygodne fotele do seansów filmowych.	16	120	available	t	/img/room-cinema.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+6	1	ds1-study	2.04	Sala cichej nauki	study	II piętro	Cicha przestrzeń coworkingowa z biurkami do pracy grupowej i indywidualnej.	14	120	available	t	/img/room-coworking.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+7	2	ds2-chillout	1.08	Strefa chillout	chillout	I piętro	Strefa relaksu z pufami, telewizorem i konsolą.	10	120	available	t	/img/room-cinema.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+8	1	ds1-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+9	2	ds2-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+10	3	ds3-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+11	4	ds4-laundry-1	-1.01	Pralnia automatyczna nr 1 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+12	1	ds1-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+13	2	ds2-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+14	3	ds3-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+15	4	ds4-laundry-2	-1.02	Pralnia automatyczna nr 2 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+16	1	ds1-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+17	2	ds2-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+18	3	ds3-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+19	4	ds4-laundry-3	-1.03	Pralnia automatyczna nr 3 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+20	1	ds1-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+21	2	ds2-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+22	3	ds3-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+23	4	ds4-laundry-4	-1.04	Pralnia automatyczna nr 4 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+24	1	ds1-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+25	2	ds2-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+26	3	ds3-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	maintenance	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+27	4	ds4-laundry-5	-1.05	Pralnia automatyczna nr 5 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+28	1	ds1-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+29	2	ds2-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+30	3	ds3-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+31	4	ds4-laundry-6	-1.06	Pralnia automatyczna nr 6 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+32	1	ds1-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+33	2	ds2-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+34	3	ds3-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+35	4	ds4-laundry-7	-1.07	Pralnia automatyczna nr 7 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+36	1	ds1-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+37	2	ds2-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+38	3	ds3-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+39	4	ds4-laundry-8	-1.08	Pralnia automatyczna nr 8 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+40	1	ds1-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+41	2	ds2-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+42	3	ds3-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+43	4	ds4-laundry-9	-1.09	Pralnia automatyczna nr 9 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+44	1	ds1-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-1 Rumcajs)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+45	2	ds2-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-2 Leon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+46	3	ds3-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-3 Bartek)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+47	4	ds4-laundry-10	-1.10	Pralnia automatyczna nr 10 (DS-4 Balon)	laundry	Przyziemie	Pralnia wyposażona w pralki i suszarki automatyczne na żetony lub kartę.	4	120	available	t	/img/room-laundry.jpg	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
 \.
 
 
@@ -520,8 +586,24 @@ COPY public.common_rooms (id, dormitory_id, code, room_number, name, category, l
 --
 
 COPY public.cron_runs (id, job_name, started_at, finished_at, status, expired_count, reminders_sent, error_summary) FROM stdin;
-1	reservations	2026-12-19 18:57:02.643458+00	2026-12-19 18:57:02.869384+00	success	11	4	
-2	reservations	2026-12-19 18:57:02.965462+00	2026-12-19 18:57:02.983042+00	success	0	0	
+1	reservations	2026-12-29 11:55:00.954438+00	2026-12-29 11:55:00.971095+00	success	0	0	
+2	reservations	2026-12-29 12:00:01.019811+00	2026-12-29 12:00:01.03819+00	success	0	0	
+3	reservations	2026-12-29 12:05:00.982702+00	2026-12-29 12:05:01.002159+00	success	0	0	
+4	reservations	2026-12-29 12:10:00.983114+00	2026-12-29 12:10:01.001918+00	success	0	0	
+5	reservations	2026-12-29 12:15:01.002804+00	2026-12-29 12:15:01.022611+00	success	0	0	
+6	reservations	2026-12-29 12:20:01.008501+00	2026-12-29 12:20:01.027871+00	success	0	0	
+7	reservations	2026-12-29 12:22:13.469193+00	2026-12-29 12:22:13.486401+00	success	0	0	
+8	reservations	2026-12-29 12:25:01.005462+00	2026-12-29 12:25:01.022429+00	success	0	0	
+9	reservations	2026-12-29 12:30:01.034093+00	2026-12-29 12:30:01.056557+00	success	0	0	
+10	reservations	2026-12-29 12:31:19.326609+00	2026-12-29 12:31:19.342294+00	success	0	0	
+11	reservations	2026-12-29 12:35:01.097933+00	2026-12-29 12:35:01.193405+00	success	4	8	
+12	reservations	2026-12-29 12:40:01.047409+00	2026-12-29 12:40:01.063697+00	success	0	0	
+13	reservations	2026-12-29 12:45:01.055472+00	2026-12-29 12:45:01.071601+00	success	0	0	
+14	reservations	2026-12-29 12:50:01.062757+00	2026-12-29 12:50:01.079959+00	success	0	0	
+15	reservations	2026-12-29 12:55:01.057597+00	2026-12-29 12:55:01.079935+00	success	0	0	
+16	reservations	2026-12-29 13:00:01.065997+00	2026-12-29 13:00:01.086756+00	success	2	0	
+17	reservations	2026-12-29 13:05:01.062302+00	2026-12-29 13:05:01.079117+00	success	0	0	
+18	reservations	2026-12-29 13:10:01.08522+00	2026-12-29 13:10:01.116274+00	success	0	0	
 \.
 
 
@@ -530,10 +612,10 @@ COPY public.cron_runs (id, job_name, started_at, finished_at, status, expired_co
 --
 
 COPY public.dormitories (id, code, name, campus, address, description, created_at) FROM stdin;
-1	DS-1	Rumcajs	Czyżyny	ul. Skarżyńskiego 3	Siłownia • Sala bilardowa • Sala telewizyjna	2026-12-14 14:35:03.785146+00
-2	DS-2	Leon	Czyżyny	ul. Skarżyńskiego 5	Siłownia • Sala bilardowa • Sala telewizyjna	2026-12-14 14:35:03.785146+00
-3	DS-3	Bartek	Czyżyny	ul. Skarżyńskiego 7	Strefa chillout • Sala gier planszowych i konsol	2026-12-14 14:35:03.785146+00
-4	DS-4	Balon	Czyżyny	ul. Skarżyńskiego 9	Nowoczesna pralnia automatyczna • Ping-pong • Sala wielofunkcyjna	2026-12-14 14:35:03.785146+00
+1	DS-1	Rumcajs	Czyżyny	ul. Skarżyńskiego 3	Siłownia • Sala bilardowa • Sala telewizyjna	2026-12-29 11:54:05.549507+00
+2	DS-2	Leon	Czyżyny	ul. Skarżyńskiego 5	Siłownia • Sala bilardowa • Sala telewizyjna	2026-12-29 11:54:05.549507+00
+3	DS-3	Bartek	Czyżyny	ul. Skarżyńskiego 7	Strefa chillout • Sala gier planszowych i konsol	2026-12-29 11:54:05.549507+00
+4	DS-4	Balon	Czyżyny	ul. Skarżyńskiego 9	Nowoczesna pralnia automatyczna • Ping-pong • Sala wielofunkcyjna	2026-12-29 11:54:05.549507+00
 \.
 
 
@@ -542,27 +624,22 @@ COPY public.dormitories (id, code, name, campus, address, description, created_a
 --
 
 COPY public.reservations (id, room_id, user_id, starts_at, ends_at, status, key_pin, notes, cancelled_at, cancelled_by, reminder_sent_at, created_at, updated_at) FROM stdin;
-4	23	2	2026-12-19 17:00:00+00	2026-12-19 19:00:00+00	confirmed	2318	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-12	12	2	2026-12-19 17:00:00+00	2026-12-19 19:00:00+00	confirmed	1218	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-18	1	1	2026-12-20 07:00:00+00	2026-12-20 09:00:00+00	cancelled	8315	RES-03.1 test	2026-12-19 18:20:58.990612+00	1	\N	2026-12-19 18:20:58.748483+00	2026-12-19 18:20:58.990612+00
-15	1	1	2026-12-20 15:00:00+00	2026-12-20 17:00:00+00	cancelled	4821	Trening po zajęciach	2026-12-19 18:24:44.762261+00	1	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:24:44.762261+00
-19	1	1	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	cancelled	7186		2026-12-19 18:25:28.2521+00	1	\N	2026-12-19 18:25:20.290844+00	2026-12-19 18:25:28.2521+00
-22	1	1	2026-12-20 09:00:00+00	2026-12-20 11:00:00+00	cancelled	4302	RES-05 test	2026-12-19 18:42:34.259618+00	1	\N	2026-12-19 18:42:34.163441+00	2026-12-19 18:42:34.259618+00
-23	11	1	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	cancelled	2080		2026-12-19 18:49:09.556635+00	1	\N	2026-12-19 18:49:06.830846+00	2026-12-19 18:49:09.556635+00
-21	47	1	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	cancelled	1913		2026-12-19 18:49:15.241076+00	1	\N	2026-12-19 18:27:03.085065+00	2026-12-19 18:49:15.241076+00
-1	12	2	2026-12-19 11:00:00+00	2026-12-19 13:00:00+00	expired	1212	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-2	12	2	2026-12-19 09:00:00+00	2026-12-19 11:00:00+00	expired	1210	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-3	12	2	2026-12-19 15:00:00+00	2026-12-19 17:00:00+00	expired	1216	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-5	23	2	2026-12-19 13:00:00+00	2026-12-19 15:00:00+00	expired	2314	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-6	12	2	2026-12-19 07:00:00+00	2026-12-19 09:00:00+00	expired	1208	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-9	23	2	2026-12-19 07:00:00+00	2026-12-19 09:00:00+00	expired	2308	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-10	12	2	2026-12-19 13:00:00+00	2026-12-19 15:00:00+00	expired	1214	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-11	23	2	2026-12-19 15:00:00+00	2026-12-19 17:00:00+00	expired	2316	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-13	23	2	2026-12-19 09:00:00+00	2026-12-19 11:00:00+00	expired	2310	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-14	23	2	2026-12-19 11:00:00+00	2026-12-19 13:00:00+00	expired	2312	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.655033+00
-7	12	2	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	1220	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-19 18:57:02.673696+00	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.673696+00
-8	23	2	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	2320	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-19 18:57:02.776296+00	2026-12-19 18:08:49.040454+00	2026-12-19 18:57:02.776296+00
-20	1	1	2026-12-19 19:00:00+00	2026-12-19 21:00:00+00	confirmed	6046		\N	\N	2026-12-19 18:57:02.823942+00	2026-12-19 18:25:32.961376+00	2026-12-19 18:57:02.823942+00
+15	1	1	2026-12-30 15:00:00+00	2026-12-30 17:00:00+00	confirmed	4821	Trening po zajęciach	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+16	11	1	2026-12-30 07:00:00+00	2026-12-30 09:00:00+00	cancelled	8485	INFRA-06.3 smoke check	2026-12-29 12:31:39.5174+00	1	\N	2026-12-29 12:31:39.470691+00	2026-12-29 12:31:39.5174+00
+3	12	2	2026-12-29 07:00:00+00	2026-12-29 09:00:00+00	expired	1208	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
+6	12	2	2026-12-29 09:00:00+00	2026-12-29 11:00:00+00	expired	1210	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
+9	23	2	2026-12-29 09:00:00+00	2026-12-29 11:00:00+00	expired	2310	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
+12	23	2	2026-12-29 07:00:00+00	2026-12-29 09:00:00+00	expired	2308	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
+5	12	2	2026-12-29 13:00:00+00	2026-12-29 15:00:00+00	confirmed	1214	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.123211+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.123211+00
+10	23	2	2026-12-29 13:00:00+00	2026-12-29 15:00:00+00	confirmed	2314	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.144004+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.144004+00
+2	12	2	2026-12-29 15:00:00+00	2026-12-29 17:00:00+00	confirmed	1216	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.15138+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.15138+00
+13	23	2	2026-12-29 15:00:00+00	2026-12-29 17:00:00+00	confirmed	2316	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.158437+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.158437+00
+1	12	2	2026-12-29 17:00:00+00	2026-12-29 19:00:00+00	confirmed	1218	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.165286+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.165286+00
+14	23	2	2026-12-29 17:00:00+00	2026-12-29 19:00:00+00	confirmed	2318	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.173652+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.173652+00
+4	23	2	2026-12-29 19:00:00+00	2026-12-29 21:00:00+00	confirmed	2320	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.181064+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.181064+00
+11	12	2	2026-12-29 19:00:00+00	2026-12-29 21:00:00+00	confirmed	1220	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.186952+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.186952+00
+7	23	2	2026-12-29 11:00:00+00	2026-12-29 13:00:00+00	expired	2312	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 13:00:01.072275+00
+8	12	2	2026-12-29 11:00:00+00	2026-12-29 13:00:00+00	expired	1212	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 13:00:01.072275+00
 \.
 
 
@@ -571,21 +648,21 @@ COPY public.reservations (id, room_id, user_id, starts_at, ends_at, status, key_
 --
 
 COPY public.room_booking_rules (id, dormitory_id, room_id, category, rule_key, rule_value, description, is_active, created_at, updated_at) FROM stdin;
-1	\N	\N	laundry	restrict_to_resident_dormitory	true	Pralnia dostępna wyłącznie dla mieszkańców danego akademika.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-2	\N	\N	laundry	max_duration_hours	2	Maksymalny czas jednej rezerwacji pralni to 2 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-3	\N	\N	laundry	max_daily_hours	4	Maksymalny dzienny limit rezerwacji pralni to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-4	\N	\N	billiards	max_duration_hours	2	Maksymalny czas jednej rezerwacji sali bilardowej to 2 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-5	\N	\N	billiards	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali bilardowej to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-6	\N	\N	tabletennis	max_duration_hours	2	Maksymalny czas jednej rezerwacji tenisa stołowego to 2 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-7	\N	\N	tabletennis	max_daily_hours	4	Maksymalny dzienny limit rezerwacji tenisa stołowego to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-8	\N	\N	cinema	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali kinowej to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-9	\N	\N	cinema	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali kinowej to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-10	\N	\N	boardgames	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali gier to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-11	\N	\N	boardgames	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali gier to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-12	\N	\N	chillout	max_duration_hours	4	Maksymalny czas jednej rezerwacji strefy chillout to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-13	\N	\N	chillout	max_daily_hours	4	Maksymalny dzienny limit rezerwacji strefy chillout to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-14	\N	\N	study	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali cichej nauki to 4 godziny.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
-15	\N	\N	study	max_daily_hours	6	Maksymalny dzienny limit rezerwacji sali cichej nauki to 6 godzin.	t	2026-12-19 18:08:49.040454+00	2026-12-19 18:08:49.040454+00
+1	\N	\N	laundry	restrict_to_resident_dormitory	true	Pralnia dostępna wyłącznie dla mieszkańców danego akademika.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+2	\N	\N	laundry	max_duration_hours	2	Maksymalny czas jednej rezerwacji pralni to 2 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+3	\N	\N	laundry	max_daily_hours	4	Maksymalny dzienny limit rezerwacji pralni to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+4	\N	\N	billiards	max_duration_hours	2	Maksymalny czas jednej rezerwacji sali bilardowej to 2 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+5	\N	\N	billiards	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali bilardowej to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+6	\N	\N	tabletennis	max_duration_hours	2	Maksymalny czas jednej rezerwacji tenisa stołowego to 2 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+7	\N	\N	tabletennis	max_daily_hours	4	Maksymalny dzienny limit rezerwacji tenisa stołowego to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+8	\N	\N	cinema	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali kinowej to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+9	\N	\N	cinema	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali kinowej to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+10	\N	\N	boardgames	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali gier to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+11	\N	\N	boardgames	max_daily_hours	4	Maksymalny dzienny limit rezerwacji sali gier to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+12	\N	\N	chillout	max_duration_hours	4	Maksymalny czas jednej rezerwacji strefy chillout to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+13	\N	\N	chillout	max_daily_hours	4	Maksymalny dzienny limit rezerwacji strefy chillout to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+14	\N	\N	study	max_duration_hours	4	Maksymalny czas jednej rezerwacji sali cichej nauki to 4 godziny.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
+15	\N	\N	study	max_daily_hours	6	Maksymalny dzienny limit rezerwacji sali cichej nauki to 6 godzin.	t	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
 \.
 
 
@@ -594,15 +671,16 @@ COPY public.room_booking_rules (id, dormitory_id, room_id, category, rule_key, r
 --
 
 COPY public.schema_migrations (version, applied_at) FROM stdin;
-0001_init_dormitories.sql	2026-12-19 12:41:32.364681+00
-0002_init_users.sql	2026-12-19 12:41:32.37299+00
-0003_users_blocking.sql	2026-12-19 13:08:04.464356+00
-0004_users_email_verification.sql	2026-12-19 15:45:57.068189+00
-0005_users_password_reset_and_magic_login.sql	2026-12-19 16:10:33.932694+00
-0006_users_session_version.sql	2026-12-19 16:49:30.337683+00
-0007_init_common_rooms.sql	2026-12-19 18:08:48.414274+00
-0008_init_reservations.sql	2026-12-19 18:08:48.589786+00
-0009_init_cron_runs.sql	2026-12-19 18:55:44.876051+00
+0001_init_dormitories.sql	2026-12-29 11:54:58.300265+00
+0002_init_users.sql	2026-12-29 11:54:58.309088+00
+0003_users_blocking.sql	2026-12-29 11:54:58.317237+00
+0004_users_email_verification.sql	2026-12-29 11:54:58.338039+00
+0005_users_password_reset_and_magic_login.sql	2026-12-29 11:54:58.351719+00
+0006_users_session_version.sql	2026-12-29 11:54:58.365786+00
+0007_init_common_rooms.sql	2026-12-29 11:54:58.376096+00
+0008_init_reservations.sql	2026-12-29 11:54:58.404018+00
+0009_init_cron_runs.sql	2026-12-29 11:54:58.502591+00
+0010_init_auth_audit_logs.sql	2026-12-29 13:11:02.744154+00
 \.
 
 
@@ -611,54 +689,68 @@ COPY public.schema_migrations (version, applied_at) FROM stdin;
 --
 
 COPY public.users (id, dormitory_id, identifier, email, password_hash, full_name, room_number, role, created_at, is_blocked, blocked_at, blocked_by, blocked_reason, updated_at, email_verified_at, email_verification_token_hash, email_verification_expires_at, password_reset_token_hash, password_reset_expires_at, magic_login_token_hash, magic_login_expires_at, session_version) FROM stdin;
-2	4	portier1	portiernia.ds4@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$R016Lm5WMnRPL2FkMHY3NA$F9+koe6FDMPIWWyh3cdX2MUblha7sOvNlSigYDuzus0	Marek Nowak	Portiernia	porter	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 15:45:57.068189+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	1
-3	1	adm1	administracja.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$SW9NQVR2TFVjeG5nbnh1bA$IMHO+o4qeVTYz3grWE0jalvoIYLKJ4D/Z56v00WeWr0	Anna Kowalska	Biuro 101	administration	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 15:45:57.068189+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	1
-4	4	root	admin.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$TFRBcHhuNXBzWVN3MmE1dQ$PTqfejEUI+aNDzCatGVOrY7zt8Znd0YZy1SeZirO5UI	Administrator Systemu	\N	admin	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 15:45:57.068189+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	1
-26	4	127889	gal.anonim@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$TE84c2hGa1EvSXNTWUFBTg$GWDR96ZXAYM5a7jR8m9Eh4ponaFZ7gc1+CcHpSzaWDc	Gal Anonim	\N	student	2026-12-19 15:58:45.796082+00	f	\N	\N	\N	2026-12-19 16:40:15.911123+00	2026-12-19 15:58:56.51886+00	\N	\N	\N	\N	\N	\N	1
-1	4	123456	piotr.katniak@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$YlIyRnBjRzhFc1g0N1NKMw$ttGNyIFmhCdEmrJq63Fnwh/G+mAv1pDQbtCON9Oemeg	Piotr Kątniak	330	student	2026-12-14 14:35:03.789764+00	f	\N	\N	\N	2026-12-19 16:50:26.465006+00	2026-12-14 14:35:03.789764+00	\N	\N	\N	\N	\N	\N	2
+1	4	123456	piotr.katniak@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$UnVvYjhLVVNsTW1vbWUwNw$Y0XHHrV4LzDq1lok3VF8Ti857hpyOMoodb4JWfzOGcY	Piotr Kątniak	330	student	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-29 11:54:58.338039+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	1
+2	4	portier1	portiernia.ds4@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$L0tPdHFTNEYwSmJja2FoZA$Hdrsb0WariuORS67VZBcLZhh5klnCSHF0NB1C5D2QFY	Marek Nowak	Portiernia	porter	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-29 11:54:58.338039+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	1
+3	1	adm1	administracja.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$NmVEWFhxSThyNlNmdXFQRQ$cPCLYu7NnwyNA2cGIdlTz/1mQrcoD3PmAFB6lOypAmE	Anna Kowalska	Biuro 101	administration	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-29 11:54:58.338039+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	1
+4	4	root	admin.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$QmtObzNOcTZXWGcyT3cwWQ$Jdq44z8I8JoG/2i1FEPybN2LldAzYcv8bKrAByXq4X0	Administrator Systemu	\N	admin	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-29 11:54:58.338039+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	1
 \.
+
+
+--
+-- Name: auth_audit_logs_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.auth_audit_logs_id_seq', 1, false);
 
 
 --
 -- Name: common_rooms_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.common_rooms_id_seq', 94, true);
+SELECT pg_catalog.setval('public.common_rooms_id_seq', 47, true);
 
 
 --
 -- Name: cron_runs_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.cron_runs_id_seq', 2, true);
+SELECT pg_catalog.setval('public.cron_runs_id_seq', 18, true);
 
 
 --
 -- Name: dormitories_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.dormitories_id_seq', 32, true);
+SELECT pg_catalog.setval('public.dormitories_id_seq', 8, true);
 
 
 --
 -- Name: reservations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.reservations_id_seq', 27, true);
+SELECT pg_catalog.setval('public.reservations_id_seq', 16, true);
 
 
 --
 -- Name: room_booking_rules_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.room_booking_rules_id_seq', 30, true);
+SELECT pg_catalog.setval('public.room_booking_rules_id_seq', 15, true);
 
 
 --
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 34, true);
+SELECT pg_catalog.setval('public.users_id_seq', 8, true);
+
+
+--
+-- Name: auth_audit_logs auth_audit_logs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_audit_logs
+    ADD CONSTRAINT auth_audit_logs_pkey PRIMARY KEY (id);
 
 
 --
@@ -755,6 +847,34 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idx_auth_audit_logs_account_window; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_auth_audit_logs_account_window ON public.auth_audit_logs USING btree (dormitory_id, lower((identifier_attempted)::text), created_at DESC) WHERE (identifier_attempted IS NOT NULL);
+
+
+--
+-- Name: idx_auth_audit_logs_event_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_auth_audit_logs_event_created ON public.auth_audit_logs USING btree (event_type, created_at DESC);
+
+
+--
+-- Name: idx_auth_audit_logs_ip_window; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_auth_audit_logs_ip_window ON public.auth_audit_logs USING btree (ip_address, created_at DESC);
+
+
+--
+-- Name: idx_auth_audit_logs_user_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_auth_audit_logs_user_created ON public.auth_audit_logs USING btree (user_id, created_at DESC) WHERE (user_id IS NOT NULL);
 
 
 --
@@ -891,6 +1011,30 @@ CREATE TRIGGER trg_users_set_updated_at BEFORE UPDATE ON public.users FOR EACH R
 
 
 --
+-- Name: auth_audit_logs auth_audit_logs_actor_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_audit_logs
+    ADD CONSTRAINT auth_audit_logs_actor_user_id_fkey FOREIGN KEY (actor_user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: auth_audit_logs auth_audit_logs_dormitory_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_audit_logs
+    ADD CONSTRAINT auth_audit_logs_dormitory_id_fkey FOREIGN KEY (dormitory_id) REFERENCES public.dormitories(id) ON DELETE SET NULL;
+
+
+--
+-- Name: auth_audit_logs auth_audit_logs_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_audit_logs
+    ADD CONSTRAINT auth_audit_logs_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: common_rooms common_rooms_dormitory_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -958,5 +1102,5 @@ ALTER TABLE ONLY public.users
 -- PostgreSQL database dump complete
 --
 
-\unrestrict VgAdIIwb0P1Hi6c2LCm1r3VNtpRDt9Lj3nLvZIeeeq7CFgbvws4wkfDqgZtKUHD
+\unrestrict 1qNZ5TWNIWjmEOyIXtdGO8PAXObVoSW5Un3spCyr9r0SnguOoa7bei3y20e8jYx
 
