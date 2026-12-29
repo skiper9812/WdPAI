@@ -6,8 +6,11 @@ namespace App\Service;
 
 use App\Model\Dormitory;
 use App\Model\User;
+use App\Repository\AuditLogRepository;
 use App\Repository\DormitoryRepository;
 use App\Repository\UserRepository;
+use App\Support\CampusClock;
+use App\Support\LogSanitizer;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
@@ -23,24 +26,35 @@ final class AuthService
     public const SESSION_USER_MISSING = 'user_missing';
     public const SESSION_ACCOUNT_BLOCKED = 'account_blocked';
 
+    public const MAX_IDENTIFIER_LENGTH = 64;
+    public const MAX_PASSWORD_LENGTH = 128;
+
     private const MAX_FULL_NAME_LENGTH = 120;
     private const MIN_FULL_NAME_LENGTH = 2;
     private const MAX_EMAIL_LENGTH = 255;
     private const MIN_IDENTIFIER_LENGTH = 3;
-    private const MAX_IDENTIFIER_LENGTH = 64;
     private const MIN_PASSWORD_LENGTH = 8;
-    private const MAX_PASSWORD_LENGTH = 128;
     private const VERIFICATION_TTL_HOURS = 24;
     private const PASSWORD_RESET_TTL_MINUTES = 60;
     private const MAGIC_LOGIN_TTL_MINUTES = 15;
 
+    /**
+     * Precomputed Argon2id hash (m=65536,t=4,p=1) verified when no user row matches
+     * so unknown-account and wrong-password login paths stay timing-balanced (BINGO B1).
+     */
+    private const DUMMY_ARGON2ID_HASH = '$argon2id$v=19$m=65536,t=4,p=1$NVJHL2ZIeXNDTWhBNlVCbw$hq8tz+hFbc92npZfcIgASuHrF8Ro17QE94I4acflKsc';
+
     private ?User $currentPrincipal = null;
+    private string $lastSessionStatus = self::SESSION_UNAUTHENTICATED;
 
     public function __construct(
         private readonly UserRepository $userRepository,
         private readonly ?DormitoryRepository $dormitoryRepository = null,
         private readonly ?MailService $mailService = null,
         private readonly ?Translator $translator = null,
+        private readonly ?AuditLogRepository $auditLogRepository = null,
+        private readonly ?RateLimiter $rateLimiter = null,
+        private readonly ?CampusClock $clock = null,
     ) {
     }
 
@@ -53,20 +67,173 @@ final class AuthService
         return password_hash($plainPassword, PASSWORD_ARGON2ID);
     }
 
-    public function authenticate(int $dormitoryId, string $identifier, string $password): AuthResult
-    {
-        $user = $this->userRepository->findForAuthentication($dormitoryId, $identifier);
+    public function authenticate(
+        int $dormitoryId,
+        string $identifier,
+        string $password,
+        string $ipAddress = 'unknown',
+        string $userAgent = '',
+    ): AuthResult {
+        $identifierInvalidBytes = str_contains($identifier, "\0") || !mb_check_encoding($identifier, 'UTF-8');
+        $passwordInvalidBytes = str_contains($password, "\0") || !mb_check_encoding($password, 'UTF-8');
+        if ($identifierInvalidBytes || $passwordInvalidBytes) {
+            $invalidFields = [];
+            if ($identifierInvalidBytes) {
+                $invalidFields[] = 'identifier';
+            }
+            if ($passwordInvalidBytes) {
+                $invalidFields[] = 'password';
+            }
 
-        if ($user === null || !$user->verifyPassword($password)) {
+            $reason = (str_contains($identifier, "\0") || str_contains($password, "\0"))
+                ? 'reason=nul_byte'
+                : 'reason=invalid_utf8';
+
+            $this->recordAuthAudit(
+                eventType: AuditLogRepository::EVENT_LOGIN_INPUT_REJECTED,
+                ipAddress: $ipAddress,
+                userId: null,
+                dormitoryId: $dormitoryId > 0 ? $dormitoryId : null,
+                identifierAttempted: $identifier,
+                userAgent: $userAgent,
+                details: $reason,
+                emitServerLog: true,
+            );
+
+            return AuthResult::invalidInput('auth.error.invalid_input', $invalidFields);
+        }
+
+        $cleanIdentifier = trim($identifier);
+        $identifierTooLong = strlen($cleanIdentifier) > self::MAX_IDENTIFIER_LENGTH
+            || mb_strlen($cleanIdentifier, 'UTF-8') > self::MAX_IDENTIFIER_LENGTH;
+        $passwordTooLong = strlen($password) > self::MAX_PASSWORD_LENGTH;
+
+        if ($identifierTooLong || $passwordTooLong) {
+            $invalidFields = [];
+            if ($identifierTooLong) {
+                $invalidFields[] = 'identifier';
+            }
+            if ($passwordTooLong) {
+                $invalidFields[] = 'password';
+            }
+
+            $errorKey = match (true) {
+                $identifierTooLong && $passwordTooLong => 'auth.error.input_too_long',
+                $identifierTooLong => 'auth.error.identifier_too_long',
+                default => 'auth.error.password_too_long',
+            };
+
+            $this->recordAuthAudit(
+                eventType: AuditLogRepository::EVENT_LOGIN_INPUT_REJECTED,
+                ipAddress: $ipAddress,
+                userId: null,
+                dormitoryId: $dormitoryId > 0 ? $dormitoryId : null,
+                identifierAttempted: $cleanIdentifier,
+                userAgent: $userAgent,
+                details: 'reason=length_exceeded',
+                emitServerLog: true,
+            );
+
+            return AuthResult::invalidInput($errorKey, $invalidFields);
+        }
+
+        if ($dormitoryId <= 0 || $cleanIdentifier === '' || $password === '') {
+            $invalidFields = [];
+            if ($dormitoryId <= 0) {
+                $invalidFields[] = 'dormitory_id';
+            }
+            if ($cleanIdentifier === '') {
+                $invalidFields[] = 'identifier';
+            }
+            if ($password === '') {
+                $invalidFields[] = 'password';
+            }
+
+            return AuthResult::invalidInput('auth.error.missing_fields', $invalidFields);
+        }
+
+        if ($this->rateLimiter !== null) {
+            $limitState = $this->rateLimiter->checkLoginAttempt($dormitoryId, $cleanIdentifier, $ipAddress);
+            if (!$limitState['allowed']) {
+                $retryAfter = max(1, $limitState['retry_after']);
+                $this->recordAuthAudit(
+                    eventType: AuditLogRepository::EVENT_LOGIN_RATE_LIMITED,
+                    ipAddress: $ipAddress,
+                    userId: null,
+                    dormitoryId: $dormitoryId,
+                    identifierAttempted: $cleanIdentifier,
+                    userAgent: $userAgent,
+                    details: sprintf('scope=%s;retry_after=%d', $limitState['scope'] ?? 'unknown', $retryAfter),
+                    emitServerLog: true,
+                );
+
+                return AuthResult::rateLimited($retryAfter);
+            }
+        }
+
+        $user = $this->userRepository->findForAuthentication($dormitoryId, $cleanIdentifier);
+
+        if ($user === null) {
+            // Execute constant-cost Argon2id dummy verification so unknown accounts match wrong-password timing.
+            password_verify($password, self::DUMMY_ARGON2ID_HASH);
+
+            $this->recordAuthAudit(
+                eventType: AuditLogRepository::EVENT_LOGIN_FAILED,
+                ipAddress: $ipAddress,
+                userId: null,
+                dormitoryId: $dormitoryId,
+                identifierAttempted: $cleanIdentifier,
+                userAgent: $userAgent,
+                details: 'reason=invalid_credentials',
+                emitServerLog: true,
+            );
+
+            return AuthResult::invalidCredentials();
+        }
+
+        if (!$user->verifyPassword($password)) {
+            $this->recordAuthAudit(
+                eventType: AuditLogRepository::EVENT_LOGIN_FAILED,
+                ipAddress: $ipAddress,
+                userId: $user->id(),
+                dormitoryId: $dormitoryId,
+                identifierAttempted: $cleanIdentifier,
+                userAgent: $userAgent,
+                details: 'reason=invalid_credentials',
+                emitServerLog: true,
+            );
+
             return AuthResult::invalidCredentials();
         }
 
         // Check block and verification status only after valid password verification to avoid enumeration.
         if ($user->isBlocked()) {
+            $this->recordAuthAudit(
+                eventType: AuditLogRepository::EVENT_LOGIN_BLOCKED,
+                ipAddress: $ipAddress,
+                userId: $user->id(),
+                dormitoryId: $user->dormitoryId(),
+                identifierAttempted: $cleanIdentifier,
+                userAgent: $userAgent,
+                details: 'reason=account_blocked',
+                emitServerLog: true,
+            );
+
             return AuthResult::accountBlocked();
         }
 
         if (!$user->isEmailVerified()) {
+            $this->recordAuthAudit(
+                eventType: AuditLogRepository::EVENT_LOGIN_UNVERIFIED,
+                ipAddress: $ipAddress,
+                userId: $user->id(),
+                dormitoryId: $user->dormitoryId(),
+                identifierAttempted: $cleanIdentifier,
+                userAgent: $userAgent,
+                details: 'reason=email_unverified',
+                emitServerLog: true,
+            );
+
             return AuthResult::emailUnverified();
         }
 
@@ -75,7 +242,37 @@ final class AuthService
             $this->userRepository->updatePasswordHash($user->id(), $upgradedHash);
         }
 
+        $this->recordAuthAudit(
+            eventType: AuditLogRepository::EVENT_LOGIN_SUCCESS,
+            ipAddress: $ipAddress,
+            userId: $user->id(),
+            dormitoryId: $user->dormitoryId(),
+            identifierAttempted: $cleanIdentifier,
+            userAgent: $userAgent,
+            details: '',
+            emitServerLog: false,
+        );
+
         return AuthResult::authenticated($user);
+    }
+
+    public function recordLogout(
+        int $userId,
+        int $dormitoryId,
+        string $identifier,
+        string $ipAddress = 'unknown',
+        string $userAgent = '',
+    ): void {
+        $this->recordAuthAudit(
+            eventType: AuditLogRepository::EVENT_LOGOUT,
+            ipAddress: $ipAddress,
+            userId: $userId,
+            dormitoryId: $dormitoryId,
+            identifierAttempted: $identifier !== '' ? $identifier : null,
+            userAgent: $userAgent,
+            details: '',
+            emitServerLog: false,
+        );
     }
 
     public function establishSession(User $user): void
@@ -87,6 +284,7 @@ final class AuthService
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         $_SESSION['user'] = $user->toSessionArray();
         $this->currentPrincipal = $user->withoutPasswordHash();
+        $this->lastSessionStatus = self::SESSION_VALID;
     }
 
     /**
@@ -100,6 +298,7 @@ final class AuthService
         $userId = $this->sessionUserId();
         if ($userId === null) {
             $this->currentPrincipal = null;
+            $this->lastSessionStatus = self::SESSION_UNAUTHENTICATED;
 
             return [
                 'status' => self::SESSION_UNAUTHENTICATED,
@@ -110,6 +309,7 @@ final class AuthService
         $principal = $this->userRepository->findAuthPrincipalById($userId);
         if ($principal === null) {
             $this->destroySession();
+            $this->lastSessionStatus = self::SESSION_USER_MISSING;
 
             return [
                 'status' => self::SESSION_USER_MISSING,
@@ -119,6 +319,7 @@ final class AuthService
 
         if ($principal->isBlocked()) {
             $this->destroySession();
+            $this->lastSessionStatus = self::SESSION_ACCOUNT_BLOCKED;
 
             return [
                 'status' => self::SESSION_ACCOUNT_BLOCKED,
@@ -128,6 +329,7 @@ final class AuthService
 
         if (!$principal->isEmailVerified()) {
             $this->destroySession();
+            $this->lastSessionStatus = self::SESSION_UNAUTHENTICATED;
 
             return [
                 'status' => self::SESSION_UNAUTHENTICATED,
@@ -138,6 +340,7 @@ final class AuthService
         $sessionVersion = $_SESSION['user']['session_version'] ?? null;
         if (!is_int($sessionVersion) || $sessionVersion !== $principal->sessionVersion()) {
             $this->destroySession();
+            $this->lastSessionStatus = self::SESSION_UNAUTHENTICATED;
 
             return [
                 'status' => self::SESSION_UNAUTHENTICATED,
@@ -147,6 +350,7 @@ final class AuthService
 
         $_SESSION['user'] = $principal->toSessionArray();
         $this->currentPrincipal = $principal;
+        $this->lastSessionStatus = self::SESSION_VALID;
 
         return [
             'status' => self::SESSION_VALID,
@@ -154,16 +358,26 @@ final class AuthService
         ];
     }
 
+    public function lastSessionStatus(): string
+    {
+        return $this->lastSessionStatus;
+    }
+
     public function currentPrincipal(): ?User
     {
         $userId = $this->sessionUserId();
         if ($userId === null) {
             $this->currentPrincipal = null;
+            if ($this->lastSessionStatus === self::SESSION_VALID) {
+                $this->lastSessionStatus = self::SESSION_UNAUTHENTICATED;
+            }
 
             return null;
         }
 
         if ($this->currentPrincipal !== null && $this->currentPrincipal->id() === $userId) {
+            $this->lastSessionStatus = self::SESSION_VALID;
+
             return $this->currentPrincipal;
         }
 
@@ -174,6 +388,7 @@ final class AuthService
     {
         $_SESSION = [];
         $this->currentPrincipal = null;
+        $this->lastSessionStatus = self::SESSION_UNAUTHENTICATED;
 
         if (filter_var(ini_get('session.use_cookies'), FILTER_VALIDATE_BOOLEAN)) {
             $sessionName = session_name();
@@ -471,6 +686,7 @@ final class AuthService
     {
         $cleanIdentifier = trim($identifier);
         if ($dormitoryId <= 0 || $cleanIdentifier === '' || str_contains($cleanIdentifier, "\0")
+            || !mb_check_encoding($cleanIdentifier, 'UTF-8')
             || strlen($cleanIdentifier) > self::MAX_IDENTIFIER_LENGTH
         ) {
             return;
@@ -679,6 +895,48 @@ final class AuthService
         $translated = $this->translator->trans($key, $params);
 
         return $translated === $key ? $fallback : $translated;
+    }
+
+    private function recordAuthAudit(
+        string $eventType,
+        string $ipAddress,
+        ?int $userId,
+        ?int $dormitoryId,
+        ?string $identifierAttempted,
+        string $userAgent,
+        string $details,
+        bool $emitServerLog,
+    ): void {
+        $now = $this->clock?->now();
+
+        $this->auditLogRepository?->record(
+            eventType: $eventType,
+            ipAddress: $ipAddress,
+            userId: $userId,
+            actorUserId: null,
+            dormitoryId: $dormitoryId,
+            identifierAttempted: $identifierAttempted,
+            userAgent: $userAgent,
+            details: $details,
+            createdAt: $now,
+        );
+
+        if ($emitServerLog) {
+            $safeIdentifier = $identifierAttempted !== null
+                ? LogSanitizer::redactAndSanitize($identifierAttempted, self::MAX_IDENTIFIER_LENGTH)
+                : '';
+            $safeIp = LogSanitizer::sanitizeSingleLine($ipAddress, 45);
+            $safeDetails = LogSanitizer::redactAndSanitize($details, 120);
+
+            error_log(sprintf(
+                '[Portal][Auth] event=%s dorm_id=%s identifier=%s ip=%s%s',
+                $eventType,
+                $dormitoryId !== null ? (string) $dormitoryId : 'none',
+                $safeIdentifier !== '' ? $safeIdentifier : 'none',
+                $safeIp !== '' ? $safeIp : 'unknown',
+                $safeDetails !== '' ? ' ' . $safeDetails : '',
+            ));
+        }
     }
 
     private function sessionUserId(): ?int
