@@ -1,28 +1,20 @@
 (() => {
+  'use strict';
+
   const root = document.getElementById('main-content');
-  if (!root) {
+  const api = window.PortalApi;
+  if (!root || !api) {
     return;
   }
 
-  let initialRooms = [];
-  let initialDetails = null;
-  let initialMyReservations = [];
-  let initialDormReservations = [];
-  let i18n = {};
-  try {
-    initialRooms = JSON.parse(root.dataset.rooms || '[]');
-    initialDetails = JSON.parse(root.dataset.initialDetails || 'null');
-    initialMyReservations = JSON.parse(root.dataset.myReservations || '[]');
-    initialDormReservations = JSON.parse(root.dataset.dormReservations || '[]');
-    i18n = JSON.parse(root.dataset.i18n || '{}');
-  } catch {
-    return;
-  }
+  const initialRooms = api.readJsonDataset(root, 'rooms', []);
+  const initialDetails = api.readJsonDataset(root, 'initialDetails', null);
+  const initialMyReservations = api.readJsonDataset(root, 'myReservations', []);
+  const initialDormReservations = api.readJsonDataset(root, 'dormReservations', []);
+  const i18n = api.readJsonDataset(root, 'i18n', {}) || {};
 
   const canBook = root.dataset.canBook !== '0';
   const canManageDorm = root.dataset.canManageDorm === '1';
-  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-  const csrfToken = csrfMeta ? (csrfMeta.getAttribute('content') || '') : '';
   const docLang = document.documentElement.lang || undefined;
 
   const dormButtons = Array.from(document.querySelectorAll('[data-dorm-filter]'));
@@ -91,8 +83,8 @@
   let selectedSlot = null;
   let myReservations = Array.isArray(initialMyReservations) ? initialMyReservations : [];
   let dormReservations = Array.isArray(initialDormReservations) ? initialDormReservations : [];
-  let roomsAbortController = null;
-  let detailsAbortController = null;
+  const roomsChannel = api.createRequestChannel();
+  const detailsChannel = api.createRequestChannel();
   let pendingCancelItem = null;
   let pendingCancelTrigger = null;
   let isCancelling = false;
@@ -105,39 +97,15 @@
   };
 
   const setLoadingState = (isLoading, label = '') => {
-    if (slotsGrid) {
-      slotsGrid.setAttribute('aria-busy', isLoading ? 'true' : 'false');
-    }
-    if (matchingRoomsGrid) {
-      matchingRoomsGrid.setAttribute('aria-busy', isLoading ? 'true' : 'false');
-    }
-    if (loadingIndicator) {
-      if (isLoading && label) {
-        loadingIndicator.textContent = label;
-        loadingIndicator.hidden = false;
-      } else {
-        loadingIndicator.hidden = true;
-        loadingIndicator.textContent = '';
-      }
-    }
+    api.setBusy([slotsGrid, matchingRoomsGrid], isLoading, loadingIndicator, label);
   };
 
   const showFeedback = (type, message) => {
-    if (!feedbackBox) {
-      return;
-    }
-    feedbackBox.hidden = false;
-    feedbackBox.className = `res-feedback res-feedback--${type}`;
-    feedbackBox.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    feedbackBox.textContent = message;
+    api.showFeedback(feedbackBox, type, message, { baseClass: 'res-feedback' });
   };
 
   const clearFeedback = () => {
-    if (!feedbackBox) {
-      return;
-    }
-    feedbackBox.hidden = true;
-    feedbackBox.textContent = '';
+    api.clearFeedback(feedbackBox);
   };
 
   const setActiveButton = (buttons, attrName, value, selectedAttr = 'aria-pressed') => {
@@ -148,48 +116,14 @@
     });
   };
 
-  const apiFetch = async (url, options = {}) => {
-    const headers = {
-      Accept: 'application/json',
-      ...(options.headers || {}),
-    };
-
-    const method = (options.method || 'GET').toUpperCase();
-    if (method !== 'GET' && method !== 'HEAD') {
-      headers['X-CSRF-Token'] = csrfToken;
-    }
-
-    const response = await fetch(url, {
-      credentials: 'same-origin',
-      ...options,
-      method,
-      headers,
-    });
-
-    if (response.status === 204) {
-      return { ok: true, status: 204, data: null };
-    }
-
-    let payload = null;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = null;
-    }
-
-    if (!response.ok) {
-      const errorMessage = payload && payload.error && payload.error.message
-        ? payload.error.message
-        : (response.status === 401 ? (i18n.errorUnauthenticated || 'Session expired.') : (i18n.errorNetwork || 'Request failed.'));
-      const errorCode = payload && payload.error && payload.error.code ? payload.error.code : 'request_failed';
-      const err = new Error(errorMessage);
-      err.status = response.status;
-      err.code = errorCode;
-      throw err;
-    }
-
-    return { ok: true, status: response.status, data: payload ? payload.data : null, meta: payload ? payload.meta : null };
-  };
+  const apiFetch = (url, options = {}) => api.request(url, {
+    ...options,
+    fallbackMessages: {
+      unauthenticated: i18n.errorUnauthenticated || 'Session expired.',
+      network: i18n.errorNetwork || 'Request failed.',
+      generic: i18n.errorNetwork || 'Request failed.',
+    },
+  });
 
   const formatDurationLabel = (startsAt, endsAt) => {
     const startMs = Date.parse(startsAt);
@@ -569,8 +503,8 @@
 
       option.addEventListener('click', () => {
         loadRoomDetails(room.id, activeDate).catch((err) => {
-          if (err.name !== 'AbortError') {
-            showFeedback('error', err.message);
+          if (!api.isAbortError(err)) {
+            showFeedback('error', err.message || i18n.errorNetwork || '');
           }
         });
         clearFeedback();
@@ -682,8 +616,8 @@
             roomCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }
         }).catch((err) => {
-          if (err.name !== 'AbortError') {
-            showFeedback('error', err.message);
+          if (!api.isAbortError(err)) {
+            showFeedback('error', err.message || i18n.errorNetwork || '');
           }
         });
       });
@@ -938,15 +872,13 @@
   };
 
   const loadRoomDetails = async (roomId, date) => {
-    if (detailsAbortController) {
-      detailsAbortController.abort();
-    }
-    detailsAbortController = new AbortController();
+    const signal = detailsChannel.nextSignal();
     setLoadingState(true, i18n.loadingSlots || 'Loading...');
 
     try {
-      const res = await apiFetch(`/api/rooms/${roomId}?date=${encodeURIComponent(date)}`, {
-        signal: detailsAbortController.signal,
+      const res = await apiFetch(`/api/rooms/${roomId}`, {
+        query: { date },
+        signal,
       });
       if (!res.data || !res.data.room) {
         return;
@@ -956,7 +888,9 @@
       const sorted = sortRoomsByAvailability(roomsCache);
       renderMatchingRooms(sorted);
     } finally {
-      setLoadingState(false);
+      if (detailsChannel.isCurrent(signal)) {
+        setLoadingState(false);
+      }
     }
   };
 
@@ -1016,26 +950,18 @@
   };
 
   const fetchFilteredRooms = async (preferredRoomId = null) => {
-    if (roomsAbortController) {
-      roomsAbortController.abort();
-    }
-    roomsAbortController = new AbortController();
+    detailsChannel.abort();
+    const signal = roomsChannel.nextSignal();
     setLoadingState(true, i18n.loadingRooms || 'Loading...');
 
     try {
-      const params = new URLSearchParams();
-      if (activeDormId && activeDormId !== 'all') {
-        params.set('dormitory', activeDormId);
-      }
-      if (activeCategoryId && activeCategoryId !== 'all') {
-        params.set('category', activeCategoryId);
-      }
-      if (activeDate) {
-        params.set('date', activeDate);
-      }
-
-      const res = await apiFetch(`/api/rooms?${params.toString()}`, {
-        signal: roomsAbortController.signal,
+      const res = await apiFetch('/api/rooms', {
+        query: {
+          dormitory: activeDormId && activeDormId !== 'all' ? activeDormId : null,
+          category: activeCategoryId && activeCategoryId !== 'all' ? activeCategoryId : null,
+          date: activeDate || null,
+        },
+        signal,
       });
       const fetchedRooms = res.data || [];
 
@@ -1043,7 +969,7 @@
         campusRoomsCache = fetchedRooms;
         renderLiveSpotlight(campusRoomsCache);
       } else {
-        apiFetch(`/api/rooms?date=${encodeURIComponent(activeDate)}`)
+        apiFetch('/api/rooms', { query: { date: activeDate || null } })
           .then((allRes) => {
             if (Array.isArray(allRes.data)) {
               campusRoomsCache = allRes.data;
@@ -1055,7 +981,9 @@
 
       await applyRoomsCatalog(fetchedRooms, preferredRoomId);
     } finally {
-      setLoadingState(false);
+      if (roomsChannel.isCurrent(signal)) {
+        setLoadingState(false);
+      }
     }
   };
 
@@ -1065,8 +993,8 @@
       setActiveButton(dormButtons, 'data-dorm-filter', activeDormId, 'aria-pressed');
       clearFeedback();
       fetchFilteredRooms().catch((err) => {
-        if (err.name !== 'AbortError') {
-          showFeedback('error', err.message);
+        if (!api.isAbortError(err)) {
+          showFeedback('error', err.message || i18n.errorNetwork || '');
         }
       });
     });
@@ -1078,8 +1006,8 @@
       setActiveButton(categoryButtons, 'data-category-filter', activeCategoryId, 'aria-pressed');
       clearFeedback();
       fetchFilteredRooms().catch((err) => {
-        if (err.name !== 'AbortError') {
-          showFeedback('error', err.message);
+        if (!api.isAbortError(err)) {
+          showFeedback('error', err.message || i18n.errorNetwork || '');
         }
       });
     });
@@ -1091,8 +1019,8 @@
       setActiveButton(categoryButtons, 'data-category-filter', 'all', 'aria-pressed');
       clearFeedback();
       fetchFilteredRooms().catch((err) => {
-        if (err.name !== 'AbortError') {
-          showFeedback('error', err.message);
+        if (!api.isAbortError(err)) {
+          showFeedback('error', err.message || i18n.errorNetwork || '');
         }
       });
     });
@@ -1105,8 +1033,8 @@
       setActiveButton(dayTabs, 'data-day-id', tab.dataset.dayId || '', 'aria-selected');
       clearFeedback();
       fetchFilteredRooms(activeRoom ? activeRoom.id : null).catch((err) => {
-        if (err.name !== 'AbortError') {
-          showFeedback('error', err.message);
+        if (!api.isAbortError(err)) {
+          showFeedback('error', err.message || i18n.errorNetwork || '');
         }
       });
     });
@@ -1120,8 +1048,8 @@
       setActiveButton(dayTabs, 'data-day-id', nextTab.dataset.dayId || '', 'aria-selected');
       clearFeedback();
       fetchFilteredRooms(activeRoom ? activeRoom.id : null).catch((err) => {
-        if (err.name !== 'AbortError') {
-          showFeedback('error', err.message);
+        if (!api.isAbortError(err)) {
+          showFeedback('error', err.message || i18n.errorNetwork || '');
         }
       });
     });
@@ -1137,8 +1065,8 @@
       setActiveButton(scopeTabs, 'data-res-scope', activeResScope, 'aria-selected');
       renderReservationsList();
       refreshReservations().catch((err) => {
-        if (err.name !== 'AbortError') {
-          showFeedback('error', err.message || i18n.errorNetwork || 'Request failed.');
+        if (!api.isAbortError(err)) {
+          showFeedback('error', err.message || i18n.errorNetwork || '');
         }
       });
     });
@@ -1180,13 +1108,12 @@
       try {
         const res = await apiFetch('/api/reservations', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: {
             room_id: activeRoom.id,
             starts_at: selectedSlot.starts_at,
             ends_at: selectedSlot.ends_at,
             notes: coResidentInput ? coResidentInput.value.trim() : '',
-          }),
+          },
         });
 
         const created = res.data || {};
