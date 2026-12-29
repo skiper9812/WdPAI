@@ -13,6 +13,7 @@ use App\Controller\ReservationController;
 use App\Controller\SecurityController;
 use App\Database\MigrationRunner;
 use App\Http\ErrorHandler;
+use App\Repository\AuditLogRepository;
 use App\Repository\CommonRoomRepository;
 use App\Repository\DormitoryRepository;
 use App\Repository\ReservationRepository;
@@ -20,6 +21,7 @@ use App\Repository\UserRepository;
 use App\Service\AuthService;
 use App\Service\CronJobRunner;
 use App\Service\MailService;
+use App\Service\RateLimiter;
 use App\Service\ReservationCronService;
 use App\Service\ReservationService;
 use App\Service\Translator;
@@ -73,6 +75,18 @@ final class Container
             ReservationRepository::class,
             static fn (self $c): ReservationRepository => new ReservationRepository($c->get(PDO::class)),
         );
+        $container->singleton(
+            AuditLogRepository::class,
+            static fn (self $c): AuditLogRepository => new AuditLogRepository($c->get(PDO::class)),
+        );
+
+        $container->singleton(
+            RateLimiter::class,
+            static fn (self $c): RateLimiter => new RateLimiter(
+                $c->get(AuditLogRepository::class),
+                $c->get(CampusClock::class),
+            ),
+        );
 
         $container->singleton(
             AuthService::class,
@@ -81,6 +95,9 @@ final class Container
                 $c->get(DormitoryRepository::class),
                 $c->get(MailService::class),
                 $c->get(Translator::class),
+                $c->get(AuditLogRepository::class),
+                $c->get(RateLimiter::class),
+                $c->get(CampusClock::class),
             ),
         );
 

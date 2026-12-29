@@ -7,6 +7,7 @@ namespace App\Http;
 use App\Controller\DefaultController;
 use App\Routing;
 use App\Service\Translator;
+use App\Support\LogSanitizer;
 use Throwable;
 
 final class ErrorHandler
@@ -235,10 +236,9 @@ final class ErrorHandler
 
     private function logUnexpectedException(Throwable $exception, string $method, string $path): void
     {
-        $safeMethod = $this->sanitizeLogValue($method, 16);
-        $safePath = $this->sanitizeLogValue($path, self::MAX_LOG_PATH_LENGTH);
-        $redactedMessage = $this->redactSecrets($exception->getMessage());
-        $safeMessage = $this->sanitizeLogValue($redactedMessage, self::MAX_LOG_MESSAGE_LENGTH);
+        $safeMethod = LogSanitizer::sanitizeSingleLine($method, 16);
+        $safePath = LogSanitizer::sanitizeSingleLine($path, self::MAX_LOG_PATH_LENGTH);
+        $safeMessage = LogSanitizer::redactAndSanitize($exception->getMessage(), self::MAX_LOG_MESSAGE_LENGTH);
 
         error_log(sprintf(
             '[Portal][500] %s %s -> %s: %s in %s:%d',
@@ -249,36 +249,5 @@ final class ErrorHandler
             $exception->getFile(),
             $exception->getLine(),
         ));
-    }
-
-    private function redactSecrets(string $message): string
-    {
-        $patterns = [
-            '~([a-z][a-z0-9+.-]*://)[^/\s@]+@~i' => '$1[REDACTED]@',
-            '/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/i' => 'Bearer [REDACTED]',
-            '/\b(password|passwd|pwd|secret|token|csrf_token|api_key|authorization|cookie|phpsessid)(\s*[:=]\s*)([\'"]?)([^\s,;\'"&]+)\3/i' => '$1$2[REDACTED]',
-        ];
-
-        $redacted = $message;
-        foreach ($patterns as $pattern => $replacement) {
-            $result = preg_replace($pattern, $replacement, $redacted);
-            if (is_string($result)) {
-                $redacted = $result;
-            }
-        }
-
-        return $redacted;
-    }
-
-    private function sanitizeLogValue(string $value, int $maxLength): string
-    {
-        $cleaned = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $value);
-        $normalized = is_string($cleaned) ? trim($cleaned) : '';
-
-        if (mb_strlen($normalized, 'UTF-8') > $maxLength) {
-            return mb_substr($normalized, 0, $maxLength, 'UTF-8') . '...';
-        }
-
-        return $normalized;
     }
 }

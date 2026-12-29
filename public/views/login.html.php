@@ -202,6 +202,7 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                 placeholder="<?= htmlspecialchars($t('auth.login.identifier_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                 value="<?= htmlspecialchars((string) ($oldInput['identifier'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                 autocomplete="username"
+                maxlength="64"
                 required
                 <?php if ($isFieldInvalid('identifier')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
               />
@@ -222,6 +223,7 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                 class="login-input"
                 placeholder="<?= htmlspecialchars($t('auth.login.password_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                 autocomplete="current-password"
+                maxlength="128"
                 required
                 <?php if ($isFieldInvalid('password')): ?>aria-invalid="true" aria-describedby="<?= $errorId ?>"<?php endif; ?>
               />

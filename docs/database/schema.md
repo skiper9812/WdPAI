@@ -1,14 +1,14 @@
 # Database Schema & ERD — Portal Mieszkańca Domów Studenckich PK
 
 > **Engine:** PostgreSQL 18 (`postgres:18-alpine`, service `db`, port `5432` internal / `${POSTGRES_PORT:-5433}` host).
-> **Verified live schema (`database/migrations/0001..0009` + `schema_migrations`):** **7 tables** (`dormitories`, `users`, `common_rooms`, `room_booking_rules`, `reservations`, `cron_runs`, `schema_migrations`) + 1 view (`v_active_reservations`) + `set_updated_at()` triggers + `excl_reservations_no_overlap` (`btree_gist`), Argon2id + reservations idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
-> **Planned MVP target:** **6 additional domain/ops tables** (13 total) + 1 view + transactional reservation lock.
+> **Verified live schema (`database/migrations/0001..0010` + `schema_migrations`):** **8 tables** (`dormitories`, `users`, `common_rooms`, `room_booking_rules`, `reservations`, `cron_runs`, `auth_audit_logs`, `schema_migrations`) + 1 view (`v_active_reservations`) + `set_updated_at()` triggers + `excl_reservations_no_overlap` (`btree_gist`), Argon2id + reservations idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
+> **Planned MVP target:** **5 additional domain/ops tables** (13 total) + 1 view + transactional reservation lock.
 
 ---
 
-## 1. Verified existing schema (`database/migrations/0001..0009`, `docker/db/init/001..003`)
+## 1. Verified existing schema (`database/migrations/0001..0010`, `docker/db/init/001..003`)
 
-Verified line-by-line against `database/migrations/0001_init_dormitories.sql` through `0008_init_reservations.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
+Verified line-by-line against `database/migrations/0001_init_dormitories.sql` through `0010_init_auth_audit_logs.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
 
 ### `dormitories` (`0001_init_dormitories.sql` / `001_create_dormitories.sql`)
 Catalog of Politechnika Krakowska dormitories in the Czyżyny campus.
@@ -115,6 +115,24 @@ Time-slot bookings with `btree_gist` exclusion constraint `excl_reservations_no_
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Maintained by `trg_reservations_set_updated_at` |
 
+### `auth_audit_logs` (`0010_init_auth_audit_logs.sql`)
+Append-only secret-free security audit log powering DB-backed login rate limiting (`RateLimiter`, Security Bingo `A4`) and authentication / moderation auditing (`AuditLogRepository`, Security Bingo `E5`). Never stores passwords, password hashes, session IDs, or CSRF tokens.
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | `PRIMARY KEY` | Surrogate key |
+| `user_id` | `BIGINT` | `NULL`, `REFERENCES users(id) ON DELETE SET NULL` | Subject user (`NULL` for unknown account / pre-lookup failure); preserves audit trail if account is deleted |
+| `actor_user_id` | `BIGINT` | `NULL`, `REFERENCES users(id) ON DELETE SET NULL` | Optional admin/staff actor for moderation events (`ADM-01.1`) |
+| `dormitory_id` | `BIGINT` | `NULL`, `REFERENCES dormitories(id) ON DELETE SET NULL` | Dormitory scope (`NULL` if non-existent/deleted) |
+| `event_type` | `VARCHAR(40)` | `NOT NULL`, `CHECK (event_type IN (...))` | `login_success`, `login_failed`, `login_blocked`, `login_unverified`, `login_rate_limited`, `login_input_rejected`, `logout`, `password_reset_requested`, `password_reset_completed`, `magic_login_requested`, `magic_login_completed`, `admin_user_blocked`, `admin_user_unblocked`, `admin_user_role_changed`, `admin_user_deleted` |
+| `identifier_attempted` | `VARCHAR(64)` | `NULL`, `CHECK (identifier_attempted IS NULL OR btrim(identifier_attempted) <> '')` | Trimmed, UTF-8-scrubbed, redacted attempted identifier |
+| `ip_address` | `VARCHAR(45)` | `NOT NULL`, `CHECK (btrim(ip_address) <> '')` | Canonicalized IPv4/IPv6 client IP (`inet_pton`/`inet_ntop`, fallback `'unknown'`) |
+| `user_agent` | `VARCHAR(255)` | `NOT NULL`, `DEFAULT ''` | UTF-8-scrubbed, redacted single-line `User-Agent` |
+| `details` | `VARCHAR(255)` | `NOT NULL`, `DEFAULT ''` | Non-secret diagnostic metadata (e.g., `scope=account;retry_after=875`) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Event timestamp |
+
+- **Indexes:** `idx_auth_audit_logs_account_window` on `(dormitory_id, LOWER(identifier_attempted), created_at DESC) WHERE identifier_attempted IS NOT NULL`, `idx_auth_audit_logs_ip_window` on `(ip_address, created_at DESC)`, `idx_auth_audit_logs_user_created` on `(user_id, created_at DESC) WHERE user_id IS NOT NULL`, `idx_auth_audit_logs_event_created` on `(event_type, created_at DESC)`.
+
 ### Seeded demo data (`database/seed.sql` & `docker/db/init/003_seed_demo.sql`)
 - **Dormitories:** `DS-1 Rumcajs` (`ul. Skarżyńskiego 3`), `DS-2 Leon` (`ul. Skarżyńskiego 5`), `DS-3 Bartek` (`ul. Skarżyńskiego 7`), `DS-4 Balon` (`ul. Skarżyńskiego 9`).
 - **Demo accounts:** `DS-4` / `123456` (`student`), `DS-4` / `portier1` (`porter`), `DS-1` / `adm1` (`administration`), `DS-4` / `root` (`admin`). All demo passwords are documented in `database/seed.sql` / `003_seed_demo.sql` comments and hashed with `PASSWORD_ARGON2ID` (`AUTH-02.1`).
@@ -127,7 +145,10 @@ erDiagram
     dormitories ||--o{ users : houses
     dormitories ||--o{ common_rooms : contains
     dormitories |o--o{ room_booking_rules : scopes
+    dormitories |o--o{ auth_audit_logs : scopes
     users |o--o{ users : blocks
+    users |o--o{ auth_audit_logs : subject_of
+    users |o--o{ auth_audit_logs : acts_in
     common_rooms |o--o{ room_booking_rules : configures
     common_rooms ||--o{ reservations : booked_in
     users ||--o{ reservations : makes
@@ -229,6 +250,19 @@ erDiagram
         int reminders_sent
         varchar error_summary
     }
+
+    auth_audit_logs {
+        bigserial id PK
+        bigint user_id FK
+        bigint actor_user_id FK
+        bigint dormitory_id FK
+        varchar event_type
+        varchar identifier_attempted
+        varchar ip_address
+        varchar user_agent
+        varchar details
+        timestamptz created_at
+    }
 ```
 
 ---
@@ -250,7 +284,6 @@ Tables and columns below will be added incrementally through versioned SQL migra
 | `maintenance_reports` | Resident room/facility fault reports with optional photo attachment (`title`, `description`, `location`, `status` `CHECK ('open','in_progress','resolved','rejected')`, `photo_path`, `resolved_at`) | `dormitory_id -> dormitories(id) ON DELETE RESTRICT`; `reporter_id -> users(id) ON DELETE SET NULL`; `handled_by -> users(id) ON DELETE SET NULL` |
 | `notifications` | In-app resident & staff alerts (`type`, `title`, `body`, `link_url`, `read_at`) | `user_id -> users(id) ON DELETE CASCADE` |
 | `staff_messages` | Operational shift messages between `porter`, `administration`, and `admin` (`subject`, `body`, `is_read`) | `dormitory_id -> dormitories(id) ON DELETE CASCADE`; `sender_id -> users(id) ON DELETE SET NULL`; `recipient_id -> users(id) ON DELETE CASCADE` (`NULL` = dormitory staff channel) |
-| `auth_audit_logs` | Security Bingo `E5` failed/blocked login audit & admin moderation events (`event_type`, `identifier_attempted`, `ip_address`, `user_agent`, `created_at` — **never stores passwords**) | `user_id -> users(id) ON DELETE SET NULL`; `dormitory_id -> dormitories(id) ON DELETE SET NULL` |
 
 ### Active & planned PostgreSQL DB objects (Criterion 25)
 1. **Transactional reservation booking *(Exists, `RES-02.1`)*:** `BEGIN` -> `SELECT ... FOR UPDATE OF cr` on `common_rooms` -> overlap check + `btree_gist` `excl_reservations_no_overlap` constraint -> `INSERT` -> `COMMIT` (`409 reservation_conflict` on overlap).

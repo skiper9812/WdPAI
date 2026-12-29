@@ -8,6 +8,8 @@ use App\Auth\Authorization;
 use App\Repository\DormitoryRepository;
 use App\Service\AuthService;
 use App\Service\Translator;
+use App\Support\LogSanitizer;
+use Throwable;
 
 final class SecurityController extends AppController
 {
@@ -51,20 +53,38 @@ final class SecurityController extends AppController
 
             $csrfToken = $_POST['csrf_token'] ?? '';
             $dormitoryIdRaw = is_string($_POST['dormitory_id'] ?? null) ? $_POST['dormitory_id'] : '';
-            $dormitoryId = filter_var($dormitoryIdRaw, FILTER_VALIDATE_INT);
-            $identifier = is_string($_POST['identifier'] ?? null) ? trim($_POST['identifier']) : '';
+            $dormitoryIdInvalidBytes = str_contains($dormitoryIdRaw, "\0")
+                || !mb_check_encoding($dormitoryIdRaw, 'UTF-8');
+            $dormitoryId = $dormitoryIdInvalidBytes ? false : filter_var($dormitoryIdRaw, FILTER_VALIDATE_INT);
+            $rawIdentifier = is_string($_POST['identifier'] ?? null) ? $_POST['identifier'] : '';
+            $identifierInvalidBytes = str_contains($rawIdentifier, "\0")
+                || !mb_check_encoding($rawIdentifier, 'UTF-8');
+            $identifier = $identifierInvalidBytes ? $rawIdentifier : trim($rawIdentifier);
             $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
             $remember = isset($_POST['remember']);
 
+            $safeOldIdentifier = mb_check_encoding($rawIdentifier, 'UTF-8')
+                ? mb_substr(
+                    trim(str_replace("\0", '', $rawIdentifier)),
+                    0,
+                    AuthService::MAX_IDENTIFIER_LENGTH,
+                    'UTF-8',
+                )
+                : '';
+
             $oldInput = [
-                'dormitory_id' => $dormitoryIdRaw,
-                'identifier' => $identifier,
+                'dormitory_id' => ($dormitoryId !== false && $dormitoryId > 0) ? (string) $dormitoryId : '',
+                'identifier' => $safeOldIdentifier,
                 'remember' => $remember,
             ];
 
             if (!is_string($csrfToken) || !$this->isCsrfTokenValid($csrfToken)) {
                 http_response_code(403);
                 $error = $this->trans('auth.error.csrf_expired');
+            } elseif ($dormitoryIdInvalidBytes) {
+                http_response_code(422);
+                $error = $this->trans('auth.error.invalid_input');
+                $invalidFields = ['dormitory_id'];
             } elseif ($dormitoryId === false || $dormitoryId <= 0 || $identifier === '' || $password === '') {
                 http_response_code(422);
                 $error = $this->trans('auth.error.missing_fields');
@@ -78,7 +98,13 @@ final class SecurityController extends AppController
                     $invalidFields[] = 'password';
                 }
             } else {
-                $authResult = $this->authService->authenticate($dormitoryId, $identifier, $password);
+                $authResult = $this->authService->authenticate(
+                    dormitoryId: $dormitoryId,
+                    identifier: $identifier,
+                    password: $password,
+                    ipAddress: $this->clientIpAddress(),
+                    userAgent: $this->clientUserAgent(),
+                );
 
                 if ($authResult->isAuthenticated() && $authResult->user !== null) {
                     $this->authService->establishSession($authResult->user);
@@ -87,7 +113,27 @@ final class SecurityController extends AppController
                     $this->redirect('/');
                 }
 
-                if ($authResult->isBlocked()) {
+                if ($authResult->isRateLimited()) {
+                    $retryAfter = max(1, $authResult->retryAfterSeconds);
+                    if (!headers_sent()) {
+                        header('Retry-After: ' . $retryAfter);
+                    }
+                    http_response_code(429);
+                    $retryMinutes = (int) ceil($retryAfter / 60);
+                    $error = $this->trans('auth.error.rate_limited', ['minutes' => (string) $retryMinutes]);
+                } elseif ($authResult->isInvalidInput()) {
+                    http_response_code(422);
+                    $errorParams = match ($authResult->errorKey) {
+                        'auth.error.identifier_too_long' => ['max' => (string) AuthService::MAX_IDENTIFIER_LENGTH],
+                        'auth.error.password_too_long' => ['max' => (string) AuthService::MAX_PASSWORD_LENGTH],
+                        default => [
+                            'max_identifier' => (string) AuthService::MAX_IDENTIFIER_LENGTH,
+                            'max_password' => (string) AuthService::MAX_PASSWORD_LENGTH,
+                        ],
+                    };
+                    $error = $this->trans($authResult->errorKey ?? 'auth.error.invalid_input', $errorParams);
+                    $invalidFields = $authResult->invalidFields;
+                } elseif ($authResult->isBlocked()) {
                     unset($_SESSION['user']);
                     http_response_code(403);
                     $error = $this->trans('error.account_blocked');
@@ -426,10 +472,36 @@ final class SecurityController extends AppController
 
     public function logout(): void
     {
-        $this->authorize(Authorization::ACTION_AUTH_LOGOUT);
+        $caller = $this->authorize(Authorization::ACTION_AUTH_LOGOUT);
         $this->requireFormCsrf();
 
+        $userId = $caller->userId;
+        $dormitoryId = $caller->dormitoryId;
+        $identifier = is_string($_SESSION['user']['identifier'] ?? null)
+            ? $_SESSION['user']['identifier']
+            : '';
+        $ipAddress = $this->clientIpAddress();
+        $userAgent = $this->clientUserAgent();
+
+        // Always tear down session and expire cookie first so audit DB failures can never block logout (BINGO D5).
         $this->authService->destroySession();
+
+        try {
+            $this->authService->recordLogout(
+                userId: $userId,
+                dormitoryId: $dormitoryId,
+                identifier: $identifier,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent,
+            );
+        } catch (Throwable $exception) {
+            error_log(sprintf(
+                '[Portal][Auth] event=logout_audit_failed user_id=%d error=%s',
+                $userId,
+                LogSanitizer::redactAndSanitize($exception->getMessage(), 200),
+            ));
+        }
+
         $this->setNoStoreHeader();
         $this->redirect('/login', 303);
     }

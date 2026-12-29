@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Support\LogSanitizer;
 use InvalidArgumentException;
 use PDO;
 use Throwable;
@@ -161,26 +162,7 @@ final class CronJobRunner
      */
     public static function sanitizeSummary(string $message): string
     {
-        $patterns = [
-            '~([a-z][a-z0-9+.-]*://)[^/\s@]+@~i' => '$1[REDACTED]@',
-            '/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/i' => 'Bearer [REDACTED]',
-            '/(["\']?)([A-Za-z0-9_-]*(?:password|passwd|pwd|secret|token|api_key|authorization|cookie|phpsessid)[A-Za-z0-9_-]*)\1(\s*[:=]\s*)(?:"[^"]*"|\'[^\']*\'|[^\s,;\'"&}]+)/i' => '$1$2$1$3[REDACTED]',
-        ];
-
-        $redacted = $message;
-        foreach ($patterns as $pattern => $replacement) {
-            $result = preg_replace($pattern, $replacement, $redacted);
-            if (is_string($result)) {
-                $redacted = $result;
-            }
-        }
-
-        $sanitized = preg_replace('/[\x00-\x1F\x7F]+/', ' ', trim($redacted)) ?? '';
-        if (mb_strlen($sanitized, 'UTF-8') <= self::MAX_ERROR_SUMMARY_LENGTH) {
-            return $sanitized;
-        }
-
-        return mb_substr($sanitized, 0, self::MAX_ERROR_SUMMARY_LENGTH - 3, 'UTF-8') . '...';
+        return LogSanitizer::redactAndSanitize($message, self::MAX_ERROR_SUMMARY_LENGTH);
     }
 
     private function tryAcquireLock(int $lockKey): bool
