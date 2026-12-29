@@ -19,7 +19,7 @@ Local rules for the `platform-infra` (`INFRA`) section. Root [`AGENTS.md`](../..
 
 - **Containers & deployment:** `docker-compose.yaml`, `compose.production.yaml` *(planned)*, `Caddyfile` *(planned)*, `docker/nginx/`, `docker/php/`, `docker/db/`, `.dockerignore`, `.env.example`.
 - **Application core, DB tooling & i18n:** `composer.json`, `composer.lock`, `public/index.php`, `src/Container.php`, `src/Routing.php`, `src/Http/` (`HttpException.php`, `ErrorHandler.php`), `src/Support/CampusClock.php`, `src/Database.php`, `src/Database/MigrationRunner.php`, `bin/migrate.php`, `bin/check-i18n.php`, `database/` (`migrations/`, `seed.sql`, `dump.sql`), `src/Repository/Repository.php`, `src/Service/Translator.php`, `lang/pl.php`, `lang/en.php`, `src/controllers/AppController.php` *(shared infrastructure methods; auth/CSRF owned with `auth-rbac`)*, `src/controllers/DefaultController.php`, `src/controllers/LocaleController.php`, `public/scripts/api-client.js` *(shared with `ui-shell`)*.
-- **Cross-cutting services:** `src/Service/MailService.php`, `src/Service/CronJobRunner.php`, `src/Service/ReservationCronService.php`, `bin/cron-reservations.php`, `src/Service/UploadService.php` *(planned in `INFRA-07.1`)*.
+- **Cross-cutting services:** `src/Service/MailService.php`, `src/Service/CronJobRunner.php`, `src/Service/ReservationCronService.php`, `bin/cron-reservations.php`, `src/Service/UploadService.php`.
 - **Testing, AI workflow & root docs:** `tests/` & `phpunit.xml` *(Phase 4)*, `.agents/`, `README.md`, `docs/architecture.md`, `docs/decisions.md`, `docs/project-status.md`, `docs/workflow-templates.md`, `docs/database/schema.md`, `docs/contracts/http-contract.md`.
 
 ## Section checks

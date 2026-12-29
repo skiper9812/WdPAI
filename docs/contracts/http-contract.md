@@ -116,7 +116,7 @@ Applies to all asynchronous endpoints consumed via vanilla ES6+ Fetch API (reser
 | `405 Method Not Allowed` | `method_not_allowed` | Valid route called with unsupported HTTP method |
 | `409 Conflict` | `reservation_conflict`, `duplicate_entry` | Overlapping booking time slot or uniqueness violation |
 | `413 Payload Too Large` | `payload_too_large` | JSON body exceeds maximum allowed size (default `64 KiB` in `AppController::readJsonBody()`) |
-| `422 Unprocessable Entity` | `validation_failed` | Well-formed payload failing domain validation (field lengths, date order, slot limits) |
+| `422 Unprocessable Entity` | `validation_failed`, `upload_unsupported_type`, `upload_too_large` | Well-formed payload failing domain validation (field lengths, date order, slot limits, or photo upload rules) |
 | `429 Too Many Requests` | `rate_limited` | Login/action rate limit exceeded (with `Retry-After` header) |
 | `500 Internal Server Error` | `internal_error` | Unexpected server failure (no internal details leaked) |
 
