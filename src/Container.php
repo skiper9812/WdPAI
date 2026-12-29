@@ -25,6 +25,7 @@ use App\Service\RateLimiter;
 use App\Service\ReservationCronService;
 use App\Service\ReservationService;
 use App\Service\Translator;
+use App\Service\UploadService;
 use App\Support\CampusClock;
 use Closure;
 use PDO;
@@ -109,6 +110,14 @@ final class Container
         $container->singleton(
             Translator::class,
             static fn (): Translator => new Translator(dirname(__DIR__) . '/lang'),
+        );
+
+        $container->singleton(
+            UploadService::class,
+            static fn (self $c): UploadService => new UploadService(
+                dirname(__DIR__) . '/public/uploads',
+                $c->get(Translator::class),
+            ),
         );
 
         $container->singleton(

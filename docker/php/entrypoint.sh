@@ -11,4 +11,11 @@ if [ -w /usr/local/etc/php/conf.d ]; then
     fi
 fi
 
+UPLOADS_DIR="/app/public/uploads"
+if [ "$(id -u)" -eq 0 ] && [ ! -L "$UPLOADS_DIR" ] && mountpoint -q "$UPLOADS_DIR" 2>/dev/null && [ -w "$UPLOADS_DIR" ]; then
+    mkdir -p "$UPLOADS_DIR/rooms" "$UPLOADS_DIR/reports"
+    chown -R www-data:www-data "$UPLOADS_DIR"
+    chmod 0755 "$UPLOADS_DIR" "$UPLOADS_DIR/rooms" "$UPLOADS_DIR/reports"
+fi
+
 exec docker-php-entrypoint "$@"

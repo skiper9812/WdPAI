@@ -608,4 +608,14 @@ return [
     'cron.reservation_reminder.mail_subject' => 'CUT Resident Portal — Upcoming reservation reminder: :room',
     'cron.reservation_reminder.mail_text' => "Hello :name,\n\nThis is a reminder about your upcoming reservation in the CUT Resident Portal:\n- Room: :room (:dormitory)\n- Time: :starts_at – :ends_at\n\nIf you cannot attend, please cancel your booking in the reservations panel.\n",
     'cron.reservation_reminder.mail_html' => '<p>Hello <strong>:name</strong>,</p><p>This is a reminder about your upcoming reservation in the CUT Resident Portal:</p><ul><li><strong>Room:</strong> :room (:dormitory)</li><li><strong>Time:</strong> :starts_at – :ends_at</li></ul><p>If you cannot attend, please cancel your booking in the reservations panel.</p>',
+
+    // Photo uploads (UploadService)
+    'upload.error.no_file' => 'No file was selected for upload.',
+    'upload.error.invalid_upload' => 'The uploaded file is invalid. Please try again.',
+    'upload.error.partial' => 'The file was only partially uploaded. Please try again.',
+    'upload.error.empty_file' => 'The uploaded file is empty.',
+    'upload.error.too_large' => 'The file exceeds the maximum allowed size (:max_mb MB).',
+    'upload.error.unsupported_type' => 'Only JPEG, PNG, or WebP image files are allowed.',
+    'upload.error.invalid_image' => 'The file is not a valid image.',
+    'upload.error.dimensions_too_large' => 'Image dimensions exceed the maximum limit (:max_px × :max_px px).',
 ];
