@@ -131,7 +131,12 @@ body.light-mode .admin-hero {
   border: 1px solid #1c304b;
 }
 
+.admin-summary-box--rooms {
+  width: 520px;
+}
+
 .admin-summary-stat {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -139,6 +144,17 @@ body.light-mode .admin-hero {
   align-items: center;
   gap: 2px;
   padding: 10px 12px;
+}
+
+.admin-summary-stat + .admin-summary-stat::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 32px;
+  background-color: #1c304b;
 }
 
 .admin-summary-value {
@@ -163,14 +179,8 @@ body.light-mode .admin-hero {
   font-size: 11px;
   line-height: 16px;
   color: #b8c3d4;
-  white-space: nowrap;
-}
-
-.admin-summary-divider {
-  width: 1px;
-  height: 32px;
-  background-color: #1c304b;
-  flex-shrink: 0;
+  text-align: center;
+  white-space: normal;
 }
 
 /* Main Card */
@@ -712,13 +722,16 @@ body.light-mode .admin-role-icon {
 /* Native Dialogs */
 .admin-dialog {
   width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
   padding: 0;
   border: 1px solid var(--bg-action);
   border-radius: 12px;
   background-color: var(--bg-card);
   color: var(--text-primary);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .admin-dialog::backdrop {
@@ -906,6 +919,31 @@ body.light-mode .admin-role-icon {
 
   .admin-summary-stat {
     padding: 9px 7px;
+  }
+
+  .admin-summary-box--rooms {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-summary-box--rooms .admin-summary-stat + .admin-summary-stat::before {
+    display: none;
+  }
+
+  .admin-summary-box--rooms .admin-summary-stat:nth-child(even)::before {
+    display: block;
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 32px;
+    background-color: #1c304b;
+  }
+
+  .admin-summary-box--rooms .admin-summary-stat:nth-child(-n+2) {
+    border-bottom: 1px solid #1c304b;
   }
 
   .admin-summary-value {
@@ -1257,6 +1295,16 @@ body.light-mode .admin-file-input {
   font-weight: 600;
   font-size: 12px;
   cursor: pointer;
+}
+
+.admin-file-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.admin-file-input:disabled::file-selector-button {
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .admin-file-selected {

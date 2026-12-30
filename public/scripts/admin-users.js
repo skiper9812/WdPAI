@@ -235,6 +235,8 @@
           currentRole: user.role || 'student',
         },
         attrs: {
+          id: `admin-user-role-${userId}`,
+          name: 'role',
           'aria-label': api.formatTemplate(i18n.roleSelectAriaTpl || ':name', { name: user.full_name || '' }),
         },
       });
@@ -296,6 +298,10 @@
       actionChildren.push(api.el('span', { className: 'admin-self-badge', text: i18n.selfBadge || '' }));
     } else {
       if (user.can_block) {
+        const blockLabel = api.el('span', { text: isBlocked ? (i18n.actionUnblock || '') : (i18n.actionBlock || '') });
+        if (user.full_name) {
+          blockLabel.appendChild(api.el('span', { className: 'sr-only', text: ` (${user.full_name})` }));
+        }
         actionChildren.push(
           api.el(
             'button',
@@ -311,11 +317,15 @@
               className: `ikona-mask ${isBlocked ? 'ikona-unlock' : 'ikona-lock'}`,
               attrs: { 'aria-hidden': 'true' },
             }),
-            api.el('span', { text: isBlocked ? (i18n.actionUnblock || '') : (i18n.actionBlock || '') }),
+            blockLabel,
           ),
         );
       }
       if (user.can_delete) {
+        const deleteLabel = api.el('span', { text: i18n.actionDelete || '' });
+        if (user.full_name) {
+          deleteLabel.appendChild(api.el('span', { className: 'sr-only', text: ` (${user.full_name})` }));
+        }
         actionChildren.push(
           api.el(
             'button',
@@ -328,7 +338,7 @@
               },
             },
             api.el('span', { className: 'ikona-mask ikona-trash', attrs: { 'aria-hidden': 'true' } }),
-            api.el('span', { text: i18n.actionDelete || '' }),
+            deleteLabel,
           ),
         );
       }
@@ -687,6 +697,7 @@
       api.clearFeedback(els.feedback);
       selectEl.disabled = true;
 
+      let roleChanged = false;
       try {
         const response = await api.patch(
           `/api/admin/users/${encodeURIComponent(String(userId))}/role`,
@@ -704,12 +715,25 @@
             role: (updated && updated.role_label) || roleLabels[nextRole] || nextRole,
           }),
         );
+        roleChanged = true;
         await fetchUsers();
       } catch (error) {
         selectEl.value = previousRole;
         handleApiFailure(error, els.feedback);
       } finally {
         selectEl.disabled = false;
+        if (roleChanged) {
+          const refreshedSelect = els.tbody
+            ? els.tbody.querySelector(`select[data-action="change-role"][data-user-id="${CSS.escape(String(userId))}"]`)
+            : null;
+          if (refreshedSelect && typeof refreshedSelect.focus === 'function') {
+            refreshedSelect.focus();
+          } else {
+            focusFeedback();
+          }
+        } else if (document.contains(selectEl) && typeof selectEl.focus === 'function') {
+          selectEl.focus();
+        }
       }
     });
   }
@@ -765,7 +789,7 @@
   }
 
   if (els.resetFiltersBtn) {
-    els.resetFiltersBtn.addEventListener('click', () => {
+    els.resetFiltersBtn.addEventListener('click', async () => {
       if (searchDebounceTimer) {
         window.clearTimeout(searchDebounceTimer);
         searchDebounceTimer = null;
@@ -781,35 +805,69 @@
       if (isGlobalAdmin && els.roleSelect) els.roleSelect.value = 'all';
       if (isGlobalAdmin && els.dormSelect) els.dormSelect.value = 'all';
 
-      fetchUsers({ clearBanner: true });
+      await fetchUsers({ clearBanner: true });
+      if (els.searchInput && typeof els.searchInput.focus === 'function') {
+        els.searchInput.focus();
+      }
     });
   }
 
   if (els.retryBtn) {
-    els.retryBtn.addEventListener('click', () => fetchUsers({ clearBanner: true }));
+    els.retryBtn.addEventListener('click', async () => {
+      await fetchUsers({ clearBanner: true });
+      if (els.errorState && !els.errorState.hidden && typeof els.retryBtn.focus === 'function') {
+        els.retryBtn.focus();
+      } else if (els.emptyState && !els.emptyState.hidden && els.resetFiltersBtn && typeof els.resetFiltersBtn.focus === 'function') {
+        els.resetFiltersBtn.focus();
+      } else if (els.searchInput && typeof els.searchInput.focus === 'function') {
+        els.searchInput.focus();
+      }
+    });
   }
 
+  const restorePaginationFocus = (preferredEl, pageNumber = null) => {
+    if (pageNumber !== null && els.pageNumbers) {
+      const targetBtn = els.pageNumbers.querySelector(`button[data-page="${CSS.escape(String(pageNumber))}"]`);
+      if (targetBtn && typeof targetBtn.focus === 'function') {
+        targetBtn.focus();
+        return;
+      }
+    }
+    if (preferredEl && !preferredEl.disabled && typeof preferredEl.focus === 'function') {
+      preferredEl.focus();
+      return;
+    }
+    if (els.pageNumbers) {
+      const activeBtn = els.pageNumbers.querySelector('button[aria-current="page"]');
+      if (activeBtn && typeof activeBtn.focus === 'function') {
+        activeBtn.focus();
+      }
+    }
+  };
+
   if (els.pagePrev) {
-    els.pagePrev.addEventListener('click', () => {
+    els.pagePrev.addEventListener('click', async () => {
       if (state.filters.page > 1) {
         state.filters.page -= 1;
-        fetchUsers();
+        await fetchUsers();
+        restorePaginationFocus(els.pagePrev);
       }
     });
   }
 
   if (els.pageNext) {
-    els.pageNext.addEventListener('click', () => {
+    els.pageNext.addEventListener('click', async () => {
       const totalPages = Math.max(1, Number(state.meta.total_pages ?? 1));
       if (state.filters.page < totalPages) {
         state.filters.page += 1;
-        fetchUsers();
+        await fetchUsers();
+        restorePaginationFocus(els.pageNext);
       }
     });
   }
 
   if (els.pageNumbers) {
-    els.pageNumbers.addEventListener('click', (event) => {
+    els.pageNumbers.addEventListener('click', async (event) => {
       const btn = event.target.closest('button[data-page]');
       if (!btn) {
         return;
@@ -817,7 +875,8 @@
       const nextPage = Number(btn.dataset.page);
       if (nextPage > 0 && nextPage !== state.filters.page) {
         state.filters.page = nextPage;
-        fetchUsers();
+        await fetchUsers();
+        restorePaginationFocus(null, nextPage);
       }
     });
   }

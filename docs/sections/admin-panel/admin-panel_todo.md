@@ -3,7 +3,7 @@
 Section: `admin-panel` (`ADM`) · Archive: [`history.md`](./history.md) *(contains completed `ADM-01.1`–`ADM-02.3` & handoffs)*.
 
 ## Current state
-Task completed: ADM-03.2 · Branch: `docs/adm-03-sync-docs` (create from `main` after merging `fix/adm-03-deactivation-fixes`, commit the 8 synced doc/todo files, then merge via **Create a merge commit**) · Next step: `ADM-03.3` (HTML5 validity, WCAG 2.1 AA, focus management, and 4-stat mobile responsiveness on `fix/adm-03-wcag-responsive`), followed by `ADM-03.4` (SHOULD-FIX) and optional `ADM-03.5`–`ADM-03.6`.
+Task completed: ADM-03.3 · Branch: `docs/adm-03-sync-docs` (completed on this branch as requested; commit the 5 updated view/script/CSS files + `admin-panel_todo.md` and merge via **Create a merge commit**) · Next step: `ADM-03.4` (client-side photo upload form submission guard on `fix/adm-03-photo-upload-validation`), followed by optional `ADM-03.5`–`ADM-03.6`.
 
 ## Steps
 
@@ -22,7 +22,7 @@ Task completed: ADM-03.2 · Branch: `docs/adm-03-sync-docs` (create from `main` 
   - Files: `AGENTS.md`, `README.md`, `docs/project-status.md`, `docs/contracts/http-contract.md`, `docs/database/schema.md`, `docs/sections/admin-panel/architecture.md`, `docs/sections/admin-panel/AGENTS.md`, `docs/sections/admin-panel/admin-panel_todo.md`
   - Done when: all listed docs accurately match `public/index.php`, `lang/{pl,en}.php`, `AuditLogRepository`, and `database/dump.sql`
   - Depends on: `ADM-03.1`
-- [ ] ADM-03.3 **(SHOULD-FIX)** Fix HTML5 validity, WCAG 2.1 AA accessibility, focus management, and 4-stat mobile responsiveness on `/admin/users` and `/admin/rooms` (`fix/adm-03-wcag-responsive`)
+- [x] ADM-03.3 **(SHOULD-FIX)** Fix HTML5 validity, WCAG 2.1 AA accessibility, focus management, and 4-stat mobile responsiveness on `/admin/users` and `/admin/rooms` (`fix/adm-03-wcag-responsive`)
   - Remove invalid empty `<div class="admin-summary-divider">` children from `<dl class="admin-summary-box">` in both admin views and render separators via CSS
   - Fix 4-stat `.admin-summary-box` layout on `/admin/rooms` for `375px` mobile (2×2 grid or `flex-wrap`, wrapping/centered labels) and wider desktop sizing
   - Add `id="admin-user-role-{id}"` and `name="role"` to inline role `<select>` in `admin-users.html.php` and `admin-users.js`
@@ -58,6 +58,10 @@ Task completed: ADM-03.2 · Branch: `docs/adm-03-sync-docs` (create from `main` 
 - [x] **Upcoming reservations when deactivating a room (`ADM-02.3`):** Resolved — returns `409 Conflict` (`room_has_upcoming_reservations`) unless `confirm_cancel_bookings=1` is explicitly confirmed (via `<dialog>` or inline `409` fallback form), then atomically cancels upcoming `confirmed` bookings and notifies affected residents via `MailService`.
 
 ## Handoff log
+### 2026-12-30 · ADM-03.3
+- Done: Removed invalid `.admin-summary-divider` children from `<dl class="admin-summary-box">` in `public/views/admin-users.html.php` and `public/views/admin-rooms.html.php` (rendered via CSS `::before` in `public/css/admin.css`); added `.admin-summary-box--rooms` (`520px` desktop width, 2×2 grid on `<= 860px` mobile with centered wrapping labels); added `id="admin-user-role-{id}"` and `name="role"` to inline role `<select>` in `admin-users.html.php` and `public/scripts/admin-users.js`; made `.admin-dialog` scrollable (`max-height: calc(100dvh - 24px); overflow-y: auto`); restored keyboard focus in `admin-users.js` after role change, filter reset, error retry, and pagination clicks; added initial SSR `hidden`/`disabled` attributes on `#rule-dormitory-group`, `#rule-category-group`, and `#rule-room-group` in `admin-rooms.html.php`; added `:disabled` and `:not(:disabled):hover` guards on `.admin-file-input` and `.ui-btn` (`public/css/globals.css`); added `id="room-title-{id}"` + `aria-labelledby` on room `<article>` cards and contextual `.sr-only` names on repeated per-card/per-row action buttons. Verified via `node .agents/scripts/verify-dod.mjs` (`GREEN`) and live browser checks on `/admin/users` and `/admin/rooms` (`375px`/`768px`/`1280px`, Dark/Light, `PL`/`EN`, 0 console errors, focus restoration & SSR state verified).
+- Next conversation needs to know: `ADM-03.3` was implemented on branch `docs/adm-03-sync-docs` per user request. Commit the updated files (`public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`, `public/scripts/admin-users.js`, `public/css/admin.css`, `public/css/globals.css`, `docs/sections/admin-panel/admin-panel_todo.md`), merge into `main` via **Create a merge commit**, and proceed to `ADM-03.4` (`fix/adm-03-photo-upload-validation`).
+
 ### 2026-12-30 · ADM-03.2
 - Done: Synced `AGENTS.md`, `README.md`, `docs/project-status.md`, `docs/contracts/http-contract.md`, `docs/database/schema.md`, `docs/sections/admin-panel/architecture.md`, `docs/sections/admin-panel/AGENTS.md`, and `docs/sections/admin-panel/admin-panel_todo.md` with live `ADM-01.1`–`ADM-02.3` + `ADM-03.1` code (`POST /admin/rooms/{id}/status` moved to Exists, 912-key PL/EN i18n count, all 13 live `/admin/*` & `/api/admin/*` routes in `README.md`, removed non-existent `PATCH /api/admin/rooms/{id}/active`, canonical `admin_user_*` audit events, `403`/`404` status codes in `http-contract.md`, and `0005`–`0006` `users` columns in `schema.md`).
 - Next conversation needs to know: Create branch `docs/adm-03-sync-docs` from `main` (after merging `ADM-03.1`), commit the 8 updated doc files, and merge via **Create a merge commit** before starting `ADM-03.3` (`fix/adm-03-wcag-responsive`).

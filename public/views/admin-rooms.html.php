@@ -290,22 +290,19 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                 </p>
             </div>
 
-            <dl class="admin-summary-box">
+            <dl class="admin-summary-box admin-summary-box--rooms">
                 <div class="admin-summary-stat">
                     <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.rooms.stat_all'), ENT_QUOTES, 'UTF-8') ?></dt>
                     <dd class="admin-summary-value"><?= (int) ($summary['total'] ?? 0) ?></dd>
                 </div>
-                <div class="admin-summary-divider" aria-hidden="true"></div>
                 <div class="admin-summary-stat">
                     <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.rooms.stat_available'), ENT_QUOTES, 'UTF-8') ?></dt>
                     <dd class="admin-summary-value admin-summary-value--active"><?= (int) ($summary['available'] ?? 0) ?></dd>
                 </div>
-                <div class="admin-summary-divider" aria-hidden="true"></div>
                 <div class="admin-summary-stat">
                     <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.rooms.stat_maintenance'), ENT_QUOTES, 'UTF-8') ?></dt>
                     <dd class="admin-summary-value admin-summary-value--maintenance"><?= (int) ($summary['maintenance'] ?? 0) ?></dd>
                 </div>
-                <div class="admin-summary-divider" aria-hidden="true"></div>
                 <div class="admin-summary-stat">
                     <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.rooms.stat_inactive'), ENT_QUOTES, 'UTF-8') ?></dt>
                     <dd class="admin-summary-value admin-summary-value--inactive"><?= (int) ($summary['inactive'] ?? 0) ?></dd>
@@ -475,7 +472,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                         $hasPhotoErr = $photoErr !== null && (int) ($photoErr['roomId'] ?? 0) === $rId;
                         $hasDeactivateErr = $deactivationConfirmErr !== null && (int) ($deactivationConfirmErr['roomId'] ?? 0) === $rId;
                         ?>
-                        <article id="room-<?= $rId ?>" class="admin-room-card<?= !$isRoomActive ? ' admin-room-card--inactive' : '' ?>">
+                        <article id="room-<?= $rId ?>" class="admin-room-card<?= !$isRoomActive ? ' admin-room-card--inactive' : '' ?>" aria-labelledby="room-title-<?= $rId ?>">
                             <div class="admin-room-media">
                                 <div class="admin-room-photo-frame">
                                     <img
@@ -548,7 +545,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                         class="ui-btn ui-btn--secondary admin-btn-compact admin-btn-full"
                                         <?= !$isRoomActive ? 'disabled aria-disabled="true"' : '' ?>
                                     >
-                                        <?= htmlspecialchars($t('admin.rooms.photo_submit'), ENT_QUOTES, 'UTF-8') ?>
+                                        <?= htmlspecialchars($t('admin.rooms.photo_submit'), ENT_QUOTES, 'UTF-8') ?><span class="sr-only"> (<?= htmlspecialchars($rName, ENT_QUOTES, 'UTF-8') ?>)</span>
                                     </button>
                                 </form>
                             </div>
@@ -561,7 +558,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                             <span class="admin-room-chip"><?= htmlspecialchars($rCategoryLabel, ENT_QUOTES, 'UTF-8') ?></span>
                                             <span class="admin-room-chip admin-room-chip--mono"><?= htmlspecialchars($room->code(), ENT_QUOTES, 'UTF-8') ?></span>
                                         </div>
-                                        <h3 class="admin-room-title"><?= htmlspecialchars($rName, ENT_QUOTES, 'UTF-8') ?></h3>
+                                        <h3 id="room-title-<?= $rId ?>" class="admin-room-title"><?= htmlspecialchars($rName, ENT_QUOTES, 'UTF-8') ?></h3>
                                         <p class="admin-room-location">
                                             <?= htmlspecialchars(
                                                 $rLocation !== '' ? $rLocation : $t('admin.rooms.location_empty'),
@@ -604,7 +601,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                                             : $t('admin.rooms.toggle_to_maintenance'),
                                                         ENT_QUOTES,
                                                         'UTF-8',
-                                                    ) ?></span>
+                                                    ) ?><span class="sr-only"> (<?= htmlspecialchars($rName, ENT_QUOTES, 'UTF-8') ?>)</span></span>
                                                 </button>
                                             </form>
                                         <?php endif; ?>
@@ -633,7 +630,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                                         : $t('admin.rooms.action_reactivate'),
                                                     ENT_QUOTES,
                                                     'UTF-8',
-                                                ) ?></span>
+                                                ) ?><span class="sr-only"> (<?= htmlspecialchars($rName, ENT_QUOTES, 'UTF-8') ?>)</span></span>
                                             </button>
                                         </form>
                                     </div>
@@ -807,7 +804,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
 
                                         <div class="admin-form-submit-row">
                                             <button type="submit" class="ui-btn ui-btn--primary admin-btn-compact">
-                                                <?= htmlspecialchars($t('admin.rooms.edit_submit'), ENT_QUOTES, 'UTF-8') ?>
+                                                <?= htmlspecialchars($t('admin.rooms.edit_submit'), ENT_QUOTES, 'UTF-8') ?><span class="sr-only"> (<?= htmlspecialchars($rName, ENT_QUOTES, 'UTF-8') ?>)</span>
                                             </button>
                                         </div>
                                     </form>
@@ -924,7 +921,8 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                 </div>
                             </div>
 
-                            <div class="admin-filter-group" id="rule-dormitory-group">
+                            <?php $isRoomTarget = $ruleFormValues['target_type'] === RoomBookingRule::TARGET_TYPE_ROOM; ?>
+                            <div class="admin-filter-group" id="rule-dormitory-group"<?= $isRoomTarget ? ' hidden' : '' ?>>
                                 <label for="rule-dormitory" class="admin-filter-label"><?= htmlspecialchars($t('admin.rooms.rule_field_dormitory'), ENT_QUOTES, 'UTF-8') ?></label>
                                 <div class="admin-select-wrap">
                                     <?php if (!$globalAdmin): ?>
@@ -934,7 +932,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                         id="rule-dormitory"
                                         <?= $globalAdmin ? 'name="dormitory_id"' : '' ?>
                                         class="admin-select"
-                                        <?= !$globalAdmin ? 'disabled aria-disabled="true"' : '' ?>
+                                        <?= (!$globalAdmin || $isRoomTarget) ? 'disabled' : '' ?><?= !$globalAdmin ? ' aria-disabled="true"' : '' ?>
                                     >
                                         <?php if ($globalAdmin): ?>
                                             <option value="all"<?= strtolower($ruleFormValues['dormitory_id']) === 'all' ? ' selected' : '' ?>>
@@ -956,13 +954,14 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                 </div>
                             </div>
 
-                            <div class="admin-filter-group" id="rule-category-group">
+                            <div class="admin-filter-group" id="rule-category-group"<?= $isRoomTarget ? ' hidden' : '' ?>>
                                 <label for="rule-category" class="admin-filter-label"><?= htmlspecialchars($t('admin.rooms.rule_field_category'), ENT_QUOTES, 'UTF-8') ?></label>
                                 <div class="admin-select-wrap">
                                     <select
                                         id="rule-category"
                                         name="category"
                                         class="admin-select"
+                                        <?= $isRoomTarget ? 'disabled' : '' ?>
                                         <?= isset($ruleFieldErrors['category']) ? 'aria-invalid="true" aria-describedby="rule-category-err"' : '' ?>
                                     >
                                         <?php foreach ($categoryLabels as $catVal => $catLabel): ?>
@@ -980,13 +979,14 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                 <?php endif; ?>
                             </div>
 
-                            <div class="admin-filter-group" id="rule-room-group">
+                            <div class="admin-filter-group" id="rule-room-group"<?= !$isRoomTarget ? ' hidden' : '' ?>>
                                 <label for="rule-room-id" class="admin-filter-label"><?= htmlspecialchars($t('admin.rooms.rule_field_room'), ENT_QUOTES, 'UTF-8') ?></label>
                                 <div class="admin-select-wrap">
                                     <select
                                         id="rule-room-id"
                                         name="room_id"
                                         class="admin-select"
+                                        <?= !$isRoomTarget ? 'disabled' : '' ?>
                                         <?= isset($ruleFieldErrors['room_id']) ? 'aria-invalid="true" aria-describedby="rule-room-err"' : '' ?>
                                     >
                                         <option value=""><?= htmlspecialchars($t('admin.rooms.rule_field_room'), ENT_QUOTES, 'UTF-8') ?>...</option>
@@ -1212,13 +1212,14 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                             <?php if (!$canManage): ?>
                                                 <span class="admin-self-badge"><?= htmlspecialchars($t('admin.rooms.rule_readonly_badge'), ENT_QUOTES, 'UTF-8') ?></span>
                                             <?php else: ?>
+                                                <?php $ruleAriaContext = $ruleKeyLabel . ' — ' . $scopeDorm . ', ' . $scopeLabel; ?>
                                                 <a
                                                     href="<?= htmlspecialchars($buildEditRuleUrl($ruleId), ENT_QUOTES, 'UTF-8') ?>"
                                                     class="admin-action-btn admin-action-btn--block"
                                                     data-action="edit-rule"
                                                     data-rule="<?= htmlspecialchars((string) $ruleJson, ENT_QUOTES, 'UTF-8') ?>"
                                                 >
-                                                    <span><?= htmlspecialchars($t('admin.rooms.rule_action_edit'), ENT_QUOTES, 'UTF-8') ?></span>
+                                                    <span><?= htmlspecialchars($t('admin.rooms.rule_action_edit'), ENT_QUOTES, 'UTF-8') ?><span class="sr-only"> (<?= htmlspecialchars($ruleAriaContext, ENT_QUOTES, 'UTF-8') ?>)</span></span>
                                                 </a>
 
                                                 <form method="post" action="/admin/rooms/rules/<?= $ruleId ?>/toggle" class="admin-inline-form">
@@ -1235,7 +1236,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                                                 : $t('admin.rooms.rule_action_enable'),
                                                             ENT_QUOTES,
                                                             'UTF-8',
-                                                        ) ?></span>
+                                                        ) ?><span class="sr-only"> (<?= htmlspecialchars($ruleAriaContext, ENT_QUOTES, 'UTF-8') ?>)</span></span>
                                                     </button>
                                                 </form>
 
@@ -1251,7 +1252,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                                     <?php $renderFilterHiddenFields(); ?>
                                                     <button type="submit" class="admin-action-btn admin-action-btn--delete">
                                                         <span class="ikona-mask ikona-trash" aria-hidden="true"></span>
-                                                        <span><?= htmlspecialchars($t('admin.rooms.rule_action_delete'), ENT_QUOTES, 'UTF-8') ?></span>
+                                                        <span><?= htmlspecialchars($t('admin.rooms.rule_action_delete'), ENT_QUOTES, 'UTF-8') ?><span class="sr-only"> (<?= htmlspecialchars($ruleAriaContext, ENT_QUOTES, 'UTF-8') ?>)</span></span>
                                                     </button>
                                                 </form>
                                             <?php endif; ?>
