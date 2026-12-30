@@ -3,12 +3,12 @@
 Section: `admin-panel` (`ADM`) · Archive: `history.md` *(created when completed tasks are archived)*.
 
 ## Current state
-Task completed: none · Branch: `feat/adm-01-admin-panel` (create branch from `main` after merging `INFRA-06.3`) · Next step: `ADM-01.1` (user management `/admin/users` + `/api/admin/users/*`).
+Task completed: ADM-01.1 · Branch: `feat/adm-01-admin-panel` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: `ADM-02.1` (common-room management `/admin/rooms` availability & booking rules).
 
 ## Steps
 
 ### ADM-01 User management & blocking (`/admin/users`)
-- [ ] ADM-01.1 Implement `/admin/users` SSR shell and `/api/admin/users/*` Fetch API endpoints (`ACTION_ADMIN_USERS_LIST`, `ACTION_ADMIN_USERS_BLOCK`, `ACTION_ADMIN_USERS_DELETE`, `ACTION_ADMIN_USERS_CHANGE_ROLE`) with `X-CSRF-Token`, dormitory scoping for `administration`, `session_version` bump on block, shared `public/scripts/api-client.js`, and optional `AuditLogRepository` hook
+- [x] ADM-01.1 Implement `/admin/users` SSR shell and `/api/admin/users/*` Fetch API endpoints (`ACTION_ADMIN_USERS_LIST`, `ACTION_ADMIN_USERS_BLOCK`, `ACTION_ADMIN_USERS_DELETE`, `ACTION_ADMIN_USERS_CHANGE_ROLE`) with `X-CSRF-Token`, dormitory scoping for `administration`, `session_version` bump on block, shared `public/scripts/api-client.js`, and optional `AuditLogRepository` hook
   - Files: `src/Service/AdminUserService.php`, `src/Repository/UserRepository.php`, `src/controllers/AdminController.php`, `src/controllers/ApiAdminController.php`, `src/Container.php`, `public/index.php`, `public/views/admin-users.html.php`, `public/css/admin.css`, `public/scripts/admin-users.js`, `lang/pl.php`, `lang/en.php`
   - Done when: `admin` (global, non-self) and `administration` (own dorm `student` accounts only) can filter/list/block users via Fetch API, blocked users are evicted on next request, `403` triggers on unauthorized roles/cross-dorm/self actions, and `password_hash` is never returned
   - Depends on: `AUTH-03.1`, `INFRA-06.3`
@@ -33,6 +33,10 @@ Task completed: none · Branch: `feat/adm-01-admin-panel` (create branch from `m
 - [ ] **Upcoming reservations when deactivating a room (`ADM-02.3`):** Decide whether deactivation should **block** with a `409` warning until bookings are cancelled manually, or offer an explicit `"Deactivate & cancel upcoming bookings"` confirmation that cancels active bookings and notifies affected residents via `MailService` / `NotificationService`.
 
 ## Handoff log
+### 2026-12-30 · ADM-01.1
+- Done: Implemented `/admin/users` SSR view and `/api/admin/users`, `PATCH /api/admin/users/{id}/block`, `PATCH /api/admin/users/{id}/role`, `DELETE /api/admin/users/{id}` with `AdminUserService`, `AdminController`, `ApiAdminController`, extended `UserRepository`/`DormitoryRepository`, DI wiring in `Container.php` & `public/index.php`, PL/EN `admin.users.*` translations (85 keys each), Figma-aligned responsive desktop table / mobile card UI (`admin.css`, `admin-users.html.php`, `--mask-unlock`), and `admin-users.js` (`window.PortalApi`, `AbortController`, `textContent`-only DOM, native `<dialog>` modals with focus restoration). Verified via `verify-dod.mjs` (GREEN), 50/50 PostgreSQL integration assertions, and 3 read-only reviewers (`ui-standards-reviewer`, `contract-checker`, `security-auditor`) with all required fixes resolved.
+- Next conversation needs to know: Branch `feat/adm-01-admin-panel` is ready to commit and merge via **Create a merge commit**; next step is `ADM-02.1` (`/admin/rooms` availability & `room_booking_rules`).
+- Fragile / not covered: Live visual browser screenshot check in `375px`/`768px`/`1280px+` and Dark/Light themes was not automated in this session — owner should spot-check `http://localhost:8080/admin/users` as `admin` and `adm1`; PHPUnit unit tests remain planned under `INFRA-08.1`.
 ### 2026-12-19 · Planning & Generalization Pass
 - Done: Created `docs/sections/admin-panel/{AGENTS.md,architecture.md}`, added mandatory `INFRA-06.3` prerequisite dependency (`AppController` helpers, `CampusClock`, `api-client.js`), and split `ADM-02` into three focused steps: `ADM-02.1` (availability & booking rules), `ADM-02.2` (room photo upload via `UploadService('rooms')`), and `ADM-02.3` (room soft-deactivation `is_active` toggle).
 - Next conversation needs to know: Complete `INFRA-06.3` first; then start `ADM-01.1` on branch `feat/adm-01-admin-panel`.

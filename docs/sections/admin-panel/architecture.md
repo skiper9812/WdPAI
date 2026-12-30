@@ -10,10 +10,10 @@ Provides staff administration workflows for `administration` (scoped to assigned
 
 ### User Management (`ADM-01.1`)
 - **Service (`src/Service/AdminUserService.php`):**
-  - Lists users via `UserRepository` (strictly omitting `password_hash` and token hashes, Security Bingo `C5`), applying dormitory scope automatically for `administration` and optional `?dormitory=&role=&q=&blocked=` filters via `AppController::queryEnum()`.
-  - Toggles `users.is_blocked` (`blocked_at`, `blocked_by`, `blocked_reason`) and increments `users.session_version` inside a transaction so active sessions revoke immediately on the next request (`AuthService::revalidateSession()`).
-  - Handles `admin`-only account deletion (`DELETE /api/admin/users/{id}`, preventing self-deletion) and optional role changes (`ACTION_ADMIN_USERS_CHANGE_ROLE`).
-  - Records moderation events to `AuditLogRepository` once `AUTH-05.1` is implemented.
+  - Lists users via `UserRepository` (strictly omitting `password_hash` and token hashes, Security Bingo `C5`), applying dormitory and `student`-role scope automatically for `administration` and optional `?dormitory=&role=&q=&status=&page=&per_page=` filters via `AppController::queryEnum()` / `queryString()` / `queryInt()`.
+  - Toggles `users.is_blocked` (`blocked_at`, `blocked_by`, `blocked_reason`) and increments `users.session_version` inside a transaction (`lockActiveAdminIds()` + `FOR UPDATE OF users`) so active sessions revoke immediately on the next request (`AuthService::revalidateSession()`).
+  - Handles `admin`-only account deletion (`DELETE /api/admin/users/{id}`, preventing self-deletion & last-active-`admin` deletion) and role changes (`PATCH /api/admin/users/{id}/role`, `ACTION_ADMIN_USERS_CHANGE_ROLE`).
+  - Records moderation events (`admin_user_blocked`, `admin_user_unblocked`, `admin_user_role_changed`, `admin_user_deleted`) to `AuditLogRepository`.
 - **Controllers:**
   - `AdminController::users()` (`GET /admin/users`): SSR shell rendering `public/views/admin-users.html.php` with initial scoped dataset, `dormitories`, role metadata, and `<meta name="csrf-token">`.
   - `ApiAdminController`: REST JSON endpoints `GET /api/admin/users`, `PATCH /api/admin/users/{id}/block`, `PATCH /api/admin/users/{id}/role`, `DELETE /api/admin/users/{id}` protected by `X-CSRF-Token` and `Authorization`.
