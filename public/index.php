@@ -100,6 +100,7 @@ try {
     ]);
     $routing->get('/profile-settings', ProfileController::class, 'index', Routing::ACCESS_AUTHENTICATED);
     $routing->post('/profile-settings/password', ProfileController::class, 'changePassword', Routing::ACCESS_AUTHENTICATED);
+    $routing->post('/profile-settings/delete', ProfileController::class, 'deleteAccount', Routing::ACCESS_AUTHENTICATED);
     $routing->get('/reservations', ReservationController::class, 'index', [
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'action' => Authorization::ACTION_ROOM_READ,

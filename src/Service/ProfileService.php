@@ -188,6 +188,158 @@ final class ProfileService
     }
 
     /**
+     * Verify current password and explicit confirmation, enforce the transactional
+     * last-active-admin safeguard, permanently delete the caller's user row, record
+     * a secret-free audit event, destroy the active session, and optionally send a notice.
+     *
+     * @return array{
+     *     status: string,
+     *     errorKey: ?string,
+     *     errorParams: array<string, string>,
+     *     invalidFields: list<string>
+     * }
+     */
+    public function deleteAccount(
+        Caller $caller,
+        string $currentPassword,
+        bool $confirmed,
+        string $ipAddress = 'unknown',
+        string $userAgent = '',
+    ): array {
+        if (
+            !$caller->isActive()
+            || !$this->authorization->can($caller, Authorization::ACTION_PROFILE_MANAGE, ['userId' => $caller->userId])
+        ) {
+            throw HttpException::forbidden();
+        }
+
+        if (str_contains($currentPassword, "\0") || !mb_check_encoding($currentPassword, 'UTF-8')) {
+            return $this->deleteResult('validation_failed', 'profile.danger.err_invalid_input', [], ['current_password']);
+        }
+
+        if ($currentPassword === '') {
+            $invalidFields = ['current_password'];
+            if (!$confirmed) {
+                $invalidFields[] = 'confirm_delete';
+            }
+
+            return $this->deleteResult('validation_failed', 'profile.danger.err_password', [], $invalidFields);
+        }
+
+        // Enforce password length cap before running Argon2id verification (Security Bingo D2).
+        if (strlen($currentPassword) > AuthService::MAX_PASSWORD_LENGTH) {
+            return $this->deleteResult(
+                'validation_failed',
+                'auth.error.password_too_long',
+                ['max' => (string) AuthService::MAX_PASSWORD_LENGTH],
+                ['current_password'],
+            );
+        }
+
+        if (!$confirmed) {
+            return $this->deleteResult('validation_failed', 'profile.danger.err_confirm', [], ['confirm_delete']);
+        }
+
+        $authUser = $this->userRepository->findForAuthenticationById($caller->userId);
+        if ($authUser === null || $authUser->isBlocked() || !$authUser->isEmailVerified()) {
+            $this->authService->destroySession();
+            throw HttpException::unauthenticated();
+        }
+
+        if (!$authUser->verifyPassword($currentPassword)) {
+            return $this->deleteResult('validation_failed', 'profile.danger.err_current_wrong', [], ['current_password']);
+        }
+
+        $now = $this->resolvedClock->now();
+        $userEmail = $authUser->email();
+        $userFullName = $authUser->fullName();
+        $userRole = $authUser->role();
+
+        $this->connection->beginTransaction();
+        try {
+            if ($userRole === Caller::ROLE_ADMIN) {
+                $activeAdminIds = $this->userRepository->lockActiveAdminIds();
+                $hasAnotherActiveAdmin = false;
+                foreach ($activeAdminIds as $adminId) {
+                    if ($adminId !== $authUser->id()) {
+                        $hasAnotherActiveAdmin = true;
+                        break;
+                    }
+                }
+
+                if (!$hasAnotherActiveAdmin) {
+                    $this->connection->rollBack();
+
+                    return $this->deleteResult('last_admin', 'profile.danger.err_last_admin', [], []);
+                }
+            }
+
+            if (!$this->userRepository->deleteById($authUser->id())) {
+                $this->connection->rollBack();
+                $this->authService->destroySession();
+                throw HttpException::unauthenticated();
+            }
+
+            $this->auditLogRepository?->record(
+                eventType: AuditLogRepository::EVENT_ACCOUNT_SELF_DELETED,
+                ipAddress: $ipAddress,
+                userId: null,
+                actorUserId: null,
+                dormitoryId: $authUser->dormitoryId(),
+                identifierAttempted: $authUser->identifier(),
+                userAgent: $userAgent,
+                details: 'source=profile_settings;role=' . $userRole,
+                createdAt: $now,
+            );
+
+            $this->connection->commit();
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+
+            throw $exception;
+        }
+
+        $this->authService->destroySession();
+
+        if ($userEmail !== null) {
+            $this->sendAccountDeletedEmail($userEmail, $userFullName, $now);
+        }
+
+        return [
+            'status' => 'success',
+            'errorKey' => null,
+            'errorParams' => [],
+            'invalidFields' => [],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $errorParams
+     * @param list<string> $invalidFields
+     * @return array{
+     *     status: string,
+     *     errorKey: string,
+     *     errorParams: array<string, string>,
+     *     invalidFields: list<string>
+     * }
+     */
+    private function deleteResult(
+        string $status,
+        string $errorKey,
+        array $errorParams,
+        array $invalidFields,
+    ): array {
+        return [
+            'status' => $status,
+            'errorKey' => $errorKey,
+            'errorParams' => $errorParams,
+            'invalidFields' => $invalidFields,
+        ];
+    }
+
+    /**
      * @param array<string, string> $errorParams
      * @param list<string> $invalidFields
      * @return array{
@@ -257,11 +409,89 @@ final class ProfileService
             ),
         );
 
+        $this->sendBestEffortSecurityEmail(
+            email: $email,
+            subject: $subject,
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            failureEvent: 'password_changed_mail_failed',
+        );
+    }
+
+    private function sendAccountDeletedEmail(
+        string $email,
+        string $fullName,
+        DateTimeImmutable $deletedAt,
+    ): void {
+        if ($this->mailService === null) {
+            return;
+        }
+
+        $timestamp = $deletedAt->format('Y-m-d H:i');
+        $subject = $this->translate(
+            'profile.danger.mail_subject',
+            [],
+            'Portal Mieszkańca PK — Potwierdzenie usunięcia konta',
+        );
+        $textBody = $this->translate(
+            'profile.danger.mail_text',
+            [
+                'name' => $fullName,
+                'time' => $timestamp,
+            ],
+            sprintf(
+                "Cześć %s,\n\nTwoje konto w Portalu Mieszkańca Domów Studenckich PK zostało trwale usunięte (%s).\n"
+                . "Wszystkie aktywne sesje zostały zakończone, a Twoje rezerwacje zostały usunięte.\n"
+                . "Jeśli to nie Ty usunąłeś konto, skontaktuj się niezwłocznie z administracją (akademiki@pk.edu.pl).\n",
+                $fullName,
+                $timestamp,
+            ),
+        );
+
+        $escapedName = htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8');
+        $escapedTime = htmlspecialchars($timestamp, ENT_QUOTES, 'UTF-8');
+        $htmlBody = $this->translate(
+            'profile.danger.mail_html',
+            [
+                'name' => $escapedName,
+                'time' => $escapedTime,
+            ],
+            sprintf(
+                '<p>Cześć <strong>%s</strong>,</p>'
+                . '<p>Twoje konto w Portalu Mieszkańca Domów Studenckich PK zostało trwale usunięte (%s).</p>'
+                . '<p>Wszystkie aktywne sesje zostały zakończone, a Twoje rezerwacje zostały usunięte.</p>'
+                . '<p>Jeśli to nie Ty usunąłeś konto, skontaktuj się niezwłocznie z administracją (akademiki@pk.edu.pl).</p>',
+                $escapedName,
+                $escapedTime,
+            ),
+        );
+
+        $this->sendBestEffortSecurityEmail(
+            email: $email,
+            subject: $subject,
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            failureEvent: 'account_deleted_mail_failed',
+        );
+    }
+
+    private function sendBestEffortSecurityEmail(
+        string $email,
+        string $subject,
+        string $textBody,
+        string $htmlBody,
+        string $failureEvent,
+    ): void {
+        if ($this->mailService === null) {
+            return;
+        }
+
         try {
             $this->mailService->send($email, $subject, $textBody, $htmlBody);
         } catch (Throwable $exception) {
             error_log(sprintf(
-                '[Portal][Profile] event=password_changed_mail_failed error=%s',
+                '[Portal][Profile] event=%s error=%s',
+                $failureEvent,
                 LogSanitizer::redactAndSanitize($exception->getMessage(), 200),
             ));
         }

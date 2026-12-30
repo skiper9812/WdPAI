@@ -459,6 +459,51 @@ final class UserRepository extends Repository
     }
 
     /**
+     * Lock and return IDs of all active, verified administrator accounts inside an open transaction.
+     *
+     * @return list<int>
+     */
+    public function lockActiveAdminIds(): array
+    {
+        $statement = $this->connection->prepare(
+            "SELECT id
+             FROM users
+             WHERE role = 'admin'
+               AND is_blocked = FALSE
+               AND email_verified_at IS NOT NULL
+             ORDER BY id ASC
+             FOR UPDATE",
+        );
+        $statement->execute();
+
+        $ids = [];
+        foreach ($statement->fetchAll(PDO::FETCH_COLUMN) as $rawId) {
+            $id = (int) $rawId;
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Permanently delete a user account by primary key.
+     * Dependent rows are handled via PostgreSQL ON DELETE CASCADE / SET NULL policies.
+     */
+    public function deleteById(int $id): bool
+    {
+        $statement = $this->connection->prepare(
+            'DELETE FROM users
+             WHERE id = :id',
+        );
+        $statement->bindValue(':id', $id, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->rowCount() > 0;
+    }
+
+    /**
      * @param array<string, mixed> $row
      */
     private function mapUser(array $row, bool $includePasswordHash): User
