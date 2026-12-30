@@ -6,6 +6,7 @@ use App\Auth\Authorization;
 use App\Auth\Caller;
 use App\Container;
 use App\Controller\AdminController;
+use App\Controller\AdminRoomController;
 use App\Controller\ApiAdminController;
 use App\Controller\ApiReservationController;
 use App\Controller\AppController;
@@ -142,6 +143,34 @@ try {
     $routing->delete('/api/admin/users/{id}', ApiAdminController::class, 'deleteUser', [
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'roles' => [Caller::ROLE_ADMIN],
+    ]);
+    $routing->get('/admin/rooms', AdminRoomController::class, 'index', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->post('/admin/rooms/{id}/availability', AdminRoomController::class, 'updateAvailability', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->post('/admin/rooms/{id}/metadata', AdminRoomController::class, 'updateMetadata', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->post('/admin/rooms/{id}/photo', AdminRoomController::class, 'uploadPhoto', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->post('/admin/rooms/rules', AdminRoomController::class, 'saveRule', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->post('/admin/rooms/rules/{id}/toggle', AdminRoomController::class, 'toggleRule', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->post('/admin/rooms/rules/{id}/delete', AdminRoomController::class, 'deleteRule', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
     ]);
     $routing->get('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
     $routing->post('/login', SecurityController::class, 'login', [

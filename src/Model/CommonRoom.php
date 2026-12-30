@@ -11,6 +11,15 @@ final class CommonRoom
     public const STATUS_MAINTENANCE = 'maintenance';
 
     /** @var list<string> */
+    public const VALID_OPERATIONAL_STATUSES = [
+        self::STATUS_AVAILABLE,
+        self::STATUS_MAINTENANCE,
+    ];
+
+    /** @var list<int> */
+    public const VALID_SLOT_MINUTES = [30, 60, 90, 120, 180, 240];
+
+    /** @var list<string> */
     public const VALID_CATEGORIES = [
         'laundry',
         'billiards',
