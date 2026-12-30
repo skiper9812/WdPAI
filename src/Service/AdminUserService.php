@@ -176,7 +176,9 @@ final class AdminUserService
 
         $this->connection->beginTransaction();
         try {
-            $activeAdminIds = $this->userRepository->lockActiveAdminIds();
+            $activeAdminIds = $caller->role === Caller::ROLE_ADMIN
+                ? $this->userRepository->lockActiveAdminIds()
+                : [];
             $target = $this->userRepository->findForAdminById($targetUserId, forUpdate: true);
             if ($target === null) {
                 throw HttpException::notFound(messageKey: 'admin.users.error.not_found');
@@ -302,7 +304,9 @@ final class AdminUserService
 
         $this->connection->beginTransaction();
         try {
-            $activeAdminIds = $this->userRepository->lockActiveAdminIds();
+            $activeAdminIds = $caller->role === Caller::ROLE_ADMIN
+                ? $this->userRepository->lockActiveAdminIds()
+                : [];
             $target = $this->userRepository->findForAdminById($targetUserId, forUpdate: true);
             if ($target === null) {
                 throw HttpException::notFound(messageKey: 'admin.users.error.not_found');
@@ -383,7 +387,9 @@ final class AdminUserService
 
         $this->connection->beginTransaction();
         try {
-            $activeAdminIds = $this->userRepository->lockActiveAdminIds();
+            $activeAdminIds = $caller->role === Caller::ROLE_ADMIN
+                ? $this->userRepository->lockActiveAdminIds()
+                : [];
             $target = $this->userRepository->findForAdminById($targetUserId, forUpdate: true);
             if ($target === null) {
                 throw HttpException::notFound(messageKey: 'admin.users.error.not_found');

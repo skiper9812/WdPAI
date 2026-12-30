@@ -966,4 +966,5 @@ return [
     'admin.rooms.error.upcoming_reservations_confirm' => 'Sala „:room” ma :count nadchodzących potwierdzonych rezerwacji. Potwierdź wyłączenie, aby je bezpiecznie anulować i powiadomić mieszkańców.',
     'admin.rooms.mail_deactivated_subject' => 'Anulowanie rezerwacji — sala :room została wyłączona',
     'admin.rooms.mail_deactivated_body' => "Cześć :name,\n\nTwoja nadchodząca rezerwacja sali „:room” (:dorm) w dniu :date w godzinach :time została anulowana przez administrację, ponieważ sala została czasowo wyłączona z użytkowania.\n\nPozdrawiamy,\nPortal Mieszkańca DS PK",
+    'admin.rooms.flash_availability_maintenance_upcoming' => 'Status sali „:room” zmieniono na: :status. Uwaga: sala ma :count nadchodzących potwierdzonych rezerwacji, które pozostały aktywne.',
 ];

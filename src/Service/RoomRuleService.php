@@ -92,6 +92,18 @@ final class RoomRuleService
         );
     }
 
+    public function countUpcomingConfirmedForRoom(int $roomId): int
+    {
+        if ($roomId <= 0) {
+            return 0;
+        }
+
+        return $this->reservationRepository->countUpcomingConfirmedByRoom(
+            $roomId,
+            $this->clock->now()->format(DateTimeInterface::ATOM),
+        );
+    }
+
     /**
      * List manageable active common rooms with pagination, filters, and summary stats.
      *
@@ -390,16 +402,21 @@ final class RoomRuleService
                 $startsAt = (new DateTimeImmutable($row['starts_at']))->setTimezone($timezone);
                 $endsAt = (new DateTimeImmutable($row['ends_at']))->setTimezone($timezone);
 
-                $subject = $this->translator->trans('admin.rooms.mail_deactivated_subject', [
-                    'room' => $room->name(),
-                ]);
-                $body = $this->translator->trans('admin.rooms.mail_deactivated_body', [
+                $params = [
                     'name' => $row['user_full_name'],
                     'dorm' => trim($room->dormitoryCode() . ' ' . $room->dormitoryName()),
                     'room' => $room->name(),
                     'date' => $startsAt->format('Y-m-d'),
                     'time' => $startsAt->format('H:i') . '–' . $endsAt->format('H:i'),
-                ]);
+                ];
+
+                $subjectPl = $this->translator->trans('admin.rooms.mail_deactivated_subject', ['room' => $room->name()], 'pl');
+                $subjectEn = $this->translator->trans('admin.rooms.mail_deactivated_subject', ['room' => $room->name()], 'en');
+                $subject = $subjectPl === $subjectEn ? $subjectPl : $subjectPl . ' / ' . $subjectEn;
+
+                $bodyPl = $this->translator->trans('admin.rooms.mail_deactivated_body', $params, 'pl');
+                $bodyEn = $this->translator->trans('admin.rooms.mail_deactivated_body', $params, 'en');
+                $body = $bodyPl . "\n\n---\n\n" . $bodyEn;
 
                 $sent = $this->mailService->send($email, $subject, $body);
                 if (!$sent) {
@@ -557,6 +574,7 @@ final class RoomRuleService
         $this->connection->beginTransaction();
         try {
             $isNew = $ruleId === null;
+            $existing = null;
             if ($ruleId !== null) {
                 $existing = $this->roomRepository->findRuleById($ruleId, forUpdate: true);
                 if ($existing === null) {
@@ -573,6 +591,7 @@ final class RoomRuleService
                 dormitoryInput: $validated['dormitory_id'],
                 categoryInput: $validated['category'],
                 roomIdInput: $validated['room_id'],
+                existingRoomId: $existing?->roomId(),
             );
 
             if ($isNew) {
@@ -1104,10 +1123,12 @@ final class RoomRuleService
         string $dormitoryInput,
         string $categoryInput,
         ?int $roomIdInput,
+        ?int $existingRoomId = null,
     ): array {
         if ($targetType === RoomBookingRule::TARGET_TYPE_ROOM) {
             $room = $roomIdInput !== null ? $this->roomRepository->findById($roomIdInput) : null;
-            if ($room === null || !$room->isActive()) {
+            $isSameExistingRoom = $existingRoomId !== null && $room !== null && $existingRoomId === $room->id();
+            if ($room === null || (!$room->isActive() && !$isSameExistingRoom)) {
                 $msg = $this->translator->trans('admin.rooms.error.invalid_room');
                 throw HttpException::unprocessableEntity(['room_id' => $msg], $msg);
             }

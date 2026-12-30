@@ -42,19 +42,10 @@ $i18nPayload = [
     'actionDelete' => $t('admin.users.action_delete'),
     'roleSelectAriaTpl' => $t('admin.users.role_select_aria'),
     'listCountAriaTpl' => $t('admin.users.list_count_aria'),
-    'colUser' => $t('admin.users.col_user'),
-    'colIdentifier' => $t('admin.users.col_identifier'),
-    'colRole' => $t('admin.users.col_role'),
-    'colDormitory' => $t('admin.users.col_dormitory'),
-    'colStatus' => $t('admin.users.col_status'),
-    'colActions' => $t('admin.users.col_actions'),
-    'loading' => $t('admin.users.loading'),
     'errorNetwork' => $t('admin.users.error_network'),
     'errorUnauthenticated' => $t('admin.users.error_unauthenticated'),
     'paginationSummaryTpl' => $t('admin.users.pagination_summary'),
     'paginationSummaryZero' => $t('admin.users.pagination_summary_zero'),
-    'paginationPrev' => $t('admin.users.pagination_prev'),
-    'paginationNext' => $t('admin.users.pagination_next'),
     'paginationPageTpl' => $t('admin.users.pagination_page'),
     'blockDialogTitle' => $t('admin.users.block_dialog_title'),
     'blockDialogMsgTpl' => $t('admin.users.block_dialog_message'),
@@ -105,16 +96,10 @@ $paginationText = $filteredTotal === 0
             </a>
         </div>
 
-        <nav class="admin-section-tabs" aria-label="<?= htmlspecialchars($t('admin.nav.aria'), ENT_QUOTES, 'UTF-8') ?>">
-            <a href="/admin/users" class="admin-section-tab is-active" aria-current="page">
-                <span class="ikona-mask ikona-user" aria-hidden="true"></span>
-                <span><?= htmlspecialchars($t('admin.nav.users'), ENT_QUOTES, 'UTF-8') ?></span>
-            </a>
-            <a href="/admin/rooms" class="admin-section-tab">
-                <span class="ikona-mask ikona-dorm" aria-hidden="true"></span>
-                <span><?= htmlspecialchars($t('admin.nav.rooms'), ENT_QUOTES, 'UTF-8') ?></span>
-            </a>
-        </nav>
+        <?php
+        $activeAdminSection = 'users';
+        require __DIR__ . '/partials/admin/section-tabs.php';
+        ?>
 
         <section class="admin-hero" aria-labelledby="admin-users-heading">
             <div class="admin-hero-copy">
@@ -136,12 +121,10 @@ $paginationText = $filteredTotal === 0
                     <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.users.stat_all'), ENT_QUOTES, 'UTF-8') ?></dt>
                     <dd class="admin-summary-value" id="admin-stat-total"><?= (int) ($summary['total'] ?? 0) ?></dd>
                 </div>
-                <div class="admin-summary-divider" aria-hidden="true"></div>
                 <div class="admin-summary-stat">
                     <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.users.stat_active'), ENT_QUOTES, 'UTF-8') ?></dt>
                     <dd class="admin-summary-value admin-summary-value--active" id="admin-stat-active"><?= (int) ($summary['active'] ?? 0) ?></dd>
                 </div>
-                <div class="admin-summary-divider" aria-hidden="true"></div>
                 <div class="admin-summary-stat">
                     <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.users.stat_blocked'), ENT_QUOTES, 'UTF-8') ?></dt>
                     <dd class="admin-summary-value admin-summary-value--blocked" id="admin-stat-blocked"><?= (int) ($summary['blocked'] ?? 0) ?></dd>
@@ -361,6 +344,8 @@ $paginationText = $filteredTotal === 0
                                         <?php if ($uCanChangeRole): ?>
                                             <div class="admin-select-wrap admin-select-wrap--compact">
                                                 <select
+                                                    id="admin-user-role-<?= $uId ?>"
+                                                    name="role"
                                                     class="admin-select admin-select--role"
                                                     data-action="change-role"
                                                     data-user-id="<?= $uId ?>"
@@ -408,7 +393,7 @@ $paginationText = $filteredTotal === 0
                                                         data-user-id="<?= $uId ?>"
                                                     >
                                                         <span class="ikona-mask <?= $uBlocked ? 'ikona-unlock' : 'ikona-lock' ?>" aria-hidden="true"></span>
-                                                        <span><?= htmlspecialchars($uBlocked ? $t('admin.users.action_unblock') : $t('admin.users.action_block'), ENT_QUOTES, 'UTF-8') ?></span>
+                                                        <span><?= htmlspecialchars($uBlocked ? $t('admin.users.action_unblock') : $t('admin.users.action_block'), ENT_QUOTES, 'UTF-8') ?><span class="sr-only"> (<?= htmlspecialchars($uName, ENT_QUOTES, 'UTF-8') ?>)</span></span>
                                                     </button>
                                                 <?php endif; ?>
                                                 <?php if ($uCanDelete): ?>
@@ -419,7 +404,7 @@ $paginationText = $filteredTotal === 0
                                                         data-user-id="<?= $uId ?>"
                                                     >
                                                         <span class="ikona-mask ikona-trash" aria-hidden="true"></span>
-                                                        <span><?= htmlspecialchars($t('admin.users.action_delete'), ENT_QUOTES, 'UTF-8') ?></span>
+                                                        <span><?= htmlspecialchars($t('admin.users.action_delete'), ENT_QUOTES, 'UTF-8') ?><span class="sr-only"> (<?= htmlspecialchars($uName, ENT_QUOTES, 'UTF-8') ?>)</span></span>
                                                     </button>
                                                 <?php endif; ?>
                                             <?php endif; ?>

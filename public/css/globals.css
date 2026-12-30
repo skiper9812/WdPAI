@@ -242,7 +242,7 @@ body.light-mode .ikona-ksiezyc {
   color: #ffffff;
 }
 
-.ui-btn--primary:hover {
+.ui-btn--primary:not(:disabled):hover {
   background-color: var(--accent-crimson-hover);
   transform: translateY(-1px);
 }
@@ -253,9 +253,16 @@ body.light-mode .ikona-ksiezyc {
   border-color: var(--border-card);
 }
 
-.ui-btn--secondary:hover {
+.ui-btn--secondary:not(:disabled):hover {
   background-color: var(--bg-action);
   transform: translateY(-1px);
+}
+
+.ui-btn:disabled,
+.ui-btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .ui-btn:focus-visible,

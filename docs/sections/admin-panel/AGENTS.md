@@ -20,7 +20,7 @@ Local rules for the administration panel section (user moderation, common-room a
 - `src/Model/RoomBookingRule.php`
 - `src/Service/AdminUserService.php`, `src/Service/RoomRuleService.php`
 - `src/controllers/AdminController.php`, `src/controllers/ApiAdminController.php`, `src/controllers/AdminRoomController.php`
-- `public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`
+- `public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`, `public/views/partials/admin/*.php`
 - `public/css/admin.css`
 - `public/scripts/admin-users.js`, `public/scripts/admin-rooms.js`
 
@@ -34,4 +34,4 @@ Local rules for the administration panel section (user moderation, common-room a
 3. **Never expose `password_hash` or auth tokens:** User listing/moderation DTOs MUST omit `password_hash`, verification/reset/magic token hashes, and internal secrets (Security Bingo `C5`).
 4. **Safe room photo uploads (`ADM-02.2`):** Always delegate file validation, random naming, storage under `/uploads/rooms/`, and old-file cleanup to `UploadService` (`INFRA-07.1`). If the DB update fails, delete the newly written file; if the DB update succeeds, delete the replaced `/uploads/rooms/*` file (never delete static seed images in `/img/*`).
 5. **Safe room deactivation (`ADM-02.3`):** Never hard-delete rooms referenced by `reservations` (`ON DELETE RESTRICT`). Toggle `common_rooms.is_active = FALSE` inside a transaction with explicit handling of upcoming confirmed bookings (and optional resident notification once `NOTIF-01.1` exists).
-6. **Audit trail:** Log moderation actions (`user_blocked`, `user_unblocked`, `user_deleted`, `role_changed`) via `AuditLogRepository` once `AUTH-05.1` lands.
+6. **Audit trail:** Log moderation actions (`admin_user_blocked`, `admin_user_unblocked`, `admin_user_role_changed`, `admin_user_deleted`) via `AuditLogRepository`.

@@ -85,6 +85,23 @@ final class AdminRoomController extends AppController
         }
 
         $statusLabel = $this->trans('admin.rooms.status_' . $updated->availabilityStatus());
+        if ($updated->availabilityStatus() === CommonRoom::STATUS_MAINTENANCE) {
+            $upcomingCount = $this->roomRuleService->countUpcomingConfirmedForRoom($updated->id());
+            if ($upcomingCount > 0) {
+                $this->setFlash(
+                    'warning',
+                    $this->trans('admin.rooms.flash_availability_maintenance_upcoming', [
+                        'room' => $updated->name(),
+                        'status' => $statusLabel,
+                        'count' => $upcomingCount,
+                    ]),
+                    channel: 'admin_rooms',
+                );
+
+                $this->redirect($this->buildReturnPath($filters, 'room-' . $updated->id()), 303);
+            }
+        }
+
         $this->setFlash(
             'success',
             $this->trans('admin.rooms.flash_availability_updated', [
