@@ -96,6 +96,9 @@ Configurable per-room or per-category booking limits and cross-dormitory restric
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Maintained by `trg_room_booking_rules_set_updated_at` |
 
+- **Check constraints:** `chk_room_booking_rules_scope` (`NOT (room_id IS NOT NULL AND category IS NOT NULL)`), `category` allowlist, and `rule_key` allowlist (`6` rule keys).
+- **Unique indexes:** `uq_room_booking_rules_room_key` on `(room_id, rule_key) WHERE room_id IS NOT NULL`; `uq_room_booking_rules_cat_dorm_key` on `(COALESCE(dormitory_id, 0), category, rule_key) WHERE room_id IS NULL AND category IS NOT NULL`.
+
 ### `reservations` & `v_active_reservations` (`0008_init_reservations.sql`)
 Time-slot bookings with `btree_gist` exclusion constraint `excl_reservations_no_overlap` preventing overlapping `'confirmed'` bookings per `room_id`.
 
