@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Auth\Authorization;
+use App\Model\User;
 use App\Service\AuthService;
+use App\Service\ProfileService;
 use App\Service\Translator;
 
 final class ProfileController extends AppController
 {
     public function __construct(
         private readonly AuthService $authService,
+        private readonly ProfileService $profileService,
         Translator $translator,
         ?Authorization $authorization = null,
     ) {
@@ -24,8 +27,55 @@ final class ProfileController extends AppController
         $this->authorize(Authorization::ACTION_PROFILE_MANAGE, ['userId' => $caller->userId]);
         $user = $this->syncAuthenticatedUser($this->authService);
 
+        $this->renderProfileView($user, $this->pullFlash('profile'));
+    }
+
+    public function changePassword(): void
+    {
+        $caller = $this->requireCaller();
+        $this->authorize(Authorization::ACTION_PROFILE_MANAGE, ['userId' => $caller->userId]);
+        $this->requireFormCsrf();
+        $user = $this->syncAuthenticatedUser($this->authService);
+
+        $currentPassword = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
+        $newPassword = is_string($_POST['new_password'] ?? null) ? $_POST['new_password'] : '';
+        $newPasswordConfirm = is_string($_POST['new_password_confirm'] ?? null) ? $_POST['new_password_confirm'] : '';
+
+        $result = $this->profileService->changePassword(
+            caller: $caller,
+            currentPassword: $currentPassword,
+            newPassword: $newPassword,
+            newPasswordConfirm: $newPasswordConfirm,
+            ipAddress: $this->clientIpAddress(),
+            userAgent: $this->clientUserAgent(),
+        );
+
+        if ($result['status'] === 'success') {
+            $this->setFlash('success', $this->trans('profile.security.success_flash'), channel: 'profile');
+            $this->redirect('/profile-settings', 303);
+        }
+
+        http_response_code(422);
+        $errorMessage = $this->trans($result['errorKey'] ?? 'error.validation_failed', $result['errorParams']);
+        $this->renderProfileView(
+            user: $user,
+            flash: null,
+            passwordError: $errorMessage,
+            passwordInvalidFields: $result['invalidFields'],
+        );
+    }
+
+    /**
+     * @param array{type: string, message: string, title?: string}|null $flash
+     * @param list<string> $passwordInvalidFields
+     */
+    private function renderProfileView(
+        User $user,
+        ?array $flash = null,
+        ?string $passwordError = null,
+        array $passwordInvalidFields = [],
+    ): void {
         $viewUser = $this->normalizeUserViewContext($user->toSessionArray());
-        $flash = $this->pullFlash('profile');
 
         $this->render('profile-settings', [
             'pageTitle' => $this->trans('profile.page_title'),
@@ -45,6 +95,8 @@ final class ProfileController extends AppController
                 'is_email_verified' => $user->isEmailVerified(),
             ],
             'flash' => $flash,
+            'passwordError' => $passwordError,
+            'passwordInvalidFields' => $passwordInvalidFields,
         ]);
     }
 }

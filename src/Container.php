@@ -22,6 +22,7 @@ use App\Repository\UserRepository;
 use App\Service\AuthService;
 use App\Service\CronJobRunner;
 use App\Service\MailService;
+use App\Service\ProfileService;
 use App\Service\RateLimiter;
 use App\Service\ReservationCronService;
 use App\Service\ReservationService;
@@ -104,6 +105,20 @@ final class Container
         );
 
         $container->singleton(
+            ProfileService::class,
+            static fn (self $c): ProfileService => new ProfileService(
+                $c->get(PDO::class),
+                $c->get(UserRepository::class),
+                $c->get(AuthService::class),
+                $c->get(Authorization::class),
+                $c->get(MailService::class),
+                $c->get(Translator::class),
+                $c->get(AuditLogRepository::class),
+                $c->get(CampusClock::class),
+            ),
+        );
+
+        $container->singleton(
             Authorization::class,
             static fn (): Authorization => new Authorization(),
         );
@@ -171,6 +186,7 @@ final class Container
             ProfileController::class,
             static fn (self $c): ProfileController => new ProfileController(
                 $c->get(AuthService::class),
+                $c->get(ProfileService::class),
                 $c->get(Translator::class),
                 $c->get(Authorization::class),
             ),
