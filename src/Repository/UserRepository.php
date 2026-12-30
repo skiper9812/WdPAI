@@ -46,6 +46,41 @@ final class UserRepository extends Repository
     }
 
     /**
+     * Fetch the minimal credential projection by primary key for authenticated
+     * password re-verification (e.g., password change or account self-deletion).
+     */
+    public function findForAuthenticationById(int $id): ?User
+    {
+        $statement = $this->connection->prepare(
+            'SELECT
+                users.id,
+                users.dormitory_id,
+                users.identifier,
+                users.email,
+                users.password_hash,
+                users.full_name,
+                users.room_number,
+                users.role,
+                users.is_blocked,
+                users.email_verified_at,
+                users.session_version,
+                dormitories.code AS dormitory_code,
+                dormitories.name AS dormitory_name,
+                dormitories.campus AS dormitory_campus
+             FROM users
+             INNER JOIN dormitories ON dormitories.id = users.dormitory_id
+             WHERE users.id = :id
+             LIMIT 1',
+        );
+        $statement->bindValue(':id', $id, PDO::PARAM_INT);
+        $statement->execute();
+
+        $row = $statement->fetch();
+
+        return $row === false ? null : $this->mapUser($row, includePasswordHash: true);
+    }
+
+    /**
      * Fetch the minimal active session principal for per-request revalidation.
      * Strictly omits password_hash and unrelated profile/audit columns (Security Bingo C5).
      */
@@ -199,6 +234,34 @@ final class UserRepository extends Repository
         $statement->execute();
 
         return $statement->rowCount() > 0;
+    }
+
+    /**
+     * Update an active user's password hash, clear any pending reset/magic tokens,
+     * and increment session_version so all other sessions are immediately invalidated.
+     */
+    public function updatePasswordAndBumpSessionVersion(int $id, string $passwordHash): ?int
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE users
+             SET password_hash = :password_hash,
+                 password_reset_token_hash = NULL,
+                 password_reset_expires_at = NULL,
+                 magic_login_token_hash = NULL,
+                 magic_login_expires_at = NULL,
+                 session_version = session_version + 1
+             WHERE id = :id
+               AND is_blocked = FALSE
+               AND email_verified_at IS NOT NULL
+             RETURNING session_version',
+        );
+        $statement->bindValue(':password_hash', $passwordHash, PDO::PARAM_STR);
+        $statement->bindValue(':id', $id, PDO::PARAM_INT);
+        $statement->execute();
+
+        $version = $statement->fetchColumn();
+
+        return $version === false ? null : (int) $version;
     }
 
     /**

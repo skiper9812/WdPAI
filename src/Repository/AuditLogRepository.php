@@ -26,6 +26,8 @@ final class AuditLogRepository extends Repository
     public const EVENT_PASSWORD_RESET_COMPLETED = 'password_reset_completed';
     public const EVENT_MAGIC_LOGIN_REQUESTED = 'magic_login_requested';
     public const EVENT_MAGIC_LOGIN_COMPLETED = 'magic_login_completed';
+    public const EVENT_PASSWORD_CHANGED = 'password_changed';
+    public const EVENT_ACCOUNT_SELF_DELETED = 'account_self_deleted';
     public const EVENT_ADMIN_USER_BLOCKED = 'admin_user_blocked';
     public const EVENT_ADMIN_USER_UNBLOCKED = 'admin_user_unblocked';
     public const EVENT_ADMIN_USER_ROLE_CHANGED = 'admin_user_role_changed';
@@ -44,6 +46,8 @@ final class AuditLogRepository extends Repository
         self::EVENT_PASSWORD_RESET_COMPLETED,
         self::EVENT_MAGIC_LOGIN_REQUESTED,
         self::EVENT_MAGIC_LOGIN_COMPLETED,
+        self::EVENT_PASSWORD_CHANGED,
+        self::EVENT_ACCOUNT_SELF_DELETED,
         self::EVENT_ADMIN_USER_BLOCKED,
         self::EVENT_ADMIN_USER_UNBLOCKED,
         self::EVENT_ADMIN_USER_ROLE_CHANGED,

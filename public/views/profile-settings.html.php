@@ -36,6 +36,8 @@ $emailDisplay = is_string($rawEmail) && trim($rawEmail) !== '' ? trim($rawEmail)
 $isEmailVerified = (bool) ($profileData['is_email_verified'] ?? false);
 
 $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8');
+$hasPasswordError = isset($passwordError) && is_string($passwordError) && $passwordError !== '';
+$passwordInvalidMap = array_flip(is_array($passwordInvalidFields ?? null) ? $passwordInvalidFields : []);
 ?>
 <?php require __DIR__ . '/partials/navigation.php'; ?>
 
@@ -211,15 +213,19 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                         method="post"
                         action="/profile-settings/password"
                         novalidate
-                        data-preview-only="1"
                         data-msg-missing="<?= htmlspecialchars($t('profile.security.err_missing'), ENT_QUOTES, 'UTF-8') ?>"
                         data-msg-policy="<?= htmlspecialchars($t('profile.security.err_policy'), ENT_QUOTES, 'UTF-8') ?>"
                         data-msg-mismatch="<?= htmlspecialchars($t('profile.security.err_mismatch'), ENT_QUOTES, 'UTF-8') ?>"
-                        data-msg-preview="<?= htmlspecialchars($t('profile.security.preview_notice'), ENT_QUOTES, 'UTF-8') ?>"
                     >
                         <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
 
-                        <div id="profile-password-feedback" class="profile-feedback" role="status" aria-live="polite" hidden></div>
+                        <div
+                            id="profile-password-feedback"
+                            class="profile-feedback<?= $hasPasswordError ? ' profile-feedback--error' : '' ?>"
+                            role="<?= $hasPasswordError ? 'alert' : 'status' ?>"
+                            aria-live="polite"
+                            <?= $hasPasswordError ? '' : 'hidden' ?>
+                        ><?= $hasPasswordError ? htmlspecialchars($passwordError, ENT_QUOTES, 'UTF-8') : '' ?></div>
 
                         <div class="profile-field profile-field--narrow">
                             <label for="current_password" class="profile-field-label"><?= htmlspecialchars($t('profile.security.current_password'), ENT_QUOTES, 'UTF-8') ?></label>
@@ -228,11 +234,12 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                                     id="current_password"
                                     name="current_password"
                                     type="password"
-                                    class="profile-input profile-input--password"
+                                    class="profile-input profile-input--password<?= isset($passwordInvalidMap['current_password']) ? ' is-invalid' : '' ?>"
                                     placeholder="<?= htmlspecialchars($t('profile.security.current_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                                     autocomplete="current-password"
                                     maxlength="128"
                                     required
+                                    <?php if (isset($passwordInvalidMap['current_password'])): ?>aria-invalid="true" aria-describedby="profile-password-feedback"<?php endif; ?>
                                 />
                                 <button
                                     type="button"
@@ -256,12 +263,13 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                                         id="new_password"
                                         name="new_password"
                                         type="password"
-                                        class="profile-input profile-input--password"
+                                        class="profile-input profile-input--password<?= isset($passwordInvalidMap['new_password']) ? ' is-invalid' : '' ?>"
                                         placeholder="<?= htmlspecialchars($t('profile.security.new_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                                         autocomplete="new-password"
                                         minlength="8"
                                         maxlength="128"
-                                        aria-describedby="profile-password-policy"
+                                        aria-describedby="profile-password-policy<?= isset($passwordInvalidMap['new_password']) ? ' profile-password-feedback' : '' ?>"
+                                        <?php if (isset($passwordInvalidMap['new_password'])): ?>aria-invalid="true"<?php endif; ?>
                                         required
                                     />
                                     <button
@@ -285,12 +293,13 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                                         id="new_password_confirm"
                                         name="new_password_confirm"
                                         type="password"
-                                        class="profile-input profile-input--password"
+                                        class="profile-input profile-input--password<?= isset($passwordInvalidMap['new_password_confirm']) ? ' is-invalid' : '' ?>"
                                         placeholder="<?= htmlspecialchars($t('profile.security.confirm_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                                         autocomplete="new-password"
                                         minlength="8"
                                         maxlength="128"
                                         required
+                                        <?php if (isset($passwordInvalidMap['new_password_confirm'])): ?>aria-invalid="true" aria-describedby="profile-password-feedback"<?php endif; ?>
                                     />
                                     <button
                                         type="button"

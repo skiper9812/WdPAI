@@ -23,7 +23,7 @@ Provides an authenticated self-service settings workspace at `/profile-settings`
 - `Authorization::ACTION_PROFILE_MANAGE = 'profile.manage'` *(Exists, `PROF-01.1`)*: `allow-if-owner` for all 4 active roles strictly scoped to `['userId' => $caller->userId]` in `src/Auth/Authorization.php` and synced in `docs/sections/auth-rbac/permissions.md`.
 - Routes (`Routing::ACCESS_AUTHENTICATED`, default-on CSRF for `POST`):
   - `GET /profile-settings` -> `ProfileController::index` *(Exists, `PROF-01.1`)*
-  - `POST /profile-settings/password` -> `ProfileController::changePassword` *(Planned — `PROF-02.1`; not yet registered in `public/index.php`)*
+  - `POST /profile-settings/password` -> `ProfileController::changePassword` *(Exists, `PROF-02.1`)*
   - `POST /profile-settings/delete` -> `ProfileController::deleteAccount` *(Planned — `PROF-02.2`; not yet registered in `public/index.php`)*
 
 ### Password Modification (`PROF-02.1`)
