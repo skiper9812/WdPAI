@@ -688,6 +688,12 @@ return [
     'profile.danger.confirm_checkbox' => 'I understand the consequences and confirm the permanent deletion of my account.',
     'profile.danger.submit' => 'Delete account',
     'profile.danger.err_password' => 'Enter your current password to confirm account deletion.',
+    'profile.danger.err_invalid_input' => 'The submitted password field contains invalid characters.',
+    'profile.danger.err_current_wrong' => 'Your current password is incorrect.',
     'profile.danger.err_confirm' => 'Check the confirmation box before deleting your account.',
-    'profile.danger.preview_notice' => 'Confirmation validated. Server-side account self-deletion will be enabled in step PROF-02.2.',
+    'profile.danger.err_last_admin' => 'The last active administrator account in the system cannot be deleted.',
+    'profile.danger.success_flash' => 'Your account has been permanently deleted and your active session has ended.',
+    'profile.danger.mail_subject' => 'PK Resident Portal — Account deletion confirmation',
+    'profile.danger.mail_text' => "Hello :name,\n\nYour PK Dormitory Resident Portal account has been permanently deleted (:time).\nAll active sessions have been terminated and your reservations have been removed.\nIf you did not delete this account, contact dormitory administration immediately (akademiki@pk.edu.pl).\n",
+    'profile.danger.mail_html' => '<p>Hello <strong>:name</strong>,</p><p>Your PK Dormitory Resident Portal account has been permanently deleted (:time).</p><p>All active sessions have been terminated and your reservations have been removed.</p><p>If you did not delete this account, contact dormitory administration immediately (akademiki@pk.edu.pl).</p>',
 ];

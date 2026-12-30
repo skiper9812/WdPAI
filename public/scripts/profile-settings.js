@@ -142,7 +142,6 @@
         const msgMissing = form.dataset.msgMissing || '';
         const msgPolicy = form.dataset.msgPolicy || '';
         const msgMismatch = form.dataset.msgMismatch || '';
-        const msgPreview = form.dataset.msgPreview || '';
 
         function updateLiveHint() {
             if (!liveHint || !newInput || !confirmInput) {
@@ -221,12 +220,6 @@
                 if (firstInvalid) {
                     firstInvalid.focus();
                 }
-                return;
-            }
-
-            if (form.dataset.previewOnly === '1') {
-                event.preventDefault();
-                setFeedback(feedback, msgPreview, 'info');
             }
         });
     }
@@ -243,7 +236,6 @@
 
         const msgPassword = form.dataset.msgPassword || '';
         const msgConfirm = form.dataset.msgConfirm || '';
-        const msgPreview = form.dataset.msgPreview || '';
 
         if (passwordInput) {
             passwordInput.addEventListener('input', function () {
@@ -281,12 +273,6 @@
                 if (confirmCheckbox) {
                     confirmCheckbox.focus();
                 }
-                return;
-            }
-
-            if (form.dataset.previewOnly === '1') {
-                event.preventDefault();
-                setFeedback(feedback, msgPreview, 'info');
             }
         });
     }

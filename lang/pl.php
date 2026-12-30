@@ -688,6 +688,12 @@ return [
     'profile.danger.confirm_checkbox' => 'Rozumiem konsekwencje i potwierdzam trwałe usunięcie mojego konta.',
     'profile.danger.submit' => 'Usuń konto',
     'profile.danger.err_password' => 'Podaj obecne hasło, aby potwierdzić usunięcie konta.',
+    'profile.danger.err_invalid_input' => 'Przesłane pole hasła zawiera niedozwolone znaki.',
+    'profile.danger.err_current_wrong' => 'Obecne hasło jest nieprawidłowe.',
     'profile.danger.err_confirm' => 'Zaznacz pole potwierdzenia przed usunięciem konta.',
-    'profile.danger.preview_notice' => 'Potwierdzenie gotowe. Bezpieczne usunięcie konta po stronie serwera zostanie uruchomione w kroku PROF-02.2.',
+    'profile.danger.err_last_admin' => 'Nie można usunąć ostatniego aktywnego konta administratora w systemie.',
+    'profile.danger.success_flash' => 'Twoje konto zostało trwale usunięte, a aktywna sesja została zakończona.',
+    'profile.danger.mail_subject' => 'Portal Mieszkańca PK — Potwierdzenie usunięcia konta',
+    'profile.danger.mail_text' => "Cześć :name,\n\nTwoje konto w Portalu Mieszkańca Domów Studenckich PK zostało trwale usunięte (:time).\nWszystkie aktywne sesje zostały zakończone, a Twoje rezerwacje zostały usunięte.\nJeśli to nie Ty usunąłeś konto, skontaktuj się niezwłocznie z administracją (akademiki@pk.edu.pl).\n",
+    'profile.danger.mail_html' => '<p>Cześć <strong>:name</strong>,</p><p>Twoje konto w Portalu Mieszkańca Domów Studenckich PK zostało trwale usunięte (:time).</p><p>Wszystkie aktywne sesje zostały zakończone, a Twoje rezerwacje zostały usunięte.</p><p>Jeśli to nie Ty usunąłeś konto, skontaktuj się niezwłocznie z administracją (akademiki@pk.edu.pl).</p>',
 ];
