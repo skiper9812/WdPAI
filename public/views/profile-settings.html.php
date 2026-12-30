@@ -12,15 +12,18 @@ $statusBadge = trim((string) ($profileData['status_badge'] ?? $user['status_badg
 $dormLabel = trim((string) ($profileData['dormitory_label'] ?? $user['dormitory_label'] ?? ''));
 $roomLabel = trim((string) ($profileData['room_label'] ?? $user['room_label'] ?? ''));
 
-$dormAndRoom = trim((string) ($profileData['location_label'] ?? $user['location_label'] ?? ''));
-if ($dormAndRoom === '') {
-    if ($dormLabel !== '' && $roomLabel !== '') {
-        $dormAndRoom = $dormLabel . ' • ' . $roomLabel;
-    } elseif ($dormLabel !== '') {
-        $dormAndRoom = $dormLabel . ' • ' . $t('profile.overview.no_room');
-    } else {
-        $dormAndRoom = $t('profile.overview.no_room');
-    }
+if ($dormLabel !== '' && $roomLabel !== '') {
+    $dormAndRoom = $dormLabel . ' • ' . $roomLabel;
+    $identityMeta = $dormAndRoom;
+} elseif ($dormLabel !== '') {
+    $dormAndRoom = $dormLabel . ' • ' . $t('profile.overview.no_room');
+    $identityMeta = $dormLabel;
+} elseif ($roomLabel !== '') {
+    $dormAndRoom = $roomLabel;
+    $identityMeta = $roomLabel;
+} else {
+    $dormAndRoom = $t('profile.overview.no_room');
+    $identityMeta = '';
 }
 
 $identifier = trim((string) ($profileData['identifier'] ?? $user['identifier'] ?? ''));
@@ -68,7 +71,9 @@ $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8'
                     <span class="profile-identity-badge"><?= htmlspecialchars($statusBadge, ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
                 <div class="profile-identity-name"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
-                <div class="profile-identity-meta"><?= htmlspecialchars($dormAndRoom, ENT_QUOTES, 'UTF-8') ?></div>
+                <?php if ($identityMeta !== ''): ?>
+                    <div class="profile-identity-meta"><?= htmlspecialchars($identityMeta, ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
             </div>
         </section>
 
