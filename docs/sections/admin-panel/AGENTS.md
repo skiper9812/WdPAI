@@ -20,7 +20,7 @@ Local rules for the administration panel section (user moderation, common-room a
 - `src/Model/RoomBookingRule.php`
 - `src/Service/AdminUserService.php`, `src/Service/RoomRuleService.php`
 - `src/controllers/AdminController.php`, `src/controllers/ApiAdminController.php`, `src/controllers/AdminRoomController.php`
-- `public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`
+- `public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`, `public/views/partials/admin/*.php`
 - `public/css/admin.css`
 - `public/scripts/admin-users.js`, `public/scripts/admin-rooms.js`
 

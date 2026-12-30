@@ -42,7 +42,7 @@ Projekt realizowany indywidualnie (solo developer):
   - Ochrona przed podwójną rezerwacją na poziomie transakcji (`SELECT ... FOR UPDATE`) oraz ograniczenia PostgreSQL `EXCLUDE USING gist` (`excl_reservations_no_overlap`).
   - Widok pracowniczy (`scope=dorm`) dla ról `porter`, `administration` i `admin`.
 - **Dwujęzyczny interfejs (`PL` / `EN`) i tryb ciemny/jasny (`INFRA-05`, `UI-01`–`UI-04`):**
-  - Centralny katalog tłumaczeń (`lang/pl.php`, `lang/en.php` — 912 kluczy w parytecie 1:1) obejmujący widoki, komunikaty walidacji, e-maile i błędy API, przełączany przez `POST /locale`.
+  - Centralny katalog tłumaczeń (`lang/pl.php`, `lang/en.php` — 913 kluczy w parytecie 1:1) obejmujący widoki, komunikaty walidacji, e-maile i błędy API, przełączany przez `POST /locale`.
   - Tryb ciemny i jasny oparty o `public/css/tokens.css`, `<html data-theme>`, `localStorage`, `prefers-color-scheme` oraz skrypt anty-FOUC (`theme-init.js`) ładowany przed CSS.
   - Stylowane strony błędów `403` / `404` oraz reużywalne partiale stanów (`flash`, `state-loading`, `state-empty`, `state-error`).
 - **Panel administracyjny (`ADM-01`–`ADM-02`):**
