@@ -120,6 +120,7 @@ a {
 .ikona-user-plus { width: 15px; height: 15px; -webkit-mask-image: var(--mask-user-plus); mask-image: var(--mask-user-plus); }
 .ikona-id { width: 17px; height: 17px; -webkit-mask-image: var(--mask-id); mask-image: var(--mask-id); }
 .ikona-lock { width: 14px; height: 18px; -webkit-mask-image: var(--mask-lock); mask-image: var(--mask-lock); }
+.ikona-unlock { width: 16px; height: 16px; -webkit-mask-image: var(--mask-unlock); mask-image: var(--mask-unlock); }
 .ikona-eye { width: 19px; height: 13px; -webkit-mask-image: var(--mask-eye); mask-image: var(--mask-eye); }
 .ikona-eye-off,
 [aria-pressed="true"] > .ikona-eye { width: 19px; height: 15px; -webkit-mask-image: var(--mask-eye-off); mask-image: var(--mask-eye-off); }
