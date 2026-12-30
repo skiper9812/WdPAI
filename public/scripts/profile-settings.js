@@ -3,11 +3,36 @@
  * - Loaded with `defer` via layout.html.php ($scripts)
  * - Wires password visibility toggles across Security & Danger Zone forms
  * - Highlights active sidebar anchor link
- * - Validates password policy (8-128 chars, letter + digit, confirmation match)
+ * - Validates password policy (min 8 Unicode chars, max 128 UTF-8 bytes, letter + digit, match)
  *   and delete-account confirmation checkbox without hardcoded UI strings
+ * - Prevents double submission during Argon2id verification (`disabled` + `aria-busy`)
+ * - Moves focus to the first server-flagged invalid control or error alert on reload
  */
 (function () {
     'use strict';
+
+    const utf8Encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
+
+    function utf8ByteLength(value) {
+        if (utf8Encoder) {
+            return utf8Encoder.encode(value).length;
+        }
+
+        let bytes = 0;
+        for (const char of value) {
+            const codePoint = char.codePointAt(0);
+            if (codePoint <= 0x7f) {
+                bytes += 1;
+            } else if (codePoint <= 0x7ff) {
+                bytes += 2;
+            } else if (codePoint <= 0xffff) {
+                bytes += 3;
+            } else {
+                bytes += 4;
+            }
+        }
+        return bytes;
+    }
 
     function setFeedback(el, message, variant) {
         if (!el) {
@@ -18,12 +43,23 @@
             el.hidden = true;
             el.textContent = '';
             el.classList.remove('profile-feedback--error', 'profile-feedback--info');
+            el.setAttribute('role', 'status');
+            el.setAttribute('aria-live', 'polite');
             return;
         }
 
+        const isInfo = variant === 'info';
         el.classList.remove('profile-feedback--error', 'profile-feedback--info');
-        el.classList.add(variant === 'info' ? 'profile-feedback--info' : 'profile-feedback--error');
-        el.setAttribute('role', variant === 'info' ? 'status' : 'alert');
+        el.classList.add(isInfo ? 'profile-feedback--info' : 'profile-feedback--error');
+
+        if (isInfo) {
+            el.setAttribute('role', 'status');
+            el.setAttribute('aria-live', 'polite');
+        } else {
+            el.setAttribute('role', 'alert');
+            el.removeAttribute('aria-live');
+        }
+
         el.textContent = message;
         el.hidden = false;
     }
@@ -60,6 +96,32 @@
         }
     }
 
+    function lockFormSubmission(form) {
+        form.dataset.submitting = 'true';
+        form.setAttribute('aria-busy', 'true');
+
+        const submitButton = form.querySelector('button[type="submit"]');
+        if (submitButton) {
+            submitButton.disabled = true;
+            submitButton.setAttribute('aria-busy', 'true');
+        }
+    }
+
+    function resetFormSubmission(form) {
+        if (!form) {
+            return;
+        }
+
+        delete form.dataset.submitting;
+        form.removeAttribute('aria-busy');
+
+        const submitButton = form.querySelector('button[type="submit"]');
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.removeAttribute('aria-busy');
+        }
+    }
+
     function initPasswordToggles() {
         const toggleButtons = document.querySelectorAll('[data-password-toggle]');
         toggleButtons.forEach(function (button) {
@@ -85,7 +147,7 @@
     function initSidebarActiveState() {
         const links = Array.from(document.querySelectorAll('.profile-side-link[data-profile-nav]'));
         if (links.length === 0) {
-            return;
+            return function () {};
         }
 
         function setActiveById(targetId) {
@@ -117,20 +179,23 @@
                 }
             });
         });
+
+        return setActiveById;
     }
 
     function meetsPasswordPolicy(value) {
-        if (value.length < 8 || value.length > 128) {
+        const charCount = Array.from(value).length;
+        if (charCount < 8 || utf8ByteLength(value) > 128) {
             return false;
         }
 
-        return /[A-Za-z\p{L}]/u.test(value) && /\d/.test(value);
+        return /\p{L}/u.test(value) && /[0-9]/.test(value);
     }
 
     function initPasswordForm() {
         const form = document.getElementById('profile-password-form');
         if (!form) {
-            return;
+            return null;
         }
 
         const currentInput = document.getElementById('current_password');
@@ -179,6 +244,11 @@
         });
 
         form.addEventListener('submit', function (event) {
+            if (form.dataset.submitting === 'true') {
+                event.preventDefault();
+                return;
+            }
+
             const currentVal = currentInput ? currentInput.value : '';
             const nextVal = newInput ? newInput.value : '';
             const confirmVal = confirmInput ? confirmInput.value : '';
@@ -220,14 +290,19 @@
                 if (firstInvalid) {
                     firstInvalid.focus();
                 }
+                return;
             }
+
+            lockFormSubmission(form);
         });
+
+        return form;
     }
 
     function initDeleteForm() {
         const form = document.getElementById('profile-delete-form');
         if (!form) {
-            return;
+            return null;
         }
 
         const passwordInput = document.getElementById('delete_current_password');
@@ -252,6 +327,11 @@
         }
 
         form.addEventListener('submit', function (event) {
+            if (form.dataset.submitting === 'true') {
+                event.preventDefault();
+                return;
+            }
+
             const hasPassword = Boolean(passwordInput && passwordInput.value !== '');
             const isConfirmed = Boolean(confirmCheckbox && confirmCheckbox.checked);
 
@@ -273,15 +353,60 @@
                 if (confirmCheckbox) {
                     confirmCheckbox.focus();
                 }
+                return;
             }
+
+            lockFormSubmission(form);
         });
+
+        return form;
+    }
+
+    function initServerErrorFocus(setActiveSection) {
+        const targets = [
+            {
+                sectionId: 'security',
+                form: document.getElementById('profile-password-form'),
+                feedback: document.getElementById('profile-password-feedback'),
+            },
+            {
+                sectionId: 'danger-zone',
+                form: document.getElementById('profile-delete-form'),
+                feedback: document.getElementById('profile-delete-feedback'),
+            },
+        ];
+
+        for (const target of targets) {
+            if (!target.form || !target.feedback || target.feedback.hidden) {
+                continue;
+            }
+
+            if (typeof setActiveSection === 'function') {
+                setActiveSection(target.sectionId);
+            }
+
+            const firstInvalid = target.form.querySelector('[aria-invalid="true"]');
+            if (firstInvalid && typeof firstInvalid.focus === 'function') {
+                firstInvalid.focus();
+            } else if (typeof target.feedback.focus === 'function') {
+                target.feedback.focus();
+            }
+
+            break;
+        }
     }
 
     function init() {
         initPasswordToggles();
-        initSidebarActiveState();
-        initPasswordForm();
-        initDeleteForm();
+        const setActiveSection = initSidebarActiveState();
+        const passwordForm = initPasswordForm();
+        const deleteForm = initDeleteForm();
+        initServerErrorFocus(setActiveSection);
+
+        window.addEventListener('pageshow', function () {
+            resetFormSubmission(passwordForm);
+            resetFormSubmission(deleteForm);
+        });
     }
 
     if (document.readyState === 'loading') {

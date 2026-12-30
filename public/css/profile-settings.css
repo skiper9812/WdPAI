@@ -866,6 +866,13 @@ body.light-mode .profile-btn-danger:hover {
   color: #ffffff;
 }
 
+.profile-btn-primary:disabled,
+.profile-btn-danger:disabled {
+  opacity: 0.65;
+  cursor: wait;
+  transform: none;
+}
+
 /* Focus rings for keyboard navigation */
 .profile-breadcrumb-home:focus-visible,
 .profile-back-link:focus-visible,
@@ -874,7 +881,8 @@ body.light-mode .profile-btn-danger:hover {
 .profile-input:focus-visible,
 .profile-eye-btn:focus-visible,
 .profile-btn-primary:focus-visible,
-.profile-btn-danger:focus-visible {
+.profile-btn-danger:focus-visible,
+.profile-feedback:focus-visible {
   outline: 2px solid #4a90e2;
   outline-offset: 2px;
 }

@@ -225,8 +225,8 @@ $deleteInvalidMap = array_flip(is_array($deleteInvalidFields ?? null) ? $deleteI
                             id="profile-password-feedback"
                             class="profile-feedback<?= $hasPasswordError ? ' profile-feedback--error' : '' ?>"
                             role="<?= $hasPasswordError ? 'alert' : 'status' ?>"
-                            aria-live="polite"
-                            <?= $hasPasswordError ? '' : 'hidden' ?>
+                            <?= $hasPasswordError ? '' : 'aria-live="polite" hidden' ?>
+                            tabindex="-1"
                         ><?= $hasPasswordError ? htmlspecialchars($passwordError, ENT_QUOTES, 'UTF-8') : '' ?></div>
 
                         <div class="profile-field profile-field--narrow">
@@ -410,8 +410,8 @@ $deleteInvalidMap = array_flip(is_array($deleteInvalidFields ?? null) ? $deleteI
                             id="profile-delete-feedback"
                             class="profile-feedback<?= $hasDeleteError ? ' profile-feedback--error' : '' ?>"
                             role="<?= $hasDeleteError ? 'alert' : 'status' ?>"
-                            aria-live="polite"
-                            <?= $hasDeleteError ? '' : 'hidden' ?>
+                            <?= $hasDeleteError ? '' : 'aria-live="polite" hidden' ?>
+                            tabindex="-1"
                         ><?= $hasDeleteError ? htmlspecialchars($deleteError, ENT_QUOTES, 'UTF-8') : '' ?></div>
 
                         <div class="profile-field profile-field--narrow">
