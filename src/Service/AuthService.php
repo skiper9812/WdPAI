@@ -27,13 +27,13 @@ final class AuthService
     public const SESSION_ACCOUNT_BLOCKED = 'account_blocked';
 
     public const MAX_IDENTIFIER_LENGTH = 64;
+    public const MIN_PASSWORD_LENGTH = 8;
     public const MAX_PASSWORD_LENGTH = 128;
 
     private const MAX_FULL_NAME_LENGTH = 120;
     private const MIN_FULL_NAME_LENGTH = 2;
     private const MAX_EMAIL_LENGTH = 255;
     private const MIN_IDENTIFIER_LENGTH = 3;
-    private const MIN_PASSWORD_LENGTH = 8;
     private const VERIFICATION_TTL_HOURS = 24;
     private const PASSWORD_RESET_TTL_MINUTES = 60;
     private const MAGIC_LOGIN_TTL_MINUTES = 15;
@@ -486,17 +486,12 @@ final class AuthService
             return RegistrationResult::validationFailed('auth.register.error.invalid_dormitory', ['dormitory_id']);
         }
 
-        $passwordLength = mb_strlen($password, 'UTF-8');
-        if ($passwordLength < self::MIN_PASSWORD_LENGTH || strlen($password) > self::MAX_PASSWORD_LENGTH) {
-            return RegistrationResult::validationFailed('auth.register.error.password_length', ['password']);
-        }
-
-        if (preg_match('/\p{L}/u', $password) !== 1 || preg_match('/[0-9]/', $password) !== 1) {
-            return RegistrationResult::validationFailed('auth.register.error.password_strength', ['password']);
-        }
-
-        if (!hash_equals($password, $passwordConfirm)) {
-            return RegistrationResult::validationFailed('auth.register.error.password_mismatch', ['password_confirm']);
+        $passwordPolicyError = $this->validateNewPasswordPolicy($password, $passwordConfirm);
+        if ($passwordPolicyError !== null) {
+            return RegistrationResult::validationFailed(
+                $passwordPolicyError['errorKey'],
+                $passwordPolicyError['invalidFields'],
+            );
         }
 
         if (!$privacyConsent) {
@@ -601,6 +596,60 @@ final class AuthService
     }
 
     /**
+     * Validate a new password + confirmation against the shared portal policy
+     * (valid UTF-8 without NUL bytes, 8-128 length, at least one letter and one digit, exact match).
+     *
+     * @return array{errorKey: string, invalidFields: list<string>}|null
+     */
+    public function validateNewPasswordPolicy(
+        string $password,
+        string $passwordConfirm,
+        string $passwordField = 'password',
+        string $confirmField = 'password_confirm',
+    ): ?array {
+        $passwordBadBytes = str_contains($password, "\0") || !mb_check_encoding($password, 'UTF-8');
+        $confirmBadBytes = str_contains($passwordConfirm, "\0") || !mb_check_encoding($passwordConfirm, 'UTF-8');
+        if ($passwordBadBytes || $confirmBadBytes) {
+            $invalidFields = [];
+            if ($passwordBadBytes) {
+                $invalidFields[] = $passwordField;
+            }
+            if ($confirmBadBytes) {
+                $invalidFields[] = $confirmField;
+            }
+
+            return [
+                'errorKey' => 'auth.register.error.invalid_input',
+                'invalidFields' => $invalidFields,
+            ];
+        }
+
+        $passwordLength = mb_strlen($password, 'UTF-8');
+        if ($passwordLength < self::MIN_PASSWORD_LENGTH || strlen($password) > self::MAX_PASSWORD_LENGTH) {
+            return [
+                'errorKey' => 'auth.register.error.password_length',
+                'invalidFields' => [$passwordField],
+            ];
+        }
+
+        if (preg_match('/\p{L}/u', $password) !== 1 || preg_match('/[0-9]/', $password) !== 1) {
+            return [
+                'errorKey' => 'auth.register.error.password_strength',
+                'invalidFields' => [$passwordField],
+            ];
+        }
+
+        if (strlen($passwordConfirm) > self::MAX_PASSWORD_LENGTH || !hash_equals($password, $passwordConfirm)) {
+            return [
+                'errorKey' => 'auth.register.error.password_mismatch',
+                'invalidFields' => [$confirmField],
+            ];
+        }
+
+        return null;
+    }
+
+    /**
      * @return array{status: string, errorKey: ?string, invalidFields: list<string>}
      */
     public function resetPasswordWithToken(
@@ -640,28 +689,12 @@ final class AuthService
             ];
         }
 
-        $passwordLength = mb_strlen($password, 'UTF-8');
-        if ($passwordLength < self::MIN_PASSWORD_LENGTH || strlen($password) > self::MAX_PASSWORD_LENGTH) {
+        $passwordPolicyError = $this->validateNewPasswordPolicy($password, $passwordConfirm);
+        if ($passwordPolicyError !== null) {
             return [
                 'status' => 'validation_failed',
-                'errorKey' => 'auth.register.error.password_length',
-                'invalidFields' => ['password'],
-            ];
-        }
-
-        if (preg_match('/\p{L}/u', $password) !== 1 || preg_match('/[0-9]/', $password) !== 1) {
-            return [
-                'status' => 'validation_failed',
-                'errorKey' => 'auth.register.error.password_strength',
-                'invalidFields' => ['password'],
-            ];
-        }
-
-        if (!hash_equals($password, $passwordConfirm)) {
-            return [
-                'status' => 'validation_failed',
-                'errorKey' => 'auth.register.error.password_mismatch',
-                'invalidFields' => ['password_confirm'],
+                'errorKey' => $passwordPolicyError['errorKey'],
+                'invalidFields' => $passwordPolicyError['invalidFields'],
             ];
         }
 

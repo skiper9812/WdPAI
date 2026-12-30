@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 1qNZ5TWNIWjmEOyIXtdGO8PAXObVoSW5Un3spCyr9r0SnguOoa7bei3y20e8jYx
+\restrict 80AzQjz8YqK5mrBmrS8UeQtWvYbB3LHHOpf45N8GOHGFqWFKlUlQC6jilKR3hZZ
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -138,9 +138,9 @@ CREATE TABLE public.auth_audit_logs (
     user_agent character varying(255) DEFAULT ''::character varying NOT NULL,
     details character varying(255) DEFAULT ''::character varying NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT auth_audit_logs_event_type_check CHECK (((event_type)::text = ANY ((ARRAY['login_success'::character varying, 'login_failed'::character varying, 'login_blocked'::character varying, 'login_unverified'::character varying, 'login_rate_limited'::character varying, 'login_input_rejected'::character varying, 'logout'::character varying, 'password_reset_requested'::character varying, 'password_reset_completed'::character varying, 'magic_login_requested'::character varying, 'magic_login_completed'::character varying, 'admin_user_blocked'::character varying, 'admin_user_unblocked'::character varying, 'admin_user_role_changed'::character varying, 'admin_user_deleted'::character varying])::text[]))),
     CONSTRAINT auth_audit_logs_identifier_attempted_check CHECK (((identifier_attempted IS NULL) OR (btrim((identifier_attempted)::text) <> ''::text))),
-    CONSTRAINT auth_audit_logs_ip_address_check CHECK ((btrim((ip_address)::text) <> ''::text))
+    CONSTRAINT auth_audit_logs_ip_address_check CHECK ((btrim((ip_address)::text) <> ''::text)),
+    CONSTRAINT chk_auth_audit_logs_event_type CHECK (((event_type)::text = ANY ((ARRAY['login_success'::character varying, 'login_failed'::character varying, 'login_blocked'::character varying, 'login_unverified'::character varying, 'login_rate_limited'::character varying, 'login_input_rejected'::character varying, 'logout'::character varying, 'password_reset_requested'::character varying, 'password_reset_completed'::character varying, 'magic_login_requested'::character varying, 'magic_login_completed'::character varying, 'password_changed'::character varying, 'account_self_deleted'::character varying, 'admin_user_blocked'::character varying, 'admin_user_unblocked'::character varying, 'admin_user_role_changed'::character varying, 'admin_user_deleted'::character varying])::text[])))
 );
 
 
@@ -523,6 +523,16 @@ ALTER TABLE ONLY public.users ALTER COLUMN id SET DEFAULT nextval('public.users_
 --
 
 COPY public.auth_audit_logs (id, user_id, actor_user_id, dormitory_id, event_type, identifier_attempted, ip_address, user_agent, details, created_at) FROM stdin;
+166	1	\N	4	login_success	123456	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 OPR/142.0.0.0		2026-12-29 14:40:43.504425+00
+167	1	\N	4	logout	123456	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 OPR/142.0.0.0		2026-12-29 15:30:07.169281+00
+168	\N	\N	1	login_failed	admin1	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 OPR/142.0.0.0	reason=invalid_credentials	2026-12-29 15:30:21.308873+00
+169	3	\N	1	login_success	adm1	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 OPR/142.0.0.0		2026-12-29 15:30:48.177453+00
+170	3	\N	1	logout	adm1	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 OPR/142.0.0.0		2026-12-29 15:31:17.684458+00
+171	3	\N	1	login_success	adm1	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 OPR/142.0.0.0		2026-12-29 15:34:24.938696+00
+172	1	\N	4	login_success	123456	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36		2026-12-29 15:37:46.589235+00
+173	1	\N	4	login_success	123456	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36		2026-12-29 16:07:53.756602+00
+85	1	\N	4	login_success	123456	172.18.0.1	node		2026-12-29 13:13:56.870189+00
+86	1	\N	4	logout	123456	172.18.0.1	node		2026-12-29 13:13:57.110297+00
 \.
 
 
@@ -604,6 +614,42 @@ COPY public.cron_runs (id, job_name, started_at, finished_at, status, expired_co
 16	reservations	2026-12-29 13:00:01.065997+00	2026-12-29 13:00:01.086756+00	success	2	0	
 17	reservations	2026-12-29 13:05:01.062302+00	2026-12-29 13:05:01.079117+00	success	0	0	
 18	reservations	2026-12-29 13:10:01.08522+00	2026-12-29 13:10:01.116274+00	success	0	0	
+19	reservations	2026-12-29 13:15:01.124883+00	2026-12-29 13:15:01.158113+00	success	0	0	
+20	reservations	2026-12-29 13:20:01.180051+00	2026-12-29 13:20:01.212258+00	success	0	0	
+21	reservations	2026-12-29 13:25:01.166813+00	2026-12-29 13:25:01.195924+00	success	0	0	
+22	reservations	2026-12-29 13:30:00.133037+00	2026-12-29 13:30:00.160643+00	success	0	0	
+23	reservations	2026-12-29 13:35:00.159671+00	2026-12-29 13:35:00.189361+00	success	0	0	
+24	reservations	2026-12-29 13:40:00.126351+00	2026-12-29 13:40:00.158275+00	success	0	0	
+25	reservations	2026-12-29 13:45:00.92007+00	2026-12-29 13:45:00.944804+00	success	0	0	
+26	reservations	2026-12-29 13:50:00.954475+00	2026-12-29 13:50:00.987493+00	success	0	0	
+27	reservations	2026-12-29 13:55:01.052408+00	2026-12-29 13:55:01.081263+00	success	0	0	
+28	reservations	2026-12-29 14:00:01.136616+00	2026-12-29 14:00:01.165162+00	success	0	0	
+29	reservations	2026-12-29 14:05:01.068338+00	2026-12-29 14:05:01.09303+00	success	0	0	
+30	reservations	2026-12-29 14:10:01.103347+00	2026-12-29 14:10:01.131453+00	success	0	0	
+31	reservations	2026-12-29 14:15:01.111172+00	2026-12-29 14:15:01.142295+00	success	0	0	
+32	reservations	2026-12-29 14:20:01.079163+00	2026-12-29 14:20:01.101231+00	success	0	0	
+33	reservations	2026-12-29 14:25:01.08612+00	2026-12-29 14:25:01.108066+00	success	0	0	
+34	reservations	2026-12-29 14:30:01.102504+00	2026-12-29 14:30:01.129288+00	success	0	0	
+35	reservations	2026-12-29 14:35:01.084604+00	2026-12-29 14:35:01.107042+00	success	0	0	
+36	reservations	2026-12-29 14:40:01.111031+00	2026-12-29 14:40:01.136225+00	success	0	0	
+37	reservations	2026-12-29 14:45:01.102369+00	2026-12-29 14:45:01.129372+00	success	0	0	
+38	reservations	2026-12-29 14:50:01.106111+00	2026-12-29 14:50:01.13373+00	success	0	0	
+39	reservations	2026-12-29 14:55:01.104973+00	2026-12-29 14:55:01.131061+00	success	0	0	
+40	reservations	2026-12-29 15:00:01.096617+00	2026-12-29 15:00:01.161246+00	success	2	1	
+41	reservations	2026-12-29 15:05:00.130412+00	2026-12-29 15:05:00.15838+00	success	0	0	
+42	reservations	2026-12-29 15:10:00.123143+00	2026-12-29 15:10:00.149844+00	success	0	0	
+43	reservations	2026-12-29 15:15:00.125096+00	2026-12-29 15:15:00.153506+00	success	0	0	
+44	reservations	2026-12-29 15:20:00.12592+00	2026-12-29 15:20:00.150831+00	success	0	0	
+45	reservations	2026-12-29 15:25:00.111712+00	2026-12-29 15:25:00.134817+00	success	0	0	
+46	reservations	2026-12-29 15:30:00.12158+00	2026-12-29 15:30:00.144757+00	success	0	0	
+47	reservations	2026-12-29 15:35:00.129085+00	2026-12-29 15:35:00.155887+00	success	0	0	
+48	reservations	2026-12-29 15:40:00.123703+00	2026-12-29 15:40:00.148648+00	success	0	0	
+49	reservations	2026-12-29 15:45:00.161444+00	2026-12-29 15:45:00.185815+00	success	0	0	
+50	reservations	2026-12-29 15:50:00.13515+00	2026-12-29 15:50:00.16464+00	success	0	0	
+51	reservations	2026-12-29 15:55:00.136648+00	2026-12-29 15:55:00.162332+00	success	0	0	
+52	reservations	2026-12-29 16:00:00.136787+00	2026-12-29 16:00:00.161583+00	success	0	0	
+53	reservations	2026-12-29 16:05:00.148439+00	2026-12-29 16:05:00.171257+00	success	0	0	
+54	reservations	2026-12-29 16:10:00.124992+00	2026-12-29 16:10:00.148554+00	success	0	0	
 \.
 
 
@@ -624,14 +670,11 @@ COPY public.dormitories (id, code, name, campus, address, description, created_a
 --
 
 COPY public.reservations (id, room_id, user_id, starts_at, ends_at, status, key_pin, notes, cancelled_at, cancelled_by, reminder_sent_at, created_at, updated_at) FROM stdin;
-15	1	1	2026-12-30 15:00:00+00	2026-12-30 17:00:00+00	confirmed	4821	Trening po zajęciach	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:31:37.833651+00
 16	11	1	2026-12-30 07:00:00+00	2026-12-30 09:00:00+00	cancelled	8485	INFRA-06.3 smoke check	2026-12-29 12:31:39.5174+00	1	\N	2026-12-29 12:31:39.470691+00	2026-12-29 12:31:39.5174+00
 3	12	2	2026-12-29 07:00:00+00	2026-12-29 09:00:00+00	expired	1208	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
 6	12	2	2026-12-29 09:00:00+00	2026-12-29 11:00:00+00	expired	1210	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
 9	23	2	2026-12-29 09:00:00+00	2026-12-29 11:00:00+00	expired	2310	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
 12	23	2	2026-12-29 07:00:00+00	2026-12-29 09:00:00+00	expired	2308	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
-5	12	2	2026-12-29 13:00:00+00	2026-12-29 15:00:00+00	confirmed	1214	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.123211+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.123211+00
-10	23	2	2026-12-29 13:00:00+00	2026-12-29 15:00:00+00	confirmed	2314	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.144004+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.144004+00
 2	12	2	2026-12-29 15:00:00+00	2026-12-29 17:00:00+00	confirmed	1216	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.15138+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.15138+00
 13	23	2	2026-12-29 15:00:00+00	2026-12-29 17:00:00+00	confirmed	2316	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.158437+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.158437+00
 1	12	2	2026-12-29 17:00:00+00	2026-12-29 19:00:00+00	confirmed	1218	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.165286+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.165286+00
@@ -640,6 +683,9 @@ COPY public.reservations (id, room_id, user_id, starts_at, ends_at, status, key_
 11	12	2	2026-12-29 19:00:00+00	2026-12-29 21:00:00+00	confirmed	1220	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.186952+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.186952+00
 7	23	2	2026-12-29 11:00:00+00	2026-12-29 13:00:00+00	expired	2312	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 13:00:01.072275+00
 8	12	2	2026-12-29 11:00:00+00	2026-12-29 13:00:00+00	expired	1212	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 13:00:01.072275+00
+5	12	2	2026-12-29 13:00:00+00	2026-12-29 15:00:00+00	expired	1214	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.123211+00	2026-12-29 12:31:37.833651+00	2026-12-29 15:00:01.103314+00
+10	23	2	2026-12-29 13:00:00+00	2026-12-29 15:00:00+00	expired	2314	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.144004+00	2026-12-29 12:31:37.833651+00	2026-12-29 15:00:01.103314+00
+15	1	1	2026-12-30 15:00:00+00	2026-12-30 17:00:00+00	confirmed	4821	Trening po zajęciach	\N	\N	2026-12-29 15:00:01.120347+00	2026-12-29 12:31:37.833651+00	2026-12-29 15:00:01.120347+00
 \.
 
 
@@ -681,6 +727,7 @@ COPY public.schema_migrations (version, applied_at) FROM stdin;
 0008_init_reservations.sql	2026-12-29 11:54:58.404018+00
 0009_init_cron_runs.sql	2026-12-29 11:54:58.502591+00
 0010_init_auth_audit_logs.sql	2026-12-29 13:11:02.744154+00
+0011_auth_audit_logs_profile_events.sql	2026-12-30 11:50:42.327433+00
 \.
 
 
@@ -700,7 +747,7 @@ COPY public.users (id, dormitory_id, identifier, email, password_hash, full_name
 -- Name: auth_audit_logs_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.auth_audit_logs_id_seq', 1, false);
+SELECT pg_catalog.setval('public.auth_audit_logs_id_seq', 173, true);
 
 
 --
@@ -714,7 +761,7 @@ SELECT pg_catalog.setval('public.common_rooms_id_seq', 47, true);
 -- Name: cron_runs_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.cron_runs_id_seq', 18, true);
+SELECT pg_catalog.setval('public.cron_runs_id_seq', 86, true);
 
 
 --
@@ -1102,5 +1149,5 @@ ALTER TABLE ONLY public.users
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 1qNZ5TWNIWjmEOyIXtdGO8PAXObVoSW5Un3spCyr9r0SnguOoa7bei3y20e8jYx
+\unrestrict 80AzQjz8YqK5mrBmrS8UeQtWvYbB3LHHOpf45N8GOHGFqWFKlUlQC6jilKR3hZZ
 
