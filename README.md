@@ -42,14 +42,16 @@ Projekt realizowany indywidualnie (solo developer):
   - Ochrona przed podwójną rezerwacją na poziomie transakcji (`SELECT ... FOR UPDATE`) oraz ograniczenia PostgreSQL `EXCLUDE USING gist` (`excl_reservations_no_overlap`).
   - Widok pracowniczy (`scope=dorm`) dla ról `porter`, `administration` i `admin`.
 - **Dwujęzyczny interfejs (`PL` / `EN`) i tryb ciemny/jasny (`INFRA-05`, `UI-01`–`UI-04`):**
-  - Centralny katalog tłumaczeń (`lang/pl.php`, `lang/en.php` — 650 kluczy w parytecie 1:1) obejmujący widoki, komunikaty walidacji, e-maile i błędy API, przełączany przez `POST /locale`.
+  - Centralny katalog tłumaczeń (`lang/pl.php`, `lang/en.php` — 912 kluczy w parytecie 1:1) obejmujący widoki, komunikaty walidacji, e-maile i błędy API, przełączany przez `POST /locale`.
   - Tryb ciemny i jasny oparty o `public/css/tokens.css`, `<html data-theme>`, `localStorage`, `prefers-color-scheme` oraz skrypt anty-FOUC (`theme-init.js`) ładowany przed CSS.
   - Stylowane strony błędów `403` / `404` oraz reużywalne partiale stanów (`flash`, `state-loading`, `state-empty`, `state-error`).
+- **Panel administracyjny (`ADM-01`–`ADM-02`):**
+  - Zarządzanie użytkownikami przez Fetch API (`/admin/users`, `/api/admin/users/*`): paginowana lista z filtrami, blokowanie kont z podbiciem `session_version`, zmiana ról i usuwanie kont (z zakresem akademika dla `administration`, ochroną przed samomoderacją / usunięciem ostatniego `admin` oraz audytem `admin_user_*` w `auth_audit_logs`).
+  - Zarządzanie salami wspólnymi i regułami rezerwacji (`/admin/rooms`): przełączanie statusu dostępności (`available`/`maintenance`), edycja metadanych, bezpieczny upload/podmiana zdjęć sal (`UploadService('rooms')`), CRUD reguł `room_booking_rules` oraz transakcyjne wyłączanie i reaktywacja sal (`POST /admin/rooms/{id}/status` z obsługą `409` dla nadchodzących rezerwacji i powiadomieniami e-mail przez `MailService`).
 - **Wysyłka e-mail (SMTP / Mailpit), idempotentny CRON, bezpieczny upload i współdzielone narzędzia (`INFRA-06`–`INFRA-07`):**
   - Własny klient SMTP (`MailService`) z obsługą UTF-8, współdzielony harness CRON (`CronJobRunner`, `bin/cron-reservations.php`, `cron_runs`, `pg_try_advisory_lock`), bezpieczny serwis uploadu zdjęć (`UploadService` + wolumen `uploads-data` + utwardzony allowlist `/uploads/` w Nginx), `CampusClock`, `LogSanitizer` oraz klient Fetch/DOM `public/scripts/api-client.js` (`window.PortalApi`).
 
 ### Planowane w kolejnych etapach MVP (`docs/sections/`)
-- **Panel administracyjny (`ADM-01`–`ADM-02`):** zarządzanie użytkownikami i blokowaniem przez Fetch API (`/admin/users`, `/api/admin/users/*`), zarządzanie dostępnością i regułami sal (`/admin/rooms`), upload zdjęć sal (`ADM-02.2`) oraz wyłączanie sal (`ADM-02.3`).
 - **Harmonogram, ogłoszenia, usterki i żywy Dashboard (`SCH-01`–`SCH-05`):** katalog akademików (`/dormitories`), ogłoszenia (`/announcements`), dyżury sprzątania (`cleaning_duties`), zgłoszenia usterek ze zdjęciem (`/reports`) oraz dwuetapowe zasilenie głównego widoku `main.html.php` przez `DashboardService`.
 - **Powiadomienia i komunikacja personelu (`NOTIF-01`–`NOTIF-03`):** skrzynka powiadomień (`/notifications`), komunikacja zmianowa personelu (`/staff/messages`) i przypomnienia CRON o dyżurach.
 
@@ -255,6 +257,19 @@ Aplikacja realizuje kontrakt **Dual HTTP** ([`docs/contracts/http-contract.md`](
 | `GET` (`HEAD`) | `/api/reservations` | Zalogowany (`reservation.read`) | Lista rezerwacji JSON (`?scope=mine\|dorm&date=&room_id=&status=`) |
 | `POST` | `/api/reservations` | Zalogowany (`reservation.create`) + `X-CSRF-Token` | Transakcyjne utworzenie rezerwacji (`201` / `403` / `409` / `422`) |
 | `DELETE` | `/api/reservations/{id}` | Właściciel lub personel (`reservation.cancel`) + `X-CSRF-Token` | Anulowanie rezerwacji (`204` / `403` / `404` / `409`) |
+| `GET` (`HEAD`) | `/admin/users` | `administration`, `admin` (`admin.users.list`) | Panel zarządzania użytkownikami (zakres własnego DS dla `administration`, cały kampus dla `admin`) |
+| `GET` (`HEAD`) | `/api/admin/users` | `administration`, `admin` (`admin.users.list`) | Paginowana lista użytkowników JSON (`?q=&dormitory=&role=&status=&page=&per_page=`) |
+| `PATCH` | `/api/admin/users/{id}/block` | `administration` (studenci własnego DS), `admin` (nie siebie) + `X-CSRF-Token` | Blokowanie/odblokowanie konta z podbiciem `session_version` i audytem (`200` / `403` / `404` / `409` / `422`) |
+| `PATCH` | `/api/admin/users/{id}/role` | `admin` (nie siebie) + `X-CSRF-Token` | Zmiana roli użytkownika z podbiciem `session_version` i audytem (`200` / `403` / `404` / `409` / `422`) |
+| `DELETE` | `/api/admin/users/{id}` | `admin` (nie siebie) + `X-CSRF-Token` | Trwałe usunięcie konta z ochroną ostatniego `admin` i FK `23503` (`204` / `403` / `404` / `409`) |
+| `GET` (`HEAD`) | `/admin/rooms` | `administration`, `admin` (`room.manage`) | Panel zarządzania salami, zdjęciami i regułami rezerwacji |
+| `POST` | `/admin/rooms/{id}/availability` | `administration` (własny DS), `admin` (`room.manage`) + CSRF | Zmiana dostępności sali (`available` / `maintenance`) (`303` / `403` / `404` / `422`) |
+| `POST` | `/admin/rooms/{id}/metadata` | `administration` (własny DS), `admin` (`room.manage`) + CSRF | Aktualizacja nazwy, lokalizacji, opisu, pojemności i długości slotu (`303` / `403` / `404` / `422`) |
+| `POST` | `/admin/rooms/{id}/photo` | `administration` (własny DS), `admin` (`room.manage`) + CSRF | Upload/podmiana zdjęcia sali przez `UploadService('rooms')` (`303` / `403` / `404` / `422`) |
+| `POST` | `/admin/rooms/{id}/status` | `administration` (własny DS), `admin` (`room.manage`) + CSRF | Miękkie wyłączenie lub reaktywacja sali (`409` dla aktywnych rezerwacji bez potwierdzenia + e-mail `MailService`) |
+| `POST` | `/admin/rooms/rules` | `administration` (własny DS), `admin` (`room.manage`) + CSRF | Utworzenie lub edycja reguły `room_booking_rules` (`303` / `403` / `409` / `422`) |
+| `POST` | `/admin/rooms/rules/{id}/toggle` | `administration` (własny DS), `admin` (`room.manage`) + CSRF | Włączenie/wyłączenie reguły `room_booking_rules` (`303` / `403` / `404`) |
+| `POST` | `/admin/rooms/rules/{id}/delete` | `administration` (własny DS), `admin` (`room.manage`) + CSRF | Usunięcie reguły `room_booking_rules` (`303` / `403` / `404`) |
 | `GET`, `POST` | `/login` | Publiczny (+ inline CSRF na `POST`) | Logowanie z Argon2id, limitami długości/UTF-8 (`422`), rate limitingiem (`429` + `Retry-After`), timing-safe dummy verify i audytem (`401`/`403`/`303`) |
 | `GET`, `POST` | `/register` | Publiczny (+ inline CSRF na `POST`) | Rejestracja mieszkańca + wysyłka linku weryfikacyjnego do Mailpit |
 | `GET` | `/register/verify` | Publiczny | Jednorazowa aktywacja konta po tokenie `?token=...` |
@@ -263,7 +278,7 @@ Aplikacja realizuje kontrakt **Dual HTTP** ([`docs/contracts/http-contract.md`](
 | `POST` | `/logout` | Zalogowany (`auth.logout`) + CSRF | Zniszczenie sesji, wygaszenie ciasteczka, `303 /login` (`GET` -> `405`) |
 | `POST` | `/locale` | Publiczny + CSRF | Zmiana języka interfejsu (`pl`/`en`) i bezpieczny powrót `303` (`GET` -> `405`) |
 
-*(Planowane trasy `/admin/users`, `/api/admin/users/*`, `/admin/rooms`, `/dormitories`, `/announcements`, `/duties/{id}/complete`, `/reports`, `/notifications` oraz `/staff/messages` są opisane w [`docs/contracts/http-contract.md`](./docs/contracts/http-contract.md).)*
+*(Planowane trasy `/dormitories`, `/announcements`, `/duties/{id}/complete`, `/reports`, `/notifications` oraz `/staff/messages` są opisane w [`docs/contracts/http-contract.md`](./docs/contracts/http-contract.md).)*
 
 ---
 

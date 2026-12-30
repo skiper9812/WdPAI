@@ -23,7 +23,7 @@ Catalog of Politechnika Krakowska dormitories in the Czyżyny campus.
 | `description` | `TEXT` | `NOT NULL`, `DEFAULT ''` | Facilities summary shown on login |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
 
-### `users` (`0002_init_users.sql` + `0003_users_blocking.sql` / `002_create_users.sql`)
+### `users` (`0002_init_users.sql` + `0003_users_blocking.sql` + `0004_users_email_verification.sql` + `0005_users_password_reset_and_magic_login.sql` + `0006_users_session_version.sql` / `002_create_users.sql`)
 Resident and staff accounts scoped to a primary dormitory.
 
 | Column | Type | Constraints | Notes |
@@ -43,12 +43,17 @@ Resident and staff accounts scoped to a primary dormitory.
 | `email_verified_at` | `TIMESTAMPTZ` | `NULL` | Timestamp when e-mail was verified (`NULL` blocks login until verified; backfilled for existing seeded accounts in `0004`) |
 | `email_verification_token_hash` | `VARCHAR(64)` | `NULL` | SHA-256 hex digest of single-use verification token (`chk_users_verification_token_hash_format`) |
 | `email_verification_expires_at` | `TIMESTAMPTZ` | `NULL` | Verification token expiry (`24h` TTL; `chk_users_verification_token_pair` pairs NULL/NOT NULL with token hash) |
+| `password_reset_token_hash` | `VARCHAR(64)` | `NULL` | SHA-256 hex digest of single-use password reset token (`0005`, `chk_users_password_reset_token_hash_format`) |
+| `password_reset_expires_at` | `TIMESTAMPTZ` | `NULL` | Password reset token expiry (`60m` TTL; `chk_users_password_reset_token_pair`) |
+| `magic_login_token_hash` | `VARCHAR(64)` | `NULL` | SHA-256 hex digest of single-use magic login token (`0005`, `chk_users_magic_login_token_hash_format`) |
+| `magic_login_expires_at` | `TIMESTAMPTZ` | `NULL` | Magic login token expiry (`15m` TTL; `chk_users_magic_login_token_pair`) |
+| `session_version` | `INTEGER` | `NOT NULL`, `DEFAULT 1` | Incremented on password change/reset and block/role moderation (`0006`, `chk_users_session_version_positive`: `session_version >= 1`) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Maintained automatically by `BEFORE UPDATE` trigger `trg_users_set_updated_at` -> `set_updated_at()` |
 
 - **Unique constraints:** `(dormitory_id, identifier)`, `(email)`.
-- **Check constraints:** `role IN ('student', 'porter', 'administration', 'admin')`, `chk_users_blocked_by_not_self`, `chk_users_blocked_reason_nonempty`, `chk_users_verification_token_pair`, `chk_users_verification_token_hash_format`.
-- **Indexes:** PK on `(id)`, unique indexes above, `idx_users_dormitory_id` on `(dormitory_id)`, partial `idx_users_is_blocked` on `(is_blocked) WHERE is_blocked = TRUE`, partial `idx_users_blocked_by` on `(blocked_by) WHERE blocked_by IS NOT NULL`, partial `idx_users_email_verification_token_hash` on `(email_verification_token_hash) WHERE email_verification_token_hash IS NOT NULL`.
+- **Check constraints:** `role IN ('student', 'porter', 'administration', 'admin')`, `chk_users_blocked_by_not_self`, `chk_users_blocked_reason_nonempty`, `chk_users_verification_token_pair`, `chk_users_verification_token_hash_format`, `chk_users_password_reset_token_pair`, `chk_users_password_reset_token_hash_format`, `chk_users_magic_login_token_pair`, `chk_users_magic_login_token_hash_format`, `chk_users_session_version_positive`.
+- **Indexes:** PK on `(id)`, unique indexes above, `idx_users_dormitory_id` on `(dormitory_id)`, partial `idx_users_is_blocked` on `(is_blocked) WHERE is_blocked = TRUE`, partial `idx_users_blocked_by` on `(blocked_by) WHERE blocked_by IS NOT NULL`, partial `idx_users_email_verification_token_hash` on `(email_verification_token_hash) WHERE email_verification_token_hash IS NOT NULL`, partial `idx_users_password_reset_token_hash` on `(password_reset_token_hash) WHERE password_reset_token_hash IS NOT NULL`, partial `idx_users_magic_login_token_hash` on `(magic_login_token_hash) WHERE magic_login_token_hash IS NOT NULL`.
 - **Trigger (`0003_users_blocking.sql`, Criterion 25):** `trg_users_set_updated_at` (`BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION set_updated_at()`).
 
 ### `schema_migrations` (`src/Database/MigrationRunner.php` / `bin/migrate.php`)

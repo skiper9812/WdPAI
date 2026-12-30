@@ -3,7 +3,7 @@
 Section: `admin-panel` (`ADM`) · Archive: [`history.md`](./history.md) *(contains completed `ADM-01.1`–`ADM-02.3` & handoffs)*.
 
 ## Current state
-Task completed: ADM-03.1 · Branch: `fix/adm-03-deactivation-fixes` (create from `main` and commit `admin-panel_todo.md`, `history.md`, `src/Service/RoomRuleService.php`, and `public/scripts/admin-rooms.js`, then merge via **Create a merge commit**) · Next step: `ADM-03.2` (sync docs, contracts, and schema prose with live `ADM-01.1`–`ADM-02.3` implementation on `docs/adm-03-sync-docs`), followed by `ADM-03.3`–`ADM-03.4` (SHOULD-FIX) and optional `ADM-03.5`–`ADM-03.6`.
+Task completed: ADM-03.2 · Branch: `docs/adm-03-sync-docs` (create from `main` after merging `fix/adm-03-deactivation-fixes`, commit the 8 synced doc/todo files, then merge via **Create a merge commit**) · Next step: `ADM-03.3` (HTML5 validity, WCAG 2.1 AA, focus management, and 4-stat mobile responsiveness on `fix/adm-03-wcag-responsive`), followed by `ADM-03.4` (SHOULD-FIX) and optional `ADM-03.5`–`ADM-03.6`.
 
 ## Steps
 
@@ -14,7 +14,7 @@ Task completed: ADM-03.1 · Branch: `fix/adm-03-deactivation-fixes` (create from
   - Files: `src/Service/RoomRuleService.php`, `public/scripts/admin-rooms.js`, `docs/sections/admin-panel/admin-panel_todo.md`, `docs/sections/admin-panel/history.md`
   - Done when: deactivating a room with an upcoming confirmed booking delivers the cancellation notice in Mailpit (`http://localhost:8025`), and a concurrent booking created after opening a 0-booking dialog triggers `409` with the inline confirmation banner instead of silent cancellation
   - Depends on: `ADM-02.3`
-- [ ] ADM-03.2 **(SHOULD-FIX)** Sync root and section documentation, contracts, and schema prose with live `ADM-01.1`–`ADM-02.3` implementation (`docs/adm-03-sync-docs`)
+- [x] ADM-03.2 **(SHOULD-FIX)** Sync root and section documentation, contracts, and schema prose with live `ADM-01.1`–`ADM-02.3` implementation (`docs/adm-03-sync-docs`)
   - Move `ADM-02.3` (`POST /admin/rooms/{id}/status`) from Planned to Exists and update i18n count (`893` -> `912`) in `AGENTS.md` and `docs/project-status.md`
   - Update `README.md` to move `ADM-01`–`ADM-02` to implemented features, add all 13 live `/admin/*` and `/api/admin/*` routes to the active routes table, and sync service/i18n counts
   - Fix `docs/sections/admin-panel/architecture.md` (remove non-existent `PATCH /api/admin/rooms/{id}/active`, add `POST /admin/rooms/{id}/status` to `AdminRoomController`, document actual `409` + `confirm_cancel_bookings=1` + `MailService` flow, mark `AuditLogRepository` as active required dependency) and `docs/sections/admin-panel/AGENTS.md` Rule 6 (`admin_user_*` canonical event names)
@@ -58,6 +58,10 @@ Task completed: ADM-03.1 · Branch: `fix/adm-03-deactivation-fixes` (create from
 - [x] **Upcoming reservations when deactivating a room (`ADM-02.3`):** Resolved — returns `409 Conflict` (`room_has_upcoming_reservations`) unless `confirm_cancel_bookings=1` is explicitly confirmed (via `<dialog>` or inline `409` fallback form), then atomically cancels upcoming `confirmed` bookings and notifies affected residents via `MailService`.
 
 ## Handoff log
+### 2026-12-30 · ADM-03.2
+- Done: Synced `AGENTS.md`, `README.md`, `docs/project-status.md`, `docs/contracts/http-contract.md`, `docs/database/schema.md`, `docs/sections/admin-panel/architecture.md`, `docs/sections/admin-panel/AGENTS.md`, and `docs/sections/admin-panel/admin-panel_todo.md` with live `ADM-01.1`–`ADM-02.3` + `ADM-03.1` code (`POST /admin/rooms/{id}/status` moved to Exists, 912-key PL/EN i18n count, all 13 live `/admin/*` & `/api/admin/*` routes in `README.md`, removed non-existent `PATCH /api/admin/rooms/{id}/active`, canonical `admin_user_*` audit events, `403`/`404` status codes in `http-contract.md`, and `0005`–`0006` `users` columns in `schema.md`).
+- Next conversation needs to know: Create branch `docs/adm-03-sync-docs` from `main` (after merging `ADM-03.1`), commit the 8 updated doc files, and merge via **Create a merge commit** before starting `ADM-03.3` (`fix/adm-03-wcag-responsive`).
+
 ### 2026-12-30 · ADM-03.1
 - Done: Replaced non-existent `MailService::sendPlainText()` in `RoomRuleService::notifyAffectedResidents()` with `MailService::send($email, $subject, $body)` plus sanitized `error_log` reporting on `false` return and caught `Throwable` (`LogSanitizer::redactAndSanitize`), and updated `#admin-room-status-confirm` in `public/scripts/admin-rooms.js` (`parseUpcomingCount`) to set `confirm_cancel_bookings` to `'1'` only when `upcomingCount > 0` (`'0'` otherwise). Verified via `node .agents/scripts/verify-dod.mjs --migrations` (`GREEN`), PHP SMTP/exception log test (`event=deactivation_mail_failed` / `deactivation_mail_exception` with secret redaction), live Chrome + PostgreSQL + Mailpit TOCTOU & cancellation tests (`409` banner on concurrent booking, `303` deactivation + UTF-8 Mailpit e-mail, `upcomingCount > 0` direct confirmation + Mailpit e-mail, clean room reactivation, 0 JS errors), and 3 read-only reviewers (`security-auditor` PASS, `contract-checker` CONSISTENT, `ui-standards-reviewer` COMPLIANT).
 - Next conversation needs to know: Create branch `fix/adm-03-deactivation-fixes` from `main`, commit the pending `admin-panel_todo.md` & `history.md` docs together with `RoomRuleService.php` & `admin-rooms.js`, and merge via **Create a merge commit** before starting `ADM-03.2` (`docs/adm-03-sync-docs`).
