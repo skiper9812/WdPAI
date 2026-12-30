@@ -403,6 +403,7 @@
 
   let pendingStatusForm = null;
   let lastStatusTrigger = null;
+  const parseUpcomingCount = (formEl) => Math.max(0, Number.parseInt(formEl.dataset.upcomingCount || '0', 10) || 0);
 
   document.querySelectorAll('form[data-room-status-form]').forEach((formEl) => {
     formEl.addEventListener('submit', (event) => {
@@ -418,7 +419,7 @@
       lastStatusTrigger = formEl.querySelector('button[type="submit"]');
 
       const roomName = formEl.dataset.roomName || '';
-      const upcomingCount = Number.parseInt(formEl.dataset.upcomingCount || '0', 10) || 0;
+      const upcomingCount = parseUpcomingCount(formEl);
 
       if (roomStatusMessage) {
         if (upcomingCount > 0) {
@@ -457,9 +458,10 @@
       roomStatusConfirm.addEventListener('click', () => {
         if (pendingStatusForm) {
           const targetForm = pendingStatusForm;
+          const upcomingCount = parseUpcomingCount(targetForm);
           const confirmInput = targetForm.querySelector('input[name="confirm_cancel_bookings"]');
           if (confirmInput) {
-            confirmInput.value = '1';
+            confirmInput.value = upcomingCount > 0 ? '1' : '0';
           }
           pendingStatusForm = null;
           lastStatusTrigger = null;

@@ -1,51 +1,68 @@
 # admin-panel todo
 
-Section: `admin-panel` (`ADM`) · Archive: `history.md` *(created when completed tasks are archived)*.
+Section: `admin-panel` (`ADM`) · Archive: [`history.md`](./history.md) *(contains completed `ADM-01.1`–`ADM-02.3` & handoffs)*.
 
 ## Current state
-Task completed: ADM-02.3 · Branch: `feat/adm-02-room-deactivation` (create branch from `main` before committing, then merge via **Create a merge commit**) · Next step: `admin-panel` MVP complete (`ADM-01.1`–`ADM-02.3` done); proceed to `schedules-info` (`SCH-01.1`) or `notifications-comms` (`NOTIF-01.1`).
+Task completed: ADM-03.1 · Branch: `fix/adm-03-deactivation-fixes` (create from `main` and commit `admin-panel_todo.md`, `history.md`, `src/Service/RoomRuleService.php`, and `public/scripts/admin-rooms.js`, then merge via **Create a merge commit**) · Next step: `ADM-03.2` (sync docs, contracts, and schema prose with live `ADM-01.1`–`ADM-02.3` implementation on `docs/adm-03-sync-docs`), followed by `ADM-03.3`–`ADM-03.4` (SHOULD-FIX) and optional `ADM-03.5`–`ADM-03.6`.
 
 ## Steps
 
-### ADM-01 User management & blocking (`/admin/users`)
-- [x] ADM-01.1 Implement `/admin/users` SSR shell and `/api/admin/users/*` Fetch API endpoints (`ACTION_ADMIN_USERS_LIST`, `ACTION_ADMIN_USERS_BLOCK`, `ACTION_ADMIN_USERS_DELETE`, `ACTION_ADMIN_USERS_CHANGE_ROLE`) with `X-CSRF-Token`, dormitory scoping for `administration`, `session_version` bump on block, shared `public/scripts/api-client.js`, and optional `AuditLogRepository` hook
-  - Files: `src/Service/AdminUserService.php`, `src/Repository/UserRepository.php`, `src/controllers/AdminController.php`, `src/controllers/ApiAdminController.php`, `src/Container.php`, `public/index.php`, `public/views/admin-users.html.php`, `public/css/admin.css`, `public/scripts/admin-users.js`, `lang/pl.php`, `lang/en.php`
-  - Done when: `admin` (global, non-self) and `administration` (own dorm `student` accounts only) can filter/list/block users via Fetch API, blocked users are evicted on next request, `403` triggers on unauthorized roles/cross-dorm/self actions, and `password_hash` is never returned
-  - Depends on: `AUTH-03.1`, `INFRA-06.3`
-
-### ADM-02 Common-room management (`/admin/rooms`)
-- [x] ADM-02.1 Implement `/admin/rooms` management page (`ACTION_ROOM_MANAGE` scoped to own `dormitoryId` for `administration` and global for `admin`) to:
-  - Toggle room operational availability (`available` / `maintenance`) and edit room metadata (`name`, `location`, `description`, `capacity`, `slot_minutes`)
-  - Add, edit, toggle, and remove `room_booking_rules` — both numeric limits (`max_duration_hours`, `max_daily_hours`, `max_weekly_bookings`, `min_advance_minutes`, `max_advance_days`) and policy rules (`restrict_to_resident_dormitory`)
-  - Files: `src/Model/CommonRoom.php`, `src/Model/RoomBookingRule.php`, `src/Service/RoomRuleService.php`, `src/Service/ReservationService.php`, `src/Repository/CommonRoomRepository.php`, `src/controllers/AdminRoomController.php`, `src/Container.php`, `public/index.php`, `public/views/admin-rooms.html.php`, `public/views/admin-users.html.php`, `public/css/admin.css`, `public/scripts/admin-rooms.js`, `lang/pl.php`, `lang/en.php`, `docs/contracts/http-contract.md`
-  - Done when: staff (`administration` for own dorm, `admin` for any dorm) can switch `available`/`maintenance` and manage booking rules, and `/reservations` immediately reflects updated availability and enforces the rules server-side
-  - Depends on: `RES-01.1`, `RES-02.1`, `INFRA-06.3`
-- [x] ADM-02.2 Implement safe room photo upload & replacement on `/admin/rooms` (`POST /admin/rooms/{id}/photo`, `multipart/form-data`, CSRF, `ACTION_ROOM_MANAGE`) using `UploadService::storeImage(..., 'rooms')` and old-upload cleanup via `UploadService::delete()`
-  - Files: `src/controllers/AdminRoomController.php`, `src/Service/RoomRuleService.php`, `src/Repository/CommonRoomRepository.php`, `public/index.php`, `public/views/admin-rooms.html.php`, `public/scripts/admin-rooms.js`, `lang/pl.php`, `lang/en.php`, `docs/contracts/http-contract.md`
-  - Done when: valid JPEG/PNG/WebP uploads save to `/uploads/rooms/<random>.<ext>`, render on `/admin/rooms` and `/reservations`, replacing a photo cleans up the previous `/uploads/rooms/*` file (leaving `/img/*` untouched), and spoofed/oversized files return localized `422` errors
-  - Depends on: `ADM-02.1`, `INFRA-07.1`
-- [x] ADM-02.3 Implement room soft-deactivation & reactivation (`common_rooms.is_active`, `POST /admin/rooms/{id}/status` with CSRF + `ACTION_ROOM_MANAGE`) inside a `SELECT ... FOR UPDATE` transaction with explicit handling of upcoming `confirmed` reservations
-  - Files: `src/Service/RoomRuleService.php`, `src/Repository/CommonRoomRepository.php`, `src/Repository/ReservationRepository.php`, `src/controllers/AdminRoomController.php`, `public/index.php`, `public/views/admin-rooms.html.php`, `public/scripts/admin-rooms.js`, `lang/pl.php`, `lang/en.php`, `docs/contracts/http-contract.md`
-  - Done when: deactivated rooms disappear from resident `/reservations` catalog and cannot be booked (`404`/`409`), historical `reservations` remain intact (`ON DELETE RESTRICT`), staff can reactivate disabled rooms, and upcoming bookings are handled safely without silent data loss
-  - Depends on: `ADM-02.1`
+### ADM-03 Post-merge fixes, hardening & cleanup
+- [x] ADM-03.1 **(MUST-FIX)** Fix room-deactivation e-mail delivery and JS `409` TOCTOU confirmation bypass (`fix/adm-03-deactivation-fixes`)
+  - Replace non-existent `$this->mailService->sendPlainText(...)` in `RoomRuleService::notifyAffectedResidents()` with `$this->mailService->send($email, $subject, $body)` and log transport failures via sanitized `error_log` instead of silently swallowing errors
+  - Update `#admin-room-status-confirm` in `public/scripts/admin-rooms.js` to set `confirm_cancel_bookings = upcomingCount > 0 ? '1' : '0'` so zero-count dialogs still hit the server `409 room_has_upcoming_reservations` gate if a booking lands concurrently
+  - Files: `src/Service/RoomRuleService.php`, `public/scripts/admin-rooms.js`, `docs/sections/admin-panel/admin-panel_todo.md`, `docs/sections/admin-panel/history.md`
+  - Done when: deactivating a room with an upcoming confirmed booking delivers the cancellation notice in Mailpit (`http://localhost:8025`), and a concurrent booking created after opening a 0-booking dialog triggers `409` with the inline confirmation banner instead of silent cancellation
+  - Depends on: `ADM-02.3`
+- [ ] ADM-03.2 **(SHOULD-FIX)** Sync root and section documentation, contracts, and schema prose with live `ADM-01.1`–`ADM-02.3` implementation (`docs/adm-03-sync-docs`)
+  - Move `ADM-02.3` (`POST /admin/rooms/{id}/status`) from Planned to Exists and update i18n count (`893` -> `912`) in `AGENTS.md` and `docs/project-status.md`
+  - Update `README.md` to move `ADM-01`–`ADM-02` to implemented features, add all 13 live `/admin/*` and `/api/admin/*` routes to the active routes table, and sync service/i18n counts
+  - Fix `docs/sections/admin-panel/architecture.md` (remove non-existent `PATCH /api/admin/rooms/{id}/active`, add `POST /admin/rooms/{id}/status` to `AdminRoomController`, document actual `409` + `confirm_cancel_bookings=1` + `MailService` flow, mark `AuditLogRepository` as active required dependency) and `docs/sections/admin-panel/AGENTS.md` Rule 6 (`admin_user_*` canonical event names)
+  - Update `docs/contracts/http-contract.md` (add `404` on `PATCH /api/admin/users/{id}/block` & `/role`, `403`/`404` on `/admin/rooms/{id}/metadata` & `/photo`, `ADM-02.1–ADM-02.3` tag) and `docs/database/schema.md` Section 1 `users` table prose (`session_version` from `0006` and `0005` token columns)
+  - Files: `AGENTS.md`, `README.md`, `docs/project-status.md`, `docs/contracts/http-contract.md`, `docs/database/schema.md`, `docs/sections/admin-panel/architecture.md`, `docs/sections/admin-panel/AGENTS.md`, `docs/sections/admin-panel/admin-panel_todo.md`
+  - Done when: all listed docs accurately match `public/index.php`, `lang/{pl,en}.php`, `AuditLogRepository`, and `database/dump.sql`
+  - Depends on: `ADM-03.1`
+- [ ] ADM-03.3 **(SHOULD-FIX)** Fix HTML5 validity, WCAG 2.1 AA accessibility, focus management, and 4-stat mobile responsiveness on `/admin/users` and `/admin/rooms` (`fix/adm-03-wcag-responsive`)
+  - Remove invalid empty `<div class="admin-summary-divider">` children from `<dl class="admin-summary-box">` in both admin views and render separators via CSS
+  - Fix 4-stat `.admin-summary-box` layout on `/admin/rooms` for `375px` mobile (2×2 grid or `flex-wrap`, wrapping/centered labels) and wider desktop sizing
+  - Add `id="admin-user-role-{id}"` and `name="role"` to inline role `<select>` in `admin-users.html.php` and `admin-users.js`
+  - Make `.admin-dialog` scrollable on short viewports / 200% zoom (`max-height: calc(100dvh - 24px); overflow-y: auto`)
+  - Restore keyboard focus in `admin-users.js` after role change, filter reset, error retry, and pagination button clicks
+  - Output initial SSR `hidden`/`disabled` attributes on `#rule-dormitory-group`, `#rule-category-group`, and `#rule-room-group` in `admin-rooms.html.php` (eliminating CLS and no-JS field conflicts)
+  - Add explicit `:disabled` styles (and `:not(:disabled):hover` guards) for `.admin-file-input` and `.ui-btn`
+  - Add `id="room-title-{id}"` + `aria-labelledby` on room `<article>` cards and contextual accessible names (`aria-label` / `.sr-only`) on repeated per-card/per-row action buttons
+  - Files: `public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`, `public/scripts/admin-users.js`, `public/css/admin.css`, `public/css/globals.css`
+  - Done when: both admin views pass browser checks at `375px`/`768px`/`1280px+` in Dark/Light modes and `PL`/`EN`, keyboard-only navigation preserves focus, and HTML `<dl>` / form checks are clean
+  - Depends on: `ADM-02.3`
+- [ ] ADM-03.4 **(SHOULD-FIX)** Enforce client-side photo upload form submission guard on `/admin/rooms` (`fix/adm-03-photo-upload-validation`)
+  - Wire a `submit` handler on `form[data-room-photo-form]` in `public/scripts/admin-rooms.js` to block missing, unsupported-type, or `> 5 MiB` uploads with localized inline error in `#room-photo-error-{id}`, `aria-invalid="true"`, and focus on the file input (preventing raw Nginx `413` responses on `> 10 MiB` files)
+  - Revoke created `previewObjectUrls` on `pagehide`
+  - Files: `public/scripts/admin-rooms.js`
+  - Done when: submitting empty, `.gif`, or `> 5 MiB` photo forms is blocked client-side with localized error feedback and valid JPEG/PNG/WebP uploads succeed cleanly
+  - Depends on: `ADM-02.2`
+- [ ] ADM-03.5 **(OPTIONAL)** Backend hardening for room management, clock determinism, and moderation edge cases (`refactor/adm-03-backend-hardening`)
+  - Evaluate and implement selected items: upcoming-bookings warning/handling when toggling `maintenance`; bind `:now::timestamptz` to `cancelled_at` in `ReservationRepository::cancelUpcomingConfirmedForRoom()` for deterministic `CampusClock::fixed()` PHPUnit tests; bilingual PL+EN cancellation e-mail body in `RoomRuleService::notifyAffectedResidents()`; restrict `lockActiveAdminIds()` to `admin` targets in `AdminUserService`; decide on `403` vs documented `404` for `administration` missing-ID lookups; allow editing non-target fields of rules bound to inactive rooms; optional migration `0013` for room/rule audit events
+  - Files: `src/Service/RoomRuleService.php`, `src/Service/AdminUserService.php`, `src/Repository/ReservationRepository.php`, `lang/pl.php`, `lang/en.php` *(plus optional migration `0013` & `AuditLogRepository.php`)*
+  - Done when: selected items pass `verify-dod.mjs` and Docker integration checks with `http-contract.md` / `schema.md` synced
+  - Depends on: `ADM-03.1`
+- [ ] ADM-03.6 **(OPTIONAL)** Frontend DRY refactor and CSS token cleanup for admin views (`refactor/adm-03-frontend-cleanup`)
+  - Split `public/views/admin-rooms.html.php` (1,338 lines) into focused partials (`public/views/partials/admin/section-tabs.php` shared with `admin-users.html.php`, `room-card.php`, `booking-rules.php`, `room-dialogs.php`)
+  - Remove 9 unused `$i18nPayload` keys in `admin-users.html.php` and unused `.admin-page-btn.is-disabled` selector in `admin.css`
+  - Refactor `admin-rooms.js` to use `api.readJsonDataset()` for rule edit data, remove English fallback literals, clear `?edit_rule=` via `history.replaceState` on cancel, and deduplicate `<dialog>` confirmation boilerplate
+  - Replace hardcoded hero/summary hex colors in `admin.css` with `tokens.css` variables *(coordinate input border WCAG 1.4.11 contrast with `UI-05.1`)*
+  - Files: `public/views/admin-rooms.html.php`, `public/views/admin-users.html.php`, `public/views/partials/admin/*.php`, `public/scripts/admin-rooms.js`, `public/css/admin.css`
+  - Done when: `verify-dod.mjs` passes with zero regressions across `/admin/users` and `/admin/rooms` in Dark/Light modes and `PL`/`EN`
+  - Depends on: `ADM-03.3`, `ADM-03.4`
 
 ## Open questions
 - [x] **Upcoming reservations when deactivating a room (`ADM-02.3`):** Resolved — returns `409 Conflict` (`room_has_upcoming_reservations`) unless `confirm_cancel_bookings=1` is explicitly confirmed (via `<dialog>` or inline `409` fallback form), then atomically cancels upcoming `confirmed` bookings and notifies affected residents via `MailService`.
 
 ## Handoff log
-### 2026-12-30 · ADM-02.3
-- Done: Implemented `POST /admin/rooms/{id}/status` (`AdminRoomController::updateActiveStatus`, `RoomRuleService::updateActiveStatus`, `CommonRoomRepository::updateIsActive`, `ReservationRepository::countUpcomingConfirmedByRoomIds` / `countUpcomingConfirmedByRoom` / `cancelUpcomingConfirmedForRoom`, `Container.php`, `public/index.php`) with CSRF + `ACTION_ROOM_MANAGE`, `SELECT ... FOR UPDATE` transaction on `common_rooms`, `409` confirmation gate + atomic cancellation + best-effort `MailService` notices for upcoming `confirmed` reservations, 4th summary stat & `inactive` filter in `admin-rooms.html.php` / `admin.css`, accessible `<dialog id="admin-room-status-dialog">` in `admin-rooms.js`, and 19 PL/EN keys in `lang/{pl,en}.php`. Verified via `verify-dod.mjs` (GREEN), 14/14 Docker PHP/PostgreSQL integration assertions, and 3 read-only reviewers (`security-auditor` PASS, `contract-checker`, `ui-standards-reviewer`) with all required fixes applied.
-- Next conversation needs to know: `admin-panel` (`ADM-01.1`–`ADM-02.3`) is MVP-complete; create branch `feat/adm-02-room-deactivation` from `main` before committing and merge via **Create a merge commit**.
-- Fragile / not covered: Live visual browser screenshot check of `/admin/rooms` in Dark/Light modes was not run in this session; PHPUnit unit tests remain planned under `INFRA-08.1`.
-### 2026-12-30 · ADM-02.1 & ADM-02.2
-- Done: Implemented `/admin/rooms` SSR view + PRG endpoints (`POST /admin/rooms/{id}/availability`, `/metadata`, `/photo`, `POST /admin/rooms/rules`, `/toggle`, `/delete`) with `RoomBookingRule` model, extended `CommonRoom` & `CommonRoomRepository`, `RoomRuleService`, `AdminRoomController`, DI wiring in `Container.php` & `public/index.php`, admin section tabs across `admin-users.html.php`/`admin-rooms.html.php`, responsive Dark/Light CSS (`admin.css`), `admin-rooms.js` (`window.PortalApi`, client photo preview & validation, dynamic rule form, `<dialog>` delete confirmation), 160 PL/EN translation keys (`admin.nav.*`, `admin.rooms.*`), and `ReservationService::localizeRoom()`/`localizeReservation()` preservation of custom DB-edited room metadata. Verified via `verify-dod.mjs --migrations` (GREEN), 47/47 live HTTP/PostgreSQL/Nginx/UploadService integration assertions, live Chrome browser checks (`1280px`/`768px`/`375px`, Dark/Light anti-FOUC, PL/EN), and 3 read-only reviewers (`security-auditor`, `contract-checker`, `ui-standards-reviewer`) with all required fixes and browser visual polish applied.
-- Next conversation needs to know: Create branch `feat/adm-02-admin-rooms` from `main` before committing, then proceed with `ADM-02.3` (`common_rooms.is_active` soft-deactivation & upcoming reservations policy). Note: `browser` audit also flagged minor pre-existing shell items (`UI-05.1` light-mode `.legal-copy` contrast `3.37:1`, `/favicon.ico` 404, and `admin-users.html.php` inline role `<select>` `id`/`name` attrs) left outside this step's scope.
-### 2026-12-30 · ADM-01.1
-- Done: Implemented `/admin/users` SSR view and `/api/admin/users`, `PATCH /api/admin/users/{id}/block`, `PATCH /api/admin/users/{id}/role`, `DELETE /api/admin/users/{id}` with `AdminUserService`, `AdminController`, `ApiAdminController`, extended `UserRepository`/`DormitoryRepository`, DI wiring in `Container.php` & `public/index.php`, PL/EN `admin.users.*` translations (85 keys each), Figma-aligned responsive desktop table / mobile card UI (`admin.css`, `admin-users.html.php`, `--mask-unlock`), and `admin-users.js` (`window.PortalApi`, `AbortController`, `textContent`-only DOM, native `<dialog>` modals with focus restoration). Verified via `verify-dod.mjs` (GREEN), 50/50 PostgreSQL integration assertions, and 3 read-only reviewers (`ui-standards-reviewer`, `contract-checker`, `security-auditor`) with all required fixes resolved.
-- Next conversation needs to know: Branch `feat/adm-01-admin-panel` is ready to commit and merge via **Create a merge commit**; next step is `ADM-02.1` (`/admin/rooms` availability & `room_booking_rules`).
-- Fragile / not covered: Live visual browser screenshot check in `375px`/`768px`/`1280px+` and Dark/Light themes was not automated in this session — owner should spot-check `http://localhost:8080/admin/users` as `admin` and `adm1`; PHPUnit unit tests remain planned under `INFRA-08.1`.
-### 2026-12-19 · Planning & Generalization Pass
-- Done: Created `docs/sections/admin-panel/{AGENTS.md,architecture.md}`, added mandatory `INFRA-06.3` prerequisite dependency (`AppController` helpers, `CampusClock`, `api-client.js`), and split `ADM-02` into three focused steps: `ADM-02.1` (availability & booking rules), `ADM-02.2` (room photo upload via `UploadService('rooms')`), and `ADM-02.3` (room soft-deactivation `is_active` toggle).
-- Next conversation needs to know: Complete `INFRA-06.3` first; then start `ADM-01.1` on branch `feat/adm-01-admin-panel`.
-### 2026-12-19 · Planning
-- Done: Added `ADM-02.1` covering admin/administration management of common-room availability (`available`/`maintenance`/`disabled`) and configurable booking rules (numeric caps + cross-dormitory restrictions such as own-dorm-only laundry), aligned with `RES-01.1`/`RES-02.1` in `docs/sections/reservations/reservations_todo.md` and `http-contract.md`.
+### 2026-12-30 · ADM-03.1
+- Done: Replaced non-existent `MailService::sendPlainText()` in `RoomRuleService::notifyAffectedResidents()` with `MailService::send($email, $subject, $body)` plus sanitized `error_log` reporting on `false` return and caught `Throwable` (`LogSanitizer::redactAndSanitize`), and updated `#admin-room-status-confirm` in `public/scripts/admin-rooms.js` (`parseUpcomingCount`) to set `confirm_cancel_bookings` to `'1'` only when `upcomingCount > 0` (`'0'` otherwise). Verified via `node .agents/scripts/verify-dod.mjs --migrations` (`GREEN`), PHP SMTP/exception log test (`event=deactivation_mail_failed` / `deactivation_mail_exception` with secret redaction), live Chrome + PostgreSQL + Mailpit TOCTOU & cancellation tests (`409` banner on concurrent booking, `303` deactivation + UTF-8 Mailpit e-mail, `upcomingCount > 0` direct confirmation + Mailpit e-mail, clean room reactivation, 0 JS errors), and 3 read-only reviewers (`security-auditor` PASS, `contract-checker` CONSISTENT, `ui-standards-reviewer` COMPLIANT).
+- Next conversation needs to know: Create branch `fix/adm-03-deactivation-fixes` from `main`, commit the pending `admin-panel_todo.md` & `history.md` docs together with `RoomRuleService.php` & `admin-rooms.js`, and merge via **Create a merge commit** before starting `ADM-03.2` (`docs/adm-03-sync-docs`).
+- Fragile / not covered: PHPUnit unit tests remain planned under `INFRA-08.1`; reviewer optional hardening notes (skipping blocked/unverified users in `notifyAffectedResidents()`, `expected_upcoming_count` check for non-zero dialogs, and `MailService::logError()` `LogSanitizer` delegation) remain optional backlog ideas for `ADM-03.5`.
+
+### 2026-12-30 · Post-merge ADM audit (`ADM-03.1`–`ADM-03.6` queued)
+- Done: Audited merged `ADM-01.1`–`ADM-02.3` (`main` @ `6f0123e`) across backend, frontend, DB, contracts, and docs; archived completed `ADM-01`–`ADM-02` steps & handoffs to [`history.md`](./history.md) and queued 6 independent follow-up tasks (`ADM-03.1` MUST-FIX, `ADM-03.2`–`ADM-03.4` SHOULD-FIX, `ADM-03.5`–`ADM-03.6` OPTIONAL) in `admin-panel_todo.md`.
+- Next conversation needs to know: Start with `ADM-03.1` — create branch `fix/adm-03-deactivation-fixes` from `main` and commit the already-pending `admin-panel_todo.md` & `history.md` changes together with the `ADM-03.1` fixes (`MailService::sendPlainText()` -> `send()` and JS unconditional `confirm_cancel_bookings=1` TOCTOU bypass). Each subsequent `ADM-03.*` task is scoped for its own conversation, branch, and PR (`Create a merge commit`).

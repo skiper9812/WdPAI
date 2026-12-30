@@ -14,6 +14,7 @@ use App\Repository\CommonRoomRepository;
 use App\Repository\DormitoryRepository;
 use App\Repository\ReservationRepository;
 use App\Support\CampusClock;
+use App\Support\LogSanitizer;
 use DateTimeImmutable;
 use DateTimeInterface;
 use PDO;
@@ -400,9 +401,24 @@ final class RoomRuleService
                     'time' => $startsAt->format('H:i') . '–' . $endsAt->format('H:i'),
                 ]);
 
-                $this->mailService->sendPlainText($email, $subject, $body);
-            } catch (Throwable) {
-                // Room deactivation already committed; do not fail request on SMTP error.
+                $sent = $this->mailService->send($email, $subject, $body);
+                if (!$sent) {
+                    error_log(sprintf(
+                        '[Portal][AdminRooms] event=deactivation_mail_failed room_id=%d reservation_id=%d user_id=%d',
+                        $room->id(),
+                        $row['id'],
+                        $row['user_id'],
+                    ));
+                }
+            } catch (Throwable $exception) {
+                // Room deactivation already committed; log sanitized failure without breaking request.
+                error_log(sprintf(
+                    '[Portal][AdminRooms] event=deactivation_mail_exception room_id=%d reservation_id=%d user_id=%d error=%s',
+                    $room->id(),
+                    $row['id'],
+                    $row['user_id'],
+                    LogSanitizer::redactAndSanitize($exception->getMessage(), 200),
+                ));
             }
         }
     }
