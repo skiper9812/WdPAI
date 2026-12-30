@@ -6,6 +6,7 @@ namespace App;
 
 use App\Auth\Authorization;
 use App\Controller\AdminController;
+use App\Controller\AdminRoomController;
 use App\Controller\ApiAdminController;
 use App\Controller\ApiReservationController;
 use App\Controller\DashboardController;
@@ -29,6 +30,7 @@ use App\Service\ProfileService;
 use App\Service\RateLimiter;
 use App\Service\ReservationCronService;
 use App\Service\ReservationService;
+use App\Service\RoomRuleService;
 use App\Service\Translator;
 use App\Service\UploadService;
 use App\Support\CampusClock;
@@ -191,10 +193,31 @@ final class Container
         );
 
         $container->singleton(
+            RoomRuleService::class,
+            static fn (self $c): RoomRuleService => new RoomRuleService(
+                $c->get(PDO::class),
+                $c->get(CommonRoomRepository::class),
+                $c->get(DormitoryRepository::class),
+                $c->get(Authorization::class),
+                $c->get(Translator::class),
+                $c->get(UploadService::class),
+            ),
+        );
+
+        $container->singleton(
             AdminController::class,
             static fn (self $c): AdminController => new AdminController(
                 $c->get(AuthService::class),
                 $c->get(AdminUserService::class),
+                $c->get(Translator::class),
+                $c->get(Authorization::class),
+            ),
+        );
+        $container->singleton(
+            AdminRoomController::class,
+            static fn (self $c): AdminRoomController => new AdminRoomController(
+                $c->get(AuthService::class),
+                $c->get(RoomRuleService::class),
                 $c->get(Translator::class),
                 $c->get(Authorization::class),
             ),

@@ -720,33 +720,51 @@ final class ReservationService
         $code = $room->code();
         if (preg_match('/^ds\d+-laundry-(\d+)$/', $code, $matches) === 1) {
             $dormLabel = trim($room->dormitoryCode() . ' ' . $room->dormitoryName());
+            $nameParams = [
+                'num' => $matches[1],
+                'dorm' => $dormLabel,
+            ];
 
-            return $room->withLocalizedDetails(
-                $this->translator->trans('room_catalog.laundry.name', [
-                    'num' => $matches[1],
-                    'dorm' => $dormLabel,
-                ]),
-                $this->translator->trans('room_catalog.laundry.location'),
-                $this->translator->trans('room_catalog.laundry.desc'),
-            );
+            $defaultPlName = $this->translator->trans('room_catalog.laundry.name', $nameParams, 'pl');
+            $defaultPlLocation = $this->translator->trans('room_catalog.laundry.location', [], 'pl');
+            $defaultPlDesc = $this->translator->trans('room_catalog.laundry.desc', [], 'pl');
+
+            // Preserve custom staff edits made in /admin/rooms while still localizing unedited seeded defaults.
+            $resolvedName = $room->name() === $defaultPlName
+                ? $this->translator->trans('room_catalog.laundry.name', $nameParams)
+                : $room->name();
+            $resolvedLocation = $room->location() === $defaultPlLocation
+                ? $this->translator->trans('room_catalog.laundry.location')
+                : $room->location();
+            $resolvedDesc = $room->description() === $defaultPlDesc
+                ? $this->translator->trans('room_catalog.laundry.desc')
+                : $room->description();
+
+            return $room->withLocalizedDetails($resolvedName, $resolvedLocation, $resolvedDesc);
         }
 
         $nameKey = 'room_catalog.' . $code . '.name';
-        $localizedName = $this->translator->trans($nameKey);
-        if ($localizedName === $nameKey) {
+        $defaultPlName = $this->translator->trans($nameKey, [], 'pl');
+        if ($defaultPlName === $nameKey) {
             return $room;
         }
 
         $locationKey = 'room_catalog.' . $code . '.location';
-        $localizedLocation = $this->translator->trans($locationKey);
         $descKey = 'room_catalog.' . $code . '.desc';
-        $localizedDesc = $this->translator->trans($descKey);
+        $defaultPlLocation = $this->translator->trans($locationKey, [], 'pl');
+        $defaultPlDesc = $this->translator->trans($descKey, [], 'pl');
 
-        return $room->withLocalizedDetails(
-            $localizedName,
-            $localizedLocation !== $locationKey ? $localizedLocation : $room->location(),
-            $localizedDesc !== $descKey ? $localizedDesc : $room->description(),
-        );
+        $resolvedName = $room->name() === $defaultPlName
+            ? $this->translator->trans($nameKey)
+            : $room->name();
+        $resolvedLocation = ($defaultPlLocation !== $locationKey && $room->location() === $defaultPlLocation)
+            ? $this->translator->trans($locationKey)
+            : $room->location();
+        $resolvedDesc = ($defaultPlDesc !== $descKey && $room->description() === $defaultPlDesc)
+            ? $this->translator->trans($descKey)
+            : $room->description();
+
+        return $room->withLocalizedDetails($resolvedName, $resolvedLocation, $resolvedDesc);
     }
 
     private function localizeReservation(Reservation $reservation): Reservation
@@ -756,25 +774,36 @@ final class ReservationService
             return $reservation;
         }
 
+        $currentRoomName = (string) ($reservation->roomName() ?? '');
+
         if (preg_match('/^ds\d+-laundry-(\d+)$/', $code, $matches) === 1) {
             $dormLabel = trim(
                 (string) ($reservation->dormitoryCode() ?? '') . ' ' . (string) ($reservation->dormitoryName() ?? ''),
             );
+            $params = [
+                'num' => $matches[1],
+                'dorm' => $dormLabel,
+            ];
+            $defaultPlName = $this->translator->trans('room_catalog.laundry.name', $params, 'pl');
+            if ($currentRoomName !== '' && $currentRoomName !== $defaultPlName) {
+                return $reservation;
+            }
 
             return $reservation->withLocalizedRoomName(
-                $this->translator->trans('room_catalog.laundry.name', [
-                    'num' => $matches[1],
-                    'dorm' => $dormLabel,
-                ]),
+                $this->translator->trans('room_catalog.laundry.name', $params),
             );
         }
 
         $nameKey = 'room_catalog.' . $code . '.name';
-        $localizedName = $this->translator->trans($nameKey);
-        if ($localizedName === $nameKey) {
+        $defaultPlName = $this->translator->trans($nameKey, [], 'pl');
+        if ($defaultPlName === $nameKey) {
             return $reservation;
         }
 
-        return $reservation->withLocalizedRoomName($localizedName);
+        if ($currentRoomName !== '' && $currentRoomName !== $defaultPlName) {
+            return $reservation;
+        }
+
+        return $reservation->withLocalizedRoomName($this->translator->trans($nameKey));
     }
 }

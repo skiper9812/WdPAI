@@ -17,11 +17,12 @@ Local rules for the administration panel section (user moderation, common-room a
 
 ## Owned paths
 
-- `src/Service/AdminUserService.php` *(planned)*, `src/Service/RoomRuleService.php` *(planned)*
-- `src/controllers/AdminController.php` *(planned)*, `src/controllers/ApiAdminController.php` *(planned)*, `src/controllers/AdminRoomController.php` *(planned)*
-- `public/views/admin-users.html.php` *(planned)*, `public/views/admin-rooms.html.php` *(planned)*
-- `public/css/admin.css` *(planned)*
-- `public/scripts/admin-users.js` *(planned)*, `public/scripts/admin-rooms.js` *(planned)*
+- `src/Model/RoomBookingRule.php`
+- `src/Service/AdminUserService.php`, `src/Service/RoomRuleService.php`
+- `src/controllers/AdminController.php`, `src/controllers/ApiAdminController.php`, `src/controllers/AdminRoomController.php`
+- `public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`
+- `public/css/admin.css`
+- `public/scripts/admin-users.js`, `public/scripts/admin-rooms.js`
 
 ## Section rules
 
