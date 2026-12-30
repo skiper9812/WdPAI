@@ -38,6 +38,8 @@ $isEmailVerified = (bool) ($profileData['is_email_verified'] ?? false);
 $escapedCsrf = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES, 'UTF-8');
 $hasPasswordError = isset($passwordError) && is_string($passwordError) && $passwordError !== '';
 $passwordInvalidMap = array_flip(is_array($passwordInvalidFields ?? null) ? $passwordInvalidFields : []);
+$hasDeleteError = isset($deleteError) && is_string($deleteError) && $deleteError !== '';
+$deleteInvalidMap = array_flip(is_array($deleteInvalidFields ?? null) ? $deleteInvalidFields : []);
 ?>
 <?php require __DIR__ . '/partials/navigation.php'; ?>
 
@@ -223,8 +225,8 @@ $passwordInvalidMap = array_flip(is_array($passwordInvalidFields ?? null) ? $pas
                             id="profile-password-feedback"
                             class="profile-feedback<?= $hasPasswordError ? ' profile-feedback--error' : '' ?>"
                             role="<?= $hasPasswordError ? 'alert' : 'status' ?>"
-                            aria-live="polite"
-                            <?= $hasPasswordError ? '' : 'hidden' ?>
+                            <?= $hasPasswordError ? '' : 'aria-live="polite" hidden' ?>
+                            tabindex="-1"
                         ><?= $hasPasswordError ? htmlspecialchars($passwordError, ENT_QUOTES, 'UTF-8') : '' ?></div>
 
                         <div class="profile-field profile-field--narrow">
@@ -399,14 +401,18 @@ $passwordInvalidMap = array_flip(is_array($passwordInvalidFields ?? null) ? $pas
                         method="post"
                         action="/profile-settings/delete"
                         novalidate
-                        data-preview-only="1"
                         data-msg-password="<?= htmlspecialchars($t('profile.danger.err_password'), ENT_QUOTES, 'UTF-8') ?>"
                         data-msg-confirm="<?= htmlspecialchars($t('profile.danger.err_confirm'), ENT_QUOTES, 'UTF-8') ?>"
-                        data-msg-preview="<?= htmlspecialchars($t('profile.danger.preview_notice'), ENT_QUOTES, 'UTF-8') ?>"
                     >
                         <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
 
-                        <div id="profile-delete-feedback" class="profile-feedback" role="status" aria-live="polite" hidden></div>
+                        <div
+                            id="profile-delete-feedback"
+                            class="profile-feedback<?= $hasDeleteError ? ' profile-feedback--error' : '' ?>"
+                            role="<?= $hasDeleteError ? 'alert' : 'status' ?>"
+                            <?= $hasDeleteError ? '' : 'aria-live="polite" hidden' ?>
+                            tabindex="-1"
+                        ><?= $hasDeleteError ? htmlspecialchars($deleteError, ENT_QUOTES, 'UTF-8') : '' ?></div>
 
                         <div class="profile-field profile-field--narrow">
                             <label for="delete_current_password" class="profile-field-label"><?= htmlspecialchars($t('profile.danger.current_password'), ENT_QUOTES, 'UTF-8') ?></label>
@@ -415,11 +421,12 @@ $passwordInvalidMap = array_flip(is_array($passwordInvalidFields ?? null) ? $pas
                                     id="delete_current_password"
                                     name="current_password"
                                     type="password"
-                                    class="profile-input profile-input--password"
+                                    class="profile-input profile-input--password<?= isset($deleteInvalidMap['current_password']) ? ' is-invalid' : '' ?>"
                                     placeholder="<?= htmlspecialchars($t('profile.danger.current_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                                     autocomplete="current-password"
                                     maxlength="128"
                                     required
+                                    <?php if (isset($deleteInvalidMap['current_password'])): ?>aria-invalid="true" aria-describedby="profile-delete-feedback"<?php endif; ?>
                                 />
                                 <button
                                     type="button"
@@ -442,8 +449,9 @@ $passwordInvalidMap = array_flip(is_array($passwordInvalidFields ?? null) ? $pas
                                     id="confirm_delete"
                                     name="confirm_delete"
                                     value="1"
-                                    class="sr-only profile-checkbox-input"
+                                    class="sr-only profile-checkbox-input<?= isset($deleteInvalidMap['confirm_delete']) ? ' is-invalid' : '' ?>"
                                     required
+                                    <?php if (isset($deleteInvalidMap['confirm_delete'])): ?>aria-invalid="true" aria-describedby="profile-delete-feedback"<?php endif; ?>
                                 />
                                 <label for="confirm_delete" class="profile-checkbox-label">
                                     <span class="profile-checkbox-visual" aria-hidden="true"></span>

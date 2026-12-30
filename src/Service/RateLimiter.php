@@ -11,11 +11,11 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 
 /**
- * Database-backed rolling-window login rate limiter (Security Bingo A4).
+ * Database-backed rolling-window authentication & re-authentication rate limiter (Security Bingo A4).
  *
- * Enforces both per-account (dormitory_id + identifier) and per-IP failure caps
- * persisted in PostgreSQL `auth_audit_logs` so lockouts survive PHP-FPM workers
- * and container restarts.
+ * Enforces both per-account (dormitory_id + identifier for login, user_id for profile re-auth)
+ * and per-IP failure caps persisted in PostgreSQL `auth_audit_logs` so lockouts survive
+ * PHP-FPM workers and container restarts.
  */
 final class RateLimiter
 {
@@ -62,6 +62,62 @@ final class RateLimiter
             ? $this->auditLogRepository->getAccountLoginFailureWindow(
                 $dormitoryId,
                 $trimmedIdentifier,
+                $windowStart,
+                $this->accountMaxAttempts,
+            )
+            : ['count' => 0, 'oldest_at' => null];
+
+        $ipBlocked = $ipStats['count'] >= $this->ipMaxAttempts;
+        $accountBlocked = $accountStats['count'] >= $this->accountMaxAttempts;
+
+        $ipRetryAfter = $ipBlocked ? $this->computeRetryAfter($ipStats['oldest_at'], $now) : 0;
+        $accountRetryAfter = $accountBlocked ? $this->computeRetryAfter($accountStats['oldest_at'], $now) : 0;
+        $retryAfter = max($ipRetryAfter, $accountRetryAfter);
+
+        $scope = null;
+        if ($accountBlocked && $ipBlocked) {
+            $scope = 'both';
+        } elseif ($accountBlocked) {
+            $scope = 'account';
+        } elseif ($ipBlocked) {
+            $scope = 'ip';
+        }
+
+        return [
+            'allowed' => !($accountBlocked || $ipBlocked),
+            'retry_after' => $retryAfter,
+            'scope' => $scope,
+            'account_failures' => $accountStats['count'],
+            'ip_failures' => $ipStats['count'],
+        ];
+    }
+
+    /**
+     * Evaluate whether an authenticated profile password re-authentication attempt
+     * (password change or account deletion) is permitted under per-user and per-IP limits.
+     *
+     * @return array{
+     *     allowed: bool,
+     *     retry_after: int,
+     *     scope: ?string,
+     *     account_failures: int,
+     *     ip_failures: int
+     * }
+     */
+    public function checkReauthAttempt(int $userId, string $ipAddress): array
+    {
+        $now = $this->clock->now();
+        $windowStart = $now->sub(new DateInterval('PT' . $this->windowSeconds . 'S'));
+
+        $ipStats = $this->auditLogRepository->getIpReauthFailureWindow(
+            $ipAddress,
+            $windowStart,
+            $this->ipMaxAttempts,
+        );
+
+        $accountStats = $userId > 0
+            ? $this->auditLogRepository->getUserReauthFailureWindow(
+                $userId,
                 $windowStart,
                 $this->accountMaxAttempts,
             )

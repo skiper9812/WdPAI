@@ -115,6 +115,7 @@ final class Container
                 $c->get(Translator::class),
                 $c->get(AuditLogRepository::class),
                 $c->get(CampusClock::class),
+                $c->get(RateLimiter::class),
             ),
         );
 

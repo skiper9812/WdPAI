@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 80AzQjz8YqK5mrBmrS8UeQtWvYbB3LHHOpf45N8GOHGFqWFKlUlQC6jilKR3hZZ
+\restrict RCNNgM6zy431q70OfIKaV3vHai7UUfDeI2tWJzbCkUDoKy4m7UfC21y1YCXPWPl
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -140,7 +140,7 @@ CREATE TABLE public.auth_audit_logs (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT auth_audit_logs_identifier_attempted_check CHECK (((identifier_attempted IS NULL) OR (btrim((identifier_attempted)::text) <> ''::text))),
     CONSTRAINT auth_audit_logs_ip_address_check CHECK ((btrim((ip_address)::text) <> ''::text)),
-    CONSTRAINT chk_auth_audit_logs_event_type CHECK (((event_type)::text = ANY ((ARRAY['login_success'::character varying, 'login_failed'::character varying, 'login_blocked'::character varying, 'login_unverified'::character varying, 'login_rate_limited'::character varying, 'login_input_rejected'::character varying, 'logout'::character varying, 'password_reset_requested'::character varying, 'password_reset_completed'::character varying, 'magic_login_requested'::character varying, 'magic_login_completed'::character varying, 'password_changed'::character varying, 'account_self_deleted'::character varying, 'admin_user_blocked'::character varying, 'admin_user_unblocked'::character varying, 'admin_user_role_changed'::character varying, 'admin_user_deleted'::character varying])::text[])))
+    CONSTRAINT chk_auth_audit_logs_event_type CHECK (((event_type)::text = ANY ((ARRAY['login_success'::character varying, 'login_failed'::character varying, 'login_blocked'::character varying, 'login_unverified'::character varying, 'login_rate_limited'::character varying, 'login_input_rejected'::character varying, 'logout'::character varying, 'password_reset_requested'::character varying, 'password_reset_completed'::character varying, 'magic_login_requested'::character varying, 'magic_login_completed'::character varying, 'password_changed'::character varying, 'account_self_deleted'::character varying, 'profile_reauth_failed'::character varying, 'admin_user_blocked'::character varying, 'admin_user_unblocked'::character varying, 'admin_user_role_changed'::character varying, 'admin_user_deleted'::character varying])::text[])))
 );
 
 
@@ -533,6 +533,18 @@ COPY public.auth_audit_logs (id, user_id, actor_user_id, dormitory_id, event_typ
 173	1	\N	4	login_success	123456	172.18.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36		2026-12-29 16:07:53.756602+00
 85	1	\N	4	login_success	123456	172.18.0.1	node		2026-12-29 13:13:56.870189+00
 86	1	\N	4	logout	123456	172.18.0.1	node		2026-12-29 13:13:57.110297+00
+174	1	\N	4	login_success	123456	172.18.0.1	node		2026-12-30 11:51:31.458847+00
+175	1	\N	4	login_success	123456	172.18.0.1	node		2026-12-30 11:51:31.870695+00
+176	1	\N	4	login_success	123456	172.18.0.1	node		2026-12-30 11:51:49.033828+00
+177	1	\N	4	login_success	123456	172.18.0.1	node		2026-12-30 11:51:49.318043+00
+178	1	1	4	password_changed	123456	172.18.0.1	node	source=profile_settings	2026-12-30 11:51:50.98526+00
+179	1	\N	4	login_success	123456	172.18.0.1	node		2026-12-30 11:51:51.434448+00
+180	1	1	4	password_changed	123456	172.18.0.1	node	source=profile_settings	2026-12-30 11:51:51.922805+00
+181	1	\N	4	login_success	123456	172.18.0.1	node		2026-12-30 11:51:52.214689+00
+195	4	\N	4	login_success	root	172.18.0.5			2026-12-30 12:07:41.489622+00
+202	4	\N	4	login_success	root	172.18.0.5			2026-12-30 12:08:29.679516+00
+207	1	\N	4	login_success	123456	172.18.0.1	curl/8.22.0		2026-12-30 12:15:24.913158+00
+208	1	\N	4	login_success	123456	172.18.0.1	curl/8.22.0		2026-12-30 12:16:04.311278+00
 \.
 
 
@@ -650,6 +662,13 @@ COPY public.cron_runs (id, job_name, started_at, finished_at, status, expired_co
 52	reservations	2026-12-29 16:00:00.136787+00	2026-12-29 16:00:00.161583+00	success	0	0	
 53	reservations	2026-12-29 16:05:00.148439+00	2026-12-29 16:05:00.171257+00	success	0	0	
 54	reservations	2026-12-29 16:10:00.124992+00	2026-12-29 16:10:00.148554+00	success	0	0	
+87	reservations	2026-12-30 11:55:00.909917+00	2026-12-30 11:55:00.944105+00	success	6	0	
+88	reservations	2026-12-30 12:00:00.986966+00	2026-12-30 12:00:01.010797+00	success	0	0	
+89	reservations	2026-12-30 12:05:00.946801+00	2026-12-30 12:05:00.97656+00	success	0	0	
+90	reservations	2026-12-30 12:10:00.930911+00	2026-12-30 12:10:00.954194+00	success	0	0	
+91	reservations	2026-12-30 12:15:00.972197+00	2026-12-30 12:15:01.008758+00	success	0	0	
+92	reservations	2026-12-30 12:20:01.022677+00	2026-12-30 12:20:01.050387+00	success	0	0	
+93	reservations	2026-12-30 12:25:01.010788+00	2026-12-30 12:25:01.042059+00	success	0	0	
 \.
 
 
@@ -675,17 +694,17 @@ COPY public.reservations (id, room_id, user_id, starts_at, ends_at, status, key_
 6	12	2	2026-12-29 09:00:00+00	2026-12-29 11:00:00+00	expired	1210	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
 9	23	2	2026-12-29 09:00:00+00	2026-12-29 11:00:00+00	expired	2310	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
 12	23	2	2026-12-29 07:00:00+00	2026-12-29 09:00:00+00	expired	2308	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.102955+00
-2	12	2	2026-12-29 15:00:00+00	2026-12-29 17:00:00+00	confirmed	1216	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.15138+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.15138+00
-13	23	2	2026-12-29 15:00:00+00	2026-12-29 17:00:00+00	confirmed	2316	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.158437+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.158437+00
-1	12	2	2026-12-29 17:00:00+00	2026-12-29 19:00:00+00	confirmed	1218	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.165286+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.165286+00
-14	23	2	2026-12-29 17:00:00+00	2026-12-29 19:00:00+00	confirmed	2318	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.173652+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.173652+00
-4	23	2	2026-12-29 19:00:00+00	2026-12-29 21:00:00+00	confirmed	2320	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.181064+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.181064+00
-11	12	2	2026-12-29 19:00:00+00	2026-12-29 21:00:00+00	confirmed	1220	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.186952+00	2026-12-29 12:31:37.833651+00	2026-12-29 12:35:01.186952+00
 7	23	2	2026-12-29 11:00:00+00	2026-12-29 13:00:00+00	expired	2312	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 13:00:01.072275+00
 8	12	2	2026-12-29 11:00:00+00	2026-12-29 13:00:00+00	expired	1212	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	\N	2026-12-29 12:31:37.833651+00	2026-12-29 13:00:01.072275+00
 5	12	2	2026-12-29 13:00:00+00	2026-12-29 15:00:00+00	expired	1214	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.123211+00	2026-12-29 12:31:37.833651+00	2026-12-29 15:00:01.103314+00
 10	23	2	2026-12-29 13:00:00+00	2026-12-29 15:00:00+00	expired	2314	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.144004+00	2026-12-29 12:31:37.833651+00	2026-12-29 15:00:01.103314+00
 15	1	1	2026-12-30 15:00:00+00	2026-12-30 17:00:00+00	confirmed	4821	Trening po zajęciach	\N	\N	2026-12-29 15:00:01.120347+00	2026-12-29 12:31:37.833651+00	2026-12-29 15:00:01.120347+00
+2	12	2	2026-12-29 15:00:00+00	2026-12-29 17:00:00+00	expired	1216	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.15138+00	2026-12-29 12:31:37.833651+00	2026-12-30 11:55:00.915606+00
+13	23	2	2026-12-29 15:00:00+00	2026-12-29 17:00:00+00	expired	2316	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.158437+00	2026-12-29 12:31:37.833651+00	2026-12-30 11:55:00.915606+00
+1	12	2	2026-12-29 17:00:00+00	2026-12-29 19:00:00+00	expired	1218	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.165286+00	2026-12-29 12:31:37.833651+00	2026-12-30 11:55:00.915606+00
+14	23	2	2026-12-29 17:00:00+00	2026-12-29 19:00:00+00	expired	2318	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.173652+00	2026-12-29 12:31:37.833651+00	2026-12-30 11:55:00.915606+00
+4	23	2	2026-12-29 19:00:00+00	2026-12-29 21:00:00+00	expired	2320	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.181064+00	2026-12-29 12:31:37.833651+00	2026-12-30 11:55:00.915606+00
+11	12	2	2026-12-29 19:00:00+00	2026-12-29 21:00:00+00	expired	1220	Rezerwacja demonstracyjna (pełne obłożenie dnia)	\N	\N	2026-12-29 12:35:01.186952+00	2026-12-29 12:31:37.833651+00	2026-12-30 11:55:00.915606+00
 \.
 
 
@@ -728,6 +747,7 @@ COPY public.schema_migrations (version, applied_at) FROM stdin;
 0009_init_cron_runs.sql	2026-12-29 11:54:58.502591+00
 0010_init_auth_audit_logs.sql	2026-12-29 13:11:02.744154+00
 0011_auth_audit_logs_profile_events.sql	2026-12-30 11:50:42.327433+00
+0012_auth_audit_logs_reauth_events.sql	2026-12-30 12:27:32.894771+00
 \.
 
 
@@ -736,10 +756,10 @@ COPY public.schema_migrations (version, applied_at) FROM stdin;
 --
 
 COPY public.users (id, dormitory_id, identifier, email, password_hash, full_name, room_number, role, created_at, is_blocked, blocked_at, blocked_by, blocked_reason, updated_at, email_verified_at, email_verification_token_hash, email_verification_expires_at, password_reset_token_hash, password_reset_expires_at, magic_login_token_hash, magic_login_expires_at, session_version) FROM stdin;
-1	4	123456	piotr.katniak@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$UnVvYjhLVVNsTW1vbWUwNw$Y0XHHrV4LzDq1lok3VF8Ti857hpyOMoodb4JWfzOGcY	Piotr Kątniak	330	student	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-29 11:54:58.338039+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	1
 2	4	portier1	portiernia.ds4@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$L0tPdHFTNEYwSmJja2FoZA$Hdrsb0WariuORS67VZBcLZhh5klnCSHF0NB1C5D2QFY	Marek Nowak	Portiernia	porter	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-29 11:54:58.338039+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	1
 3	1	adm1	administracja.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$NmVEWFhxSThyNlNmdXFQRQ$cPCLYu7NnwyNA2cGIdlTz/1mQrcoD3PmAFB6lOypAmE	Anna Kowalska	Biuro 101	administration	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-29 11:54:58.338039+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	1
 4	4	root	admin.osiedle@pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$QmtObzNOcTZXWGcyT3cwWQ$Jdq44z8I8JoG/2i1FEPybN2LldAzYcv8bKrAByXq4X0	Administrator Systemu	\N	admin	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-29 11:54:58.338039+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	1
+1	4	123456	piotr.katniak@student.pk.edu.pl	$argon2id$v=19$m=65536,t=4,p=1$c2xNRXM5bnRSVlF4UkVUZg$+hi42FaZk0sgg6mIrPBSoWkbs5dYdeDokMXCABjDMdQ	Piotr Kątniak	330	student	2026-12-29 11:54:05.553883+00	f	\N	\N	\N	2026-12-30 11:51:51.922956+00	2026-12-29 11:54:05.553883+00	\N	\N	\N	\N	\N	\N	3
 \.
 
 
@@ -747,7 +767,7 @@ COPY public.users (id, dormitory_id, identifier, email, password_hash, full_name
 -- Name: auth_audit_logs_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.auth_audit_logs_id_seq', 173, true);
+SELECT pg_catalog.setval('public.auth_audit_logs_id_seq', 208, true);
 
 
 --
@@ -761,7 +781,7 @@ SELECT pg_catalog.setval('public.common_rooms_id_seq', 47, true);
 -- Name: cron_runs_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.cron_runs_id_seq', 86, true);
+SELECT pg_catalog.setval('public.cron_runs_id_seq', 93, true);
 
 
 --
@@ -775,7 +795,7 @@ SELECT pg_catalog.setval('public.dormitories_id_seq', 8, true);
 -- Name: reservations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.reservations_id_seq', 16, true);
+SELECT pg_catalog.setval('public.reservations_id_seq', 23, true);
 
 
 --
@@ -789,7 +809,7 @@ SELECT pg_catalog.setval('public.room_booking_rules_id_seq', 15, true);
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 8, true);
+SELECT pg_catalog.setval('public.users_id_seq', 19, true);
 
 
 --
@@ -1149,5 +1169,5 @@ ALTER TABLE ONLY public.users
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 80AzQjz8YqK5mrBmrS8UeQtWvYbB3LHHOpf45N8GOHGFqWFKlUlQC6jilKR3hZZ
+\unrestrict RCNNgM6zy431q70OfIKaV3vHai7UUfDeI2tWJzbCkUDoKy4m7UfC21y1YCXPWPl
 
