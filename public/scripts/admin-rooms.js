@@ -394,4 +394,89 @@
       }
     });
   }
+
+  // Accessible room soft-deactivation confirmation dialog (ADM-02.3)
+  const roomStatusDialog = document.getElementById('admin-room-status-dialog');
+  const roomStatusMessage = document.getElementById('admin-room-status-dialog-message');
+  const roomStatusCancel = document.getElementById('admin-room-status-cancel');
+  const roomStatusConfirm = document.getElementById('admin-room-status-confirm');
+
+  let pendingStatusForm = null;
+  let lastStatusTrigger = null;
+
+  document.querySelectorAll('form[data-room-status-form]').forEach((formEl) => {
+    formEl.addEventListener('submit', (event) => {
+      if (formEl.dataset.desiredActive !== '0' || formEl.dataset.confirmed === '1') {
+        return;
+      }
+      if (!roomStatusDialog || typeof roomStatusDialog.showModal !== 'function') {
+        return;
+      }
+
+      event.preventDefault();
+      pendingStatusForm = formEl;
+      lastStatusTrigger = formEl.querySelector('button[type="submit"]');
+
+      const roomName = formEl.dataset.roomName || '';
+      const upcomingCount = Number.parseInt(formEl.dataset.upcomingCount || '0', 10) || 0;
+
+      if (roomStatusMessage) {
+        if (upcomingCount > 0) {
+          roomStatusMessage.textContent = api.formatTemplate(
+            i18n.roomDeactivateDialogMsgBookingsTpl || '',
+            { room: roomName, count: upcomingCount },
+          );
+        } else {
+          roomStatusMessage.textContent = api.formatTemplate(
+            i18n.roomDeactivateDialogMsgTpl || '',
+            { room: roomName },
+          );
+        }
+      }
+
+      if (roomStatusConfirm) {
+        roomStatusConfirm.textContent = upcomingCount > 0
+          ? api.formatTemplate(i18n.roomDeactivateConfirmBookingsTpl || 'Deactivate (:count)', { count: upcomingCount })
+          : (i18n.roomDeactivateConfirm || 'Deactivate room');
+      }
+
+      roomStatusDialog.showModal();
+    });
+  });
+
+  if (roomStatusDialog) {
+    if (roomStatusCancel) {
+      roomStatusCancel.addEventListener('click', () => {
+        if (roomStatusDialog.open) {
+          roomStatusDialog.close();
+        }
+      });
+    }
+
+    if (roomStatusConfirm) {
+      roomStatusConfirm.addEventListener('click', () => {
+        if (pendingStatusForm) {
+          const targetForm = pendingStatusForm;
+          const confirmInput = targetForm.querySelector('input[name="confirm_cancel_bookings"]');
+          if (confirmInput) {
+            confirmInput.value = '1';
+          }
+          pendingStatusForm = null;
+          lastStatusTrigger = null;
+          targetForm.dataset.confirmed = '1';
+          roomStatusDialog.close();
+          targetForm.submit();
+        }
+      });
+    }
+
+    roomStatusDialog.addEventListener('close', () => {
+      const trigger = lastStatusTrigger;
+      pendingStatusForm = null;
+      lastStatusTrigger = null;
+      if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
+        trigger.focus();
+      }
+    });
+  }
 })();

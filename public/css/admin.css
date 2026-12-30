@@ -1399,6 +1399,53 @@ body.light-mode .admin-room-chip {
   font-weight: 600;
 }
 
+.admin-room-spec--warning {
+  background-color: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--status-warning-text);
+}
+
+.admin-summary-value--inactive {
+  color: #cbd5e1;
+}
+
+.admin-room-card--inactive {
+  opacity: 0.88;
+  border-style: dashed;
+}
+
+.admin-room-inactive-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.admin-room-confirm-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: var(--status-error-bg);
+  border: 1px solid var(--status-error-border);
+}
+
+.admin-room-confirm-warning-text {
+  margin: 0;
+  flex: 1 1 260px;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--status-error-text);
+}
+
 [data-theme="light"] .admin-room-spec,
 body.light-mode .admin-room-spec {
   border-color: var(--border-card);
