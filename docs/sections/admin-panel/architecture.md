@@ -6,7 +6,7 @@ Provides staff administration workflows for `administration` (scoped to assigned
 
 ---
 
-## 1. Planned Modules & Layering
+## 1. Modules & Layering (`ADM-01.1`, `ADM-02.1`, `ADM-02.2` implemented; `ADM-02.3` planned)
 
 ### User Management (`ADM-01.1`)
 - **Service (`src/Service/AdminUserService.php`):**
@@ -25,7 +25,7 @@ Provides staff administration workflows for `administration` (scoped to assigned
   - Updates `common_rooms.availability_status` (`available` / `maintenance`) and core room metadata (`name`, `location`, `description`, `capacity`, `slot_minutes`) scoped via `Authorization::ACTION_ROOM_MANAGE`.
   - Manages `room_booking_rules` rows (create, update, toggle `is_active`, delete) for both numeric caps (`max_duration_hours`, `max_daily_hours`, `max_weekly_bookings`, `min_advance_minutes`, `max_advance_days`) and policy rules (`restrict_to_resident_dormitory`), immediately reflected by `ReservationService`.
 - **Controller & View:**
-  - `AdminRoomController` (`GET /admin/rooms`, `POST /admin/rooms/{id}/availability`, `POST /admin/rooms/rules`, `POST /admin/rooms/rules/{id}/delete`) + `public/views/admin-rooms.html.php` + `public/scripts/admin-rooms.js` (via `api-client.js` where async).
+  - `AdminRoomController` (`GET /admin/rooms`, `POST /admin/rooms/{id}/availability`, `POST /admin/rooms/{id}/metadata`, `POST /admin/rooms/{id}/photo`, `POST /admin/rooms/rules`, `POST /admin/rooms/rules/{id}/toggle`, `POST /admin/rooms/rules/{id}/delete`) + `public/views/admin-rooms.html.php` + `public/scripts/admin-rooms.js` (`window.PortalApi` DOM helpers + photo preview + rule form state + accessible `<dialog>` delete confirmation).
 
 ### Room Photo Upload & Replacement (`ADM-02.2`)
 - **Flow:** `POST /admin/rooms/{id}/photo` (`multipart/form-data` + CSRF + `ACTION_ROOM_MANAGE`) -> `UploadService::storeImage($_FILES['photo'], 'rooms')` (`INFRA-07.1`) -> `CommonRoomRepository::updatePhotoPath($id, $relativePath)`.
