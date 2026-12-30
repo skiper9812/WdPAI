@@ -77,7 +77,7 @@
   padding: 22px 24px;
   border-radius: 12px;
   border: 1px solid var(--bg-action);
-  background: linear-gradient(90deg, #0b2545 0%, #001026 50%, #0b2545 100%);
+  background: linear-gradient(90deg, var(--accent-navy) 0%, var(--bg-deep) 50%, var(--accent-navy) 100%);
   box-shadow: var(--shadow-card);
 }
 
@@ -99,7 +99,7 @@ body.light-mode .admin-hero {
   font-size: 11px;
   line-height: 16px;
   letter-spacing: 1.05px;
-  color: #b1c7f0;
+  color: var(--colour-palette-dark-mode-light-blue-duplicate);
 }
 
 .admin-hero-title {
@@ -109,14 +109,14 @@ body.light-mode .admin-hero {
   font-size: 36px;
   line-height: 44px;
   letter-spacing: -0.9px;
-  color: #f3f6fc;
+  color: var(--colour-palette-dark-mode-primary-text-duplicate);
 }
 
 .admin-hero-subtitle {
   margin: 0;
   font-size: 14px;
   line-height: 21px;
-  color: #b8c3d4;
+  color: var(--colour-palette-dark-mode-secondary-text-duplicate);
 }
 
 .admin-summary-box {
@@ -127,8 +127,8 @@ body.light-mode .admin-hero {
   max-width: 100%;
   flex-shrink: 0;
   border-radius: 8px;
-  background-color: #001026;
-  border: 1px solid #1c304b;
+  background-color: var(--bg-deep);
+  border: 1px solid var(--colour-palette-dark-mode-secondary-surface-duplicate);
 }
 
 .admin-summary-box--rooms {
@@ -154,7 +154,7 @@ body.light-mode .admin-hero {
   transform: translateY(-50%);
   width: 1px;
   height: 32px;
-  background-color: #1c304b;
+  background-color: var(--colour-palette-dark-mode-secondary-surface-duplicate);
 }
 
 .admin-summary-value {
@@ -163,22 +163,22 @@ body.light-mode .admin-hero {
   font-weight: 700;
   font-size: 24px;
   line-height: 30px;
-  color: #f3f6fc;
+  color: var(--colour-palette-dark-mode-primary-text-duplicate);
 }
 
 .admin-summary-value--active {
-  color: #34d399;
+  color: var(--colour-palette-dark-mode-success-duplicate);
 }
 
 .admin-summary-value--blocked {
-  color: #ff8798;
+  color: var(--colour-palette-dark-mode-crimson-duplicate);
 }
 
 .admin-summary-label {
   font-weight: 600;
   font-size: 11px;
   line-height: 16px;
-  color: #b8c3d4;
+  color: var(--colour-palette-dark-mode-secondary-text-duplicate);
   text-align: center;
   white-space: normal;
 }
@@ -453,12 +453,12 @@ body.light-mode .admin-textarea {
   height: 34px;
   border-radius: 8px;
   background-color: var(--accent-navy);
-  color: #b1c7f0;
+  color: var(--colour-palette-dark-mode-light-blue-duplicate);
   flex-shrink: 0;
 }
 
 .admin-role-icon--staff {
-  color: #f3f6fc;
+  color: var(--colour-palette-dark-mode-primary-text-duplicate);
 }
 
 [data-theme="light"] .admin-role-icon,
@@ -939,11 +939,11 @@ body.light-mode .admin-role-icon {
     transform: translateY(-50%);
     width: 1px;
     height: 32px;
-    background-color: #1c304b;
+    background-color: var(--colour-palette-dark-mode-secondary-surface-duplicate);
   }
 
   .admin-summary-box--rooms .admin-summary-stat:nth-child(-n+2) {
-    border-bottom: 1px solid #1c304b;
+    border-bottom: 1px solid var(--colour-palette-dark-mode-secondary-surface-duplicate);
   }
 
   .admin-summary-value {
@@ -1121,7 +1121,7 @@ body.light-mode .admin-section-tab {
 .admin-section-tab.is-active {
   background-color: var(--accent-navy);
   border-color: var(--accent-navy);
-  color: #f3f6fc;
+  color: var(--colour-palette-dark-mode-primary-text-duplicate);
 }
 
 .admin-section-tab:focus-visible,
@@ -1139,7 +1139,7 @@ body.light-mode .admin-section-tab {
 }
 
 .admin-summary-value--maintenance {
-  color: #fbbf24;
+  color: var(--colour-palette-dark-mode-warning-action-duplicate);
 }
 
 .admin-section-subtitle {
@@ -1248,7 +1248,7 @@ body.light-mode .admin-room-card {
   font-size: 11px;
   font-weight: 600;
   line-height: 15px;
-  color: #f3f6fc;
+  color: var(--colour-palette-dark-mode-primary-text-duplicate);
   background-color: rgba(0, 16, 38, 0.86);
 }
 
@@ -1454,7 +1454,7 @@ body.light-mode .admin-room-chip {
 }
 
 .admin-summary-value--inactive {
-  color: #cbd5e1;
+  color: var(--colour-palette-dark-mode-secondary-text-duplicate);
 }
 
 .admin-room-card--inactive {
@@ -1566,11 +1566,6 @@ body.light-mode .admin-room-edit-drawer {
   justify-content: flex-end;
 }
 
-.admin-page-btn.is-disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 /* Booking Rules Panel & Table */
 .admin-rule-form-panel {
   display: flex;
@@ -1638,7 +1633,7 @@ body.light-mode .admin-rule-form-panel {
 .admin-bool-btn.is-active {
   background-color: var(--accent-navy);
   border-color: var(--accent-navy);
-  color: #f3f6fc;
+  color: var(--colour-palette-dark-mode-primary-text-duplicate);
 }
 
 .admin-rule-form-footer {
