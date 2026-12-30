@@ -203,21 +203,21 @@ final class CommonRoomRepository extends Repository
     }
 
     /**
-     * @return array{total: int, available: int, maintenance: int}
+     * @return array{total: int, available: int, maintenance: int, inactive: int}
      */
     public function countAndSummaryForAdmin(?int $dormitoryId = null): array
     {
         $sql = <<<'SQL'
             SELECT
                 COUNT(*)::INT AS total_count,
-                COUNT(*) FILTER (WHERE availability_status = 'available')::INT AS available_count,
-                COUNT(*) FILTER (WHERE availability_status = 'maintenance')::INT AS maintenance_count
+                COUNT(*) FILTER (WHERE is_active = TRUE AND availability_status = 'available')::INT AS available_count,
+                COUNT(*) FILTER (WHERE is_active = TRUE AND availability_status = 'maintenance')::INT AS maintenance_count,
+                COUNT(*) FILTER (WHERE is_active = FALSE)::INT AS inactive_count
             FROM common_rooms
-            WHERE is_active = TRUE
         SQL;
 
         if ($dormitoryId !== null) {
-            $sql .= "\n  AND dormitory_id = :dormitory_id";
+            $sql .= "\nWHERE dormitory_id = :dormitory_id";
         }
 
         $statement = $this->connection->prepare($sql);
@@ -228,13 +228,14 @@ final class CommonRoomRepository extends Repository
 
         $row = $statement->fetch();
         if (!is_array($row)) {
-            return ['total' => 0, 'available' => 0, 'maintenance' => 0];
+            return ['total' => 0, 'available' => 0, 'maintenance' => 0, 'inactive' => 0];
         }
 
         return [
             'total' => (int) ($row['total_count'] ?? 0),
             'available' => (int) ($row['available_count'] ?? 0),
             'maintenance' => (int) ($row['maintenance_count'] ?? 0),
+            'inactive' => (int) ($row['inactive_count'] ?? 0),
         ];
     }
 
@@ -282,8 +283,8 @@ final class CommonRoomRepository extends Repository
         );
 
         $sql = self::BASE_SELECT
-            . "\n{$whereSql}"
-            . "\nORDER BY d.code ASC, cr.category ASC, cr.room_number ASC, cr.id ASC"
+            . ($whereSql !== '' ? "\n{$whereSql}" : '')
+            . "\nORDER BY d.code ASC, cr.is_active DESC, cr.category ASC, cr.room_number ASC, cr.id ASC"
             . "\nLIMIT :limit OFFSET :offset";
 
         $statement = $this->connection->prepare($sql);
@@ -329,6 +330,20 @@ final class CommonRoomRepository extends Repository
              WHERE id = :id',
         );
         $statement->bindValue(':availability_status', $availabilityStatus, PDO::PARAM_STR);
+        $statement->bindValue(':id', $roomId, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $this->findById($roomId);
+    }
+
+    public function updateIsActive(int $roomId, bool $isActive): ?CommonRoom
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE common_rooms
+             SET is_active = :is_active
+             WHERE id = :id',
+        );
+        $statement->bindValue(':is_active', $isActive, PDO::PARAM_BOOL);
         $statement->bindValue(':id', $roomId, PDO::PARAM_INT);
         $statement->execute();
 
@@ -549,7 +564,7 @@ final class CommonRoomRepository extends Repository
         ?string $availabilityStatus,
         ?string $search,
     ): array {
-        $conditions = ['cr.is_active = TRUE'];
+        $conditions = [];
         $params = [];
 
         if ($dormitoryId !== null) {
@@ -563,8 +578,14 @@ final class CommonRoomRepository extends Repository
         }
 
         if ($availabilityStatus !== null && $availabilityStatus !== '' && $availabilityStatus !== 'all') {
-            $conditions[] = 'cr.availability_status = :availability_status';
-            $params[':availability_status'] = [strtolower($availabilityStatus), PDO::PARAM_STR];
+            $normalizedStatus = strtolower($availabilityStatus);
+            if ($normalizedStatus === 'inactive') {
+                $conditions[] = 'cr.is_active = FALSE';
+            } else {
+                $conditions[] = 'cr.is_active = TRUE';
+                $conditions[] = 'cr.availability_status = :availability_status';
+                $params[':availability_status'] = [$normalizedStatus, PDO::PARAM_STR];
+            }
         }
 
         if ($search !== null && trim($search) !== '') {
@@ -583,7 +604,9 @@ final class CommonRoomRepository extends Repository
             $params[':search'] = ['%' . $escaped . '%', PDO::PARAM_STR];
         }
 
-        return ['WHERE ' . implode("\n  AND ", $conditions), $params];
+        $whereSql = $conditions !== [] ? 'WHERE ' . implode("\n  AND ", $conditions) : '';
+
+        return [$whereSql, $params];
     }
 
     /**

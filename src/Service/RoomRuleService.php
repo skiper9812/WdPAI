@@ -12,6 +12,10 @@ use App\Model\Dormitory;
 use App\Model\RoomBookingRule;
 use App\Repository\CommonRoomRepository;
 use App\Repository\DormitoryRepository;
+use App\Repository\ReservationRepository;
+use App\Support\CampusClock;
+use DateTimeImmutable;
+use DateTimeInterface;
 use PDO;
 use PDOException;
 use Throwable;
@@ -35,16 +39,22 @@ final class RoomRuleService
     public const MAX_RULE_DESCRIPTION_LENGTH = 255;
 
     /** @var list<string> */
-    public const ALLOWED_AVAILABILITY_FILTERS = ['all', 'available', 'maintenance'];
+    public const ALLOWED_AVAILABILITY_FILTERS = ['all', 'available', 'maintenance', 'inactive'];
+
+    private readonly CampusClock $clock;
 
     public function __construct(
         private readonly PDO $connection,
         private readonly CommonRoomRepository $roomRepository,
         private readonly DormitoryRepository $dormitoryRepository,
+        private readonly ReservationRepository $reservationRepository,
         private readonly Authorization $authorization,
         private readonly Translator $translator,
         private readonly UploadService $uploadService,
+        ?CampusClock $clock = null,
+        private readonly ?MailService $mailService = null,
     ) {
+        $this->clock = $clock ?? new CampusClock();
     }
 
     /**
@@ -86,12 +96,13 @@ final class RoomRuleService
      *
      * @return array{
      *   items: list<CommonRoom>,
+     *   upcoming_counts: array<int, int>,
      *   meta: array{
      *     total: int,
      *     page: int,
      *     per_page: int,
      *     total_pages: int,
-     *     summary: array{total: int, available: int, maintenance: int},
+     *     summary: array{total: int, available: int, maintenance: int, inactive: int},
      *     is_global_admin: bool
      *   }
      * }
@@ -144,8 +155,15 @@ final class RoomRuleService
             offset: $offset,
         );
 
+        $roomIds = array_map(static fn (CommonRoom $room): int => $room->id(), $rooms);
+        $upcomingCounts = $this->reservationRepository->countUpcomingConfirmedByRoomIds(
+            $roomIds,
+            $this->clock->now()->format(DateTimeInterface::ATOM),
+        );
+
         return [
             'items' => $rooms,
+            'upcoming_counts' => $upcomingCounts,
             'meta' => [
                 'total' => $total,
                 'page' => $safePage,
@@ -244,6 +262,148 @@ final class RoomRuleService
         } catch (Throwable $exception) {
             $this->rollBackQuietly();
             throw $exception;
+        }
+    }
+
+    /**
+     * Soft-deactivate or reactivate a common room (common_rooms.is_active) inside
+     * a SELECT ... FOR UPDATE transaction. When deactivating a room that still has
+     * upcoming confirmed reservations, requires $confirmCancelBookings = true, then
+     * atomically cancels those reservations and notifies affected residents.
+     *
+     * @return array{room: CommonRoom, cancelled_count: int, changed: bool}
+     */
+    public function updateActiveStatus(
+        Caller $caller,
+        int $roomId,
+        bool $desiredActive,
+        bool $confirmCancelBookings = false,
+    ): array {
+        if ($roomId <= 0) {
+            throw HttpException::badRequest('invalid_parameter', messageKey: 'error.invalid_path_param');
+        }
+
+        $cancelledRows = [];
+        $updated = null;
+
+        $this->connection->beginTransaction();
+        try {
+            $room = $this->roomRepository->findByIdForUpdate($roomId);
+            if ($room === null) {
+                throw HttpException::notFound(messageKey: 'error.room_not_found');
+            }
+
+            if (!$this->authorization->can($caller, Authorization::ACTION_ROOM_MANAGE, [
+                'dormitoryId' => $room->dormitoryId(),
+            ])) {
+                throw HttpException::forbidden();
+            }
+
+            if ($room->isActive() === $desiredActive) {
+                $this->connection->commit();
+
+                return [
+                    'room' => $room,
+                    'cancelled_count' => 0,
+                    'changed' => false,
+                ];
+            }
+
+            if (!$desiredActive) {
+                $nowIso = $this->clock->now()->format(DateTimeInterface::ATOM);
+                $upcomingCount = $this->reservationRepository->countUpcomingConfirmedByRoom($roomId, $nowIso);
+                if ($upcomingCount > 0 && !$confirmCancelBookings) {
+                    $message = $this->translator->trans('admin.rooms.error.upcoming_reservations_confirm', [
+                        'count' => $upcomingCount,
+                        'room' => $room->name(),
+                    ]);
+                    throw HttpException::conflict(
+                        'room_has_upcoming_reservations',
+                        $message,
+                        'admin.rooms.error.upcoming_reservations_confirm',
+                        [
+                            'count' => $upcomingCount,
+                            'room' => $room->name(),
+                        ],
+                    );
+                }
+
+                if ($upcomingCount > 0) {
+                    $cancelledRows = $this->reservationRepository->cancelUpcomingConfirmedForRoom(
+                        $roomId,
+                        $caller->userId,
+                        $nowIso,
+                    );
+                }
+            }
+
+            $updated = $this->roomRepository->updateIsActive($roomId, $desiredActive);
+            if ($updated === null) {
+                throw HttpException::notFound(messageKey: 'error.room_not_found');
+            }
+
+            $this->connection->commit();
+        } catch (Throwable $exception) {
+            $this->rollBackQuietly();
+            throw $exception;
+        }
+
+        if (!$desiredActive && $cancelledRows !== []) {
+            $this->notifyAffectedResidents($updated, $cancelledRows);
+        }
+
+        return [
+            'room' => $updated,
+            'cancelled_count' => count($cancelledRows),
+            'changed' => true,
+        ];
+    }
+
+    /**
+     * Best-effort email notification to residents whose upcoming bookings were
+     * cancelled because a common room was deactivated.
+     *
+     * @param list<array{
+     *   id: int,
+     *   user_id: int,
+     *   starts_at: string,
+     *   ends_at: string,
+     *   user_full_name: string,
+     *   user_email: ?string
+     * }> $cancelledRows
+     */
+    private function notifyAffectedResidents(CommonRoom $room, array $cancelledRows): void
+    {
+        if ($this->mailService === null) {
+            return;
+        }
+
+        $timezone = $this->clock->timezone();
+        foreach ($cancelledRows as $row) {
+            $email = $row['user_email'] !== null ? trim($row['user_email']) : '';
+            if ($email === '') {
+                continue;
+            }
+
+            try {
+                $startsAt = (new DateTimeImmutable($row['starts_at']))->setTimezone($timezone);
+                $endsAt = (new DateTimeImmutable($row['ends_at']))->setTimezone($timezone);
+
+                $subject = $this->translator->trans('admin.rooms.mail_deactivated_subject', [
+                    'room' => $room->name(),
+                ]);
+                $body = $this->translator->trans('admin.rooms.mail_deactivated_body', [
+                    'name' => $row['user_full_name'],
+                    'dorm' => trim($room->dormitoryCode() . ' ' . $room->dormitoryName()),
+                    'room' => $room->name(),
+                    'date' => $startsAt->format('Y-m-d'),
+                    'time' => $startsAt->format('H:i') . '–' . $endsAt->format('H:i'),
+                ]);
+
+                $this->mailService->sendPlainText($email, $subject, $body);
+            } catch (Throwable) {
+                // Room deactivation already committed; do not fail request on SMTP error.
+            }
         }
     }
 
@@ -582,6 +742,10 @@ final class RoomRuleService
         $normalized = strtolower(trim($availabilityFilter));
         if ($normalized === '' || $normalized === 'all') {
             return null;
+        }
+
+        if ($normalized === 'inactive') {
+            return 'inactive';
         }
 
         if (!in_array($normalized, CommonRoom::VALID_OPERATIONAL_STATUSES, true)) {

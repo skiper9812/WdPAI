@@ -160,6 +160,10 @@ try {
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
     ]);
+    $routing->post('/admin/rooms/{id}/status', AdminRoomController::class, 'updateActiveStatus', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
     $routing->post('/admin/rooms/rules', AdminRoomController::class, 'saveRule', [
         'mode' => Routing::ACCESS_AUTHENTICATED,
         'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
