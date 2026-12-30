@@ -183,6 +183,88 @@ final class AdminRoomController extends AppController
         $this->redirect($this->buildReturnPath($filters, 'room-' . $updated->id()), 303);
     }
 
+    public function updateActiveStatus(int $id): void
+    {
+        [$caller, $isGlobalAdmin] = $this->resolveCallerAndScope();
+        $this->requireFormCsrf();
+
+        $filters = $this->extractPostedFilters();
+        $rawIsActive = is_string($_POST['is_active'] ?? null) ? strtolower(trim($_POST['is_active'])) : '';
+        $desiredActive = match ($rawIsActive) {
+            '1', 'true' => true,
+            '0', 'false' => false,
+            default => null,
+        };
+
+        if ($desiredActive === null) {
+            $message = $this->trans('admin.rooms.error.invalid_active_status');
+            http_response_code(422);
+            $this->renderView(
+                caller: $caller,
+                isGlobalAdmin: $isGlobalAdmin,
+                filters: $filters,
+                flash: ['type' => 'error', 'message' => $message],
+            );
+
+            return;
+        }
+
+        $confirmCancelBookings = isset($_POST['confirm_cancel_bookings'])
+            && $_POST['confirm_cancel_bookings'] === '1';
+
+        try {
+            $result = $this->roomRuleService->updateActiveStatus(
+                $caller,
+                $id,
+                $desiredActive,
+                $confirmCancelBookings,
+            );
+        } catch (HttpException $exception) {
+            if (in_array($exception->statusCode, [409, 422], true)) {
+                http_response_code($exception->statusCode);
+                $message = $this->resolveExceptionMessage($exception);
+                $deactivationConfirmError = $exception->statusCode === 409
+                    ? [
+                        'roomId' => $id,
+                        'message' => $message,
+                        'count' => (int) ($exception->messageParams['count'] ?? 0),
+                    ]
+                    : null;
+
+                $this->renderView(
+                    caller: $caller,
+                    isGlobalAdmin: $isGlobalAdmin,
+                    filters: $filters,
+                    flash: ['type' => 'error', 'message' => $message],
+                    deactivationConfirmError: $deactivationConfirmError,
+                );
+
+                return;
+            }
+
+            throw $exception;
+        }
+
+        $updated = $result['room'];
+        if ($updated->isActive()) {
+            $flashMessage = $this->trans('admin.rooms.flash_room_reactivated', [
+                'room' => $updated->name(),
+            ]);
+        } elseif ($result['cancelled_count'] > 0) {
+            $flashMessage = $this->trans('admin.rooms.flash_room_deactivated_cancelled', [
+                'room' => $updated->name(),
+                'count' => $result['cancelled_count'],
+            ]);
+        } else {
+            $flashMessage = $this->trans('admin.rooms.flash_room_deactivated', [
+                'room' => $updated->name(),
+            ]);
+        }
+
+        $this->setFlash('success', $flashMessage, channel: 'admin_rooms');
+        $this->redirect($this->buildReturnPath($filters, 'room-' . $updated->id()), 303);
+    }
+
     public function saveRule(): void
     {
         [$caller, $isGlobalAdmin] = $this->resolveCallerAndScope();
@@ -296,6 +378,7 @@ final class AdminRoomController extends AppController
      * @param array{roomId: int, message: string, fields: array<string, string>, old: array<string, string>}|null $metadataFormError
      * @param array{roomId: int, message: string}|null $photoFormError
      * @param array{message: string, fields: array<string, string>, old: array<string, mixed>}|null $ruleFormError
+     * @param array{roomId: int, message: string, count: int}|null $deactivationConfirmError
      */
     private function renderView(
         Caller $caller,
@@ -306,6 +389,7 @@ final class AdminRoomController extends AppController
         ?array $metadataFormError = null,
         ?array $photoFormError = null,
         ?array $ruleFormError = null,
+        ?array $deactivationConfirmError = null,
     ): void {
         $roomsData = $this->roomRuleService->listRooms(
             caller: $caller,
@@ -369,6 +453,7 @@ final class AdminRoomController extends AppController
             'metadataFormError' => $metadataFormError,
             'photoFormError' => $photoFormError,
             'ruleFormError' => $ruleFormError,
+            'deactivationConfirmError' => $deactivationConfirmError,
         ]);
     }
 

@@ -198,9 +198,12 @@ final class Container
                 $c->get(PDO::class),
                 $c->get(CommonRoomRepository::class),
                 $c->get(DormitoryRepository::class),
+                $c->get(ReservationRepository::class),
                 $c->get(Authorization::class),
                 $c->get(Translator::class),
                 $c->get(UploadService::class),
+                $c->get(CampusClock::class),
+                $c->get(MailService::class),
             ),
         );
 

@@ -329,6 +329,129 @@ final class ReservationRepository extends Repository
     }
 
     /**
+     * Batch-count upcoming confirmed reservations (ends_at > $nowIso) per room ID.
+     *
+     * @param list<int> $roomIds
+     * @return array<int, int>
+     */
+    public function countUpcomingConfirmedByRoomIds(array $roomIds, string $nowIso): array
+    {
+        if ($roomIds === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        foreach ($roomIds as $index => $roomId) {
+            $placeholders[] = ':room_' . $index;
+        }
+
+        $sql = 'SELECT room_id, COUNT(*)::int AS upcoming_count'
+            . "\nFROM reservations"
+            . "\nWHERE status = :status"
+            . "\n  AND ends_at > :now::timestamptz"
+            . "\n  AND room_id IN (" . implode(', ', $placeholders) . ')'
+            . "\nGROUP BY room_id";
+
+        $statement = $this->connection->prepare($sql);
+        $statement->bindValue(':status', Reservation::STATUS_CONFIRMED, PDO::PARAM_STR);
+        $statement->bindValue(':now', $nowIso, PDO::PARAM_STR);
+        foreach ($roomIds as $index => $roomId) {
+            $statement->bindValue(':room_' . $index, $roomId, PDO::PARAM_INT);
+        }
+        $statement->execute();
+
+        $counts = [];
+        foreach ($statement->fetchAll() as $row) {
+            $counts[(int) $row['room_id']] = (int) $row['upcoming_count'];
+        }
+
+        return $counts;
+    }
+
+    public function countUpcomingConfirmedByRoom(int $roomId, string $nowIso): int
+    {
+        $statement = $this->connection->prepare(
+            <<<'SQL'
+                SELECT COUNT(*)::int
+                FROM reservations
+                WHERE room_id = :room_id
+                  AND status = :status
+                  AND ends_at > :now::timestamptz
+            SQL,
+        );
+        $statement->bindValue(':room_id', $roomId, PDO::PARAM_INT);
+        $statement->bindValue(':status', Reservation::STATUS_CONFIRMED, PDO::PARAM_STR);
+        $statement->bindValue(':now', $nowIso, PDO::PARAM_STR);
+        $statement->execute();
+
+        return (int) $statement->fetchColumn();
+    }
+
+    /**
+     * Atomically cancel all upcoming confirmed reservations for a deactivated room
+     * inside an active transaction and return affected resident/slot records.
+     *
+     * @return list<array{
+     *   id: int,
+     *   user_id: int,
+     *   starts_at: string,
+     *   ends_at: string,
+     *   user_full_name: string,
+     *   user_email: ?string
+     * }>
+     */
+    public function cancelUpcomingConfirmedForRoom(
+        int $roomId,
+        int $cancelledByUserId,
+        string $nowIso,
+    ): array {
+        $statement = $this->connection->prepare(
+            <<<'SQL'
+                WITH cancelled AS (
+                    UPDATE reservations
+                    SET status = :cancelled_status,
+                        cancelled_at = CURRENT_TIMESTAMP,
+                        cancelled_by = :cancelled_by
+                    WHERE room_id = :room_id
+                      AND status = :confirmed_status
+                      AND ends_at > :now::timestamptz
+                    RETURNING id, user_id, starts_at, ends_at
+                )
+                SELECT
+                    c.id,
+                    c.user_id,
+                    c.starts_at,
+                    c.ends_at,
+                    u.full_name AS user_full_name,
+                    u.email AS user_email
+                FROM cancelled c
+                INNER JOIN users u ON u.id = c.user_id
+                ORDER BY c.starts_at ASC, c.id ASC
+            SQL,
+        );
+        $statement->bindValue(':cancelled_status', Reservation::STATUS_CANCELLED, PDO::PARAM_STR);
+        $statement->bindValue(':confirmed_status', Reservation::STATUS_CONFIRMED, PDO::PARAM_STR);
+        $statement->bindValue(':cancelled_by', $cancelledByUserId, PDO::PARAM_INT);
+        $statement->bindValue(':room_id', $roomId, PDO::PARAM_INT);
+        $statement->bindValue(':now', $nowIso, PDO::PARAM_STR);
+        $statement->execute();
+
+        $rows = [];
+        foreach ($statement->fetchAll() as $row) {
+            $rows[] = [
+                'id' => (int) $row['id'],
+                'user_id' => (int) $row['user_id'],
+                'starts_at' => (string) $row['starts_at'],
+                'ends_at' => (string) $row['ends_at'],
+                'user_full_name' => (string) $row['user_full_name'],
+                'user_email' => $row['user_email'] !== null ? (string) $row['user_email'] : null,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param array<string, mixed> $row
      */
     private function mapReservation(array $row): Reservation

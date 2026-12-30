@@ -13,7 +13,8 @@ $rooms = is_array($roomsPayload['items'] ?? null) ? $roomsPayload['items'] : [];
 $meta = is_array($roomsPayload['meta'] ?? null) ? $roomsPayload['meta'] : [];
 $summary = is_array($meta['summary'] ?? null)
     ? $meta['summary']
-    : ['total' => 0, 'available' => 0, 'maintenance' => 0];
+    : ['total' => 0, 'available' => 0, 'maintenance' => 0, 'inactive' => 0];
+$upcomingCounts = is_array($roomsPayload['upcoming_counts'] ?? null) ? $roomsPayload['upcoming_counts'] : [];
 
 $filters = is_array($activeFilters ?? null) ? $activeFilters : [];
 $activeSearch = (string) ($filters['q'] ?? '');
@@ -175,6 +176,7 @@ $paginationText = $filteredTotal === 0
 $metadataErr = is_array($metadataFormError ?? null) ? $metadataFormError : null;
 $photoErr = is_array($photoFormError ?? null) ? $photoFormError : null;
 $ruleErr = is_array($ruleFormError ?? null) ? $ruleFormError : null;
+$deactivationConfirmErr = is_array($deactivationConfirmError ?? null) ? $deactivationConfirmError : null;
 $editRuleObj = ($editingRule ?? null) instanceof RoomBookingRule ? $editingRule : null;
 
 $ruleFormValues = [
@@ -229,6 +231,10 @@ $i18nPayload = [
     'photoTooLargeClient' => $t('admin.rooms.error.photo_too_large_client', ['max_mb' => 5]),
     'photoTypeClient' => $t('admin.rooms.error.photo_type_client'),
     'ruleDeleteDialogMsgTpl' => $t('admin.rooms.rule_delete_dialog_message'),
+    'roomDeactivateDialogMsgTpl' => $t('admin.rooms.deactivate_dialog_message'),
+    'roomDeactivateDialogMsgBookingsTpl' => $t('admin.rooms.deactivate_dialog_message_bookings'),
+    'roomDeactivateConfirm' => $t('admin.rooms.deactivate_dialog_confirm'),
+    'roomDeactivateConfirmBookingsTpl' => $t('admin.rooms.deactivate_dialog_confirm_bookings'),
 ];
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
 $i18nJson = json_encode($i18nPayload, $jsonFlags);
@@ -299,6 +305,11 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                     <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.rooms.stat_maintenance'), ENT_QUOTES, 'UTF-8') ?></dt>
                     <dd class="admin-summary-value admin-summary-value--maintenance"><?= (int) ($summary['maintenance'] ?? 0) ?></dd>
                 </div>
+                <div class="admin-summary-divider" aria-hidden="true"></div>
+                <div class="admin-summary-stat">
+                    <dt class="admin-summary-label"><?= htmlspecialchars($t('admin.rooms.stat_inactive'), ENT_QUOTES, 'UTF-8') ?></dt>
+                    <dd class="admin-summary-value admin-summary-value--inactive"><?= (int) ($summary['inactive'] ?? 0) ?></dd>
+                </div>
             </dl>
         </section>
 
@@ -368,6 +379,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                     <option value="all"<?= $activeAvailability === 'all' ? ' selected' : '' ?>><?= htmlspecialchars($t('admin.rooms.filter_status_all'), ENT_QUOTES, 'UTF-8') ?></option>
                                     <option value="available"<?= $activeAvailability === 'available' ? ' selected' : '' ?>><?= htmlspecialchars($t('admin.rooms.status_available'), ENT_QUOTES, 'UTF-8') ?></option>
                                     <option value="maintenance"<?= $activeAvailability === 'maintenance' ? ' selected' : '' ?>><?= htmlspecialchars($t('admin.rooms.status_maintenance'), ENT_QUOTES, 'UTF-8') ?></option>
+                                    <option value="inactive"<?= $activeAvailability === 'inactive' ? ' selected' : '' ?>><?= htmlspecialchars($t('admin.rooms.status_inactive'), ENT_QUOTES, 'UTF-8') ?></option>
                                 </select>
                                 <span class="ikona-mask ikona-dropdown admin-select-chevron" aria-hidden="true"></span>
                             </div>
@@ -443,8 +455,10 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                         $rCategory = $room->category();
                         $rCategoryLabel = $categoryLabels[$rCategory] ?? $rCategory;
                         $rStatus = $room->availabilityStatus();
+                        $isRoomActive = $room->isActive();
                         $isMaintenance = $rStatus === CommonRoom::STATUS_MAINTENANCE;
                         $nextStatus = $isMaintenance ? CommonRoom::STATUS_AVAILABLE : CommonRoom::STATUS_MAINTENANCE;
+                        $upcomingCount = (int) ($upcomingCounts[$rId] ?? 0);
                         $photoUrl = $resolveRoomPhoto($room->photoPath(), $rCategory);
                         $isCustomPhoto = is_string($room->photoPath()) && str_starts_with($room->photoPath(), '/uploads/rooms/');
 
@@ -459,8 +473,9 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                         $formDesc = $hasMetaErr ? (string) ($metaOld['description'] ?? $rDesc) : $rDesc;
 
                         $hasPhotoErr = $photoErr !== null && (int) ($photoErr['roomId'] ?? 0) === $rId;
+                        $hasDeactivateErr = $deactivationConfirmErr !== null && (int) ($deactivationConfirmErr['roomId'] ?? 0) === $rId;
                         ?>
-                        <article id="room-<?= $rId ?>" class="admin-room-card">
+                        <article id="room-<?= $rId ?>" class="admin-room-card<?= !$isRoomActive ? ' admin-room-card--inactive' : '' ?>">
                             <div class="admin-room-media">
                                 <div class="admin-room-photo-frame">
                                     <img
@@ -509,7 +524,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                         data-room-photo-input="<?= $rId ?>"
                                         aria-describedby="room-photo-hint-<?= $rId ?><?= $hasPhotoErr ? ' room-photo-error-' . $rId : '' ?>"
                                         <?= $hasPhotoErr ? 'aria-invalid="true"' : '' ?>
-                                        required
+                                        <?= !$isRoomActive ? 'disabled aria-disabled="true"' : 'required' ?>
                                     />
                                     <p id="room-photo-hint-<?= $rId ?>" class="admin-dialog-hint">
                                         <?= htmlspecialchars($t('admin.rooms.photo_hint'), ENT_QUOTES, 'UTF-8') ?>
@@ -528,7 +543,11 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                         <?= $hasPhotoErr ? '' : 'hidden' ?>
                                     ><?= $hasPhotoErr ? htmlspecialchars((string) $photoErr['message'], ENT_QUOTES, 'UTF-8') : '' ?></p>
 
-                                    <button type="submit" class="ui-btn ui-btn--secondary admin-btn-compact admin-btn-full">
+                                    <button
+                                        type="submit"
+                                        class="ui-btn ui-btn--secondary admin-btn-compact admin-btn-full"
+                                        <?= !$isRoomActive ? 'disabled aria-disabled="true"' : '' ?>
+                                    >
                                         <?= htmlspecialchars($t('admin.rooms.photo_submit'), ENT_QUOTES, 'UTF-8') ?>
                                     </button>
                                 </form>
@@ -553,30 +572,65 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                     </div>
 
                                     <div class="admin-room-status-actions">
-                                        <span class="admin-status-pill <?= $isMaintenance ? 'admin-status-pill--maintenance' : 'admin-status-pill--active' ?>">
-                                            <span class="admin-status-dot" aria-hidden="true"></span>
-                                            <span><?= htmlspecialchars(
-                                                $isMaintenance
-                                                    ? $t('admin.rooms.status_maintenance')
-                                                    : $t('admin.rooms.status_available'),
-                                                ENT_QUOTES,
-                                                'UTF-8',
-                                            ) ?></span>
-                                        </span>
+                                        <?php if (!$isRoomActive): ?>
+                                            <span class="admin-status-pill admin-status-pill--inactive">
+                                                <span class="admin-status-dot" aria-hidden="true"></span>
+                                                <span><?= htmlspecialchars($t('admin.rooms.status_inactive'), ENT_QUOTES, 'UTF-8') ?></span>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="admin-status-pill <?= $isMaintenance ? 'admin-status-pill--maintenance' : 'admin-status-pill--active' ?>">
+                                                <span class="admin-status-dot" aria-hidden="true"></span>
+                                                <span><?= htmlspecialchars(
+                                                    $isMaintenance
+                                                        ? $t('admin.rooms.status_maintenance')
+                                                        : $t('admin.rooms.status_available'),
+                                                    ENT_QUOTES,
+                                                    'UTF-8',
+                                                ) ?></span>
+                                            </span>
 
-                                        <form method="post" action="/admin/rooms/<?= $rId ?>/availability" class="admin-inline-form">
+                                            <form method="post" action="/admin/rooms/<?= $rId ?>/availability" class="admin-inline-form">
+                                                <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
+                                                <input type="hidden" name="availability_status" value="<?= htmlspecialchars($nextStatus, ENT_QUOTES, 'UTF-8') ?>" />
+                                                <?php $renderFilterHiddenFields(); ?>
+                                                <button
+                                                    type="submit"
+                                                    class="admin-action-btn <?= $isMaintenance ? 'admin-action-btn--unblock' : 'admin-action-btn--maintenance' ?>"
+                                                >
+                                                    <span class="ikona-mask <?= $isMaintenance ? 'ikona-check' : 'ikona-broom' ?>" aria-hidden="true"></span>
+                                                    <span><?= htmlspecialchars(
+                                                        $isMaintenance
+                                                            ? $t('admin.rooms.toggle_to_available')
+                                                            : $t('admin.rooms.toggle_to_maintenance'),
+                                                        ENT_QUOTES,
+                                                        'UTF-8',
+                                                    ) ?></span>
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+
+                                        <form
+                                            method="post"
+                                            action="/admin/rooms/<?= $rId ?>/status"
+                                            class="admin-inline-form"
+                                            data-room-status-form="<?= $rId ?>"
+                                            data-desired-active="<?= $isRoomActive ? '0' : '1' ?>"
+                                            data-room-name="<?= htmlspecialchars($rName, ENT_QUOTES, 'UTF-8') ?>"
+                                            data-upcoming-count="<?= $upcomingCount ?>"
+                                        >
                                             <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
-                                            <input type="hidden" name="availability_status" value="<?= htmlspecialchars($nextStatus, ENT_QUOTES, 'UTF-8') ?>" />
+                                            <input type="hidden" name="is_active" value="<?= $isRoomActive ? '0' : '1' ?>" />
+                                            <input type="hidden" name="confirm_cancel_bookings" value="0" />
                                             <?php $renderFilterHiddenFields(); ?>
                                             <button
                                                 type="submit"
-                                                class="admin-action-btn <?= $isMaintenance ? 'admin-action-btn--unblock' : 'admin-action-btn--maintenance' ?>"
+                                                class="admin-action-btn <?= $isRoomActive ? 'admin-action-btn--delete' : 'admin-action-btn--unblock' ?>"
                                             >
-                                                <span class="ikona-mask <?= $isMaintenance ? 'ikona-check' : 'ikona-broom' ?>" aria-hidden="true"></span>
+                                                <span class="ikona-mask <?= $isRoomActive ? 'ikona-trash' : 'ikona-check' ?>" aria-hidden="true"></span>
                                                 <span><?= htmlspecialchars(
-                                                    $isMaintenance
-                                                        ? $t('admin.rooms.toggle_to_available')
-                                                        : $t('admin.rooms.toggle_to_maintenance'),
+                                                    $isRoomActive
+                                                        ? $t('admin.rooms.action_deactivate')
+                                                        : $t('admin.rooms.action_reactivate'),
                                                     ENT_QUOTES,
                                                     'UTF-8',
                                                 ) ?></span>
@@ -584,6 +638,35 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                         </form>
                                     </div>
                                 </div>
+
+                                <?php if ($hasDeactivateErr): ?>
+                                    <div class="admin-room-confirm-warning" role="alert">
+                                        <p class="admin-room-confirm-warning-text">
+                                            <?= htmlspecialchars((string) $deactivationConfirmErr['message'], ENT_QUOTES, 'UTF-8') ?>
+                                        </p>
+                                        <form method="post" action="/admin/rooms/<?= $rId ?>/status" class="admin-inline-form">
+                                            <input type="hidden" name="csrf_token" value="<?= $escapedCsrf ?>" />
+                                            <input type="hidden" name="is_active" value="0" />
+                                            <input type="hidden" name="confirm_cancel_bookings" value="1" />
+                                            <?php $renderFilterHiddenFields(); ?>
+                                            <button type="submit" class="admin-btn-danger admin-btn-compact">
+                                                <?= htmlspecialchars(
+                                                    $t('admin.rooms.confirm_deactivate_cancel_btn', [
+                                                        'count' => (int) ($deactivationConfirmErr['count'] ?? 0),
+                                                    ]),
+                                                    ENT_QUOTES,
+                                                    'UTF-8',
+                                                ) ?>
+                                            </button>
+                                        </form>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if (!$isRoomActive): ?>
+                                    <p class="admin-room-inactive-notice" role="status">
+                                        <?= htmlspecialchars($t('admin.rooms.inactive_notice'), ENT_QUOTES, 'UTF-8') ?>
+                                    </p>
+                                <?php endif; ?>
 
                                 <p class="admin-room-description">
                                     <?= htmlspecialchars(
@@ -597,8 +680,14 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                     <span class="admin-room-spec"><?= htmlspecialchars($t('admin.rooms.room_number_badge', ['number' => $room->roomNumber()]), ENT_QUOTES, 'UTF-8') ?></span>
                                     <span class="admin-room-spec"><?= htmlspecialchars($t('admin.rooms.capacity_badge', ['max' => $rCapacity]), ENT_QUOTES, 'UTF-8') ?></span>
                                     <span class="admin-room-spec"><?= htmlspecialchars($t('admin.rooms.slot_badge', ['minutes' => $rSlotMinutes]), ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php if ($isRoomActive && $upcomingCount > 0): ?>
+                                        <span class="admin-room-spec admin-room-spec--warning">
+                                            <?= htmlspecialchars($t('admin.rooms.upcoming_bookings_badge', ['count' => $upcomingCount]), ENT_QUOTES, 'UTF-8') ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
 
+                                <?php if ($isRoomActive): ?>
                                 <details class="admin-room-edit-drawer"<?= $hasMetaErr ? ' open' : '' ?>>
                                     <summary class="admin-room-edit-summary">
                                         <span><?= htmlspecialchars($t('admin.rooms.edit_toggle'), ENT_QUOTES, 'UTF-8') ?></span>
@@ -723,6 +812,7 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
                                         </div>
                                     </form>
                                 </details>
+                                <?php endif; ?>
                             </div>
                         </article>
                     <?php endforeach; ?>
@@ -1188,6 +1278,33 @@ $i18nJson = json_encode($i18nPayload, $jsonFlags);
             </div>
         </section>
     </div>
+
+    <!-- Accessible Deactivate Room Confirmation Dialog -->
+    <dialog
+        id="admin-room-status-dialog"
+        class="admin-dialog admin-dialog--danger"
+        aria-labelledby="admin-room-status-dialog-title"
+        aria-describedby="admin-room-status-dialog-message"
+    >
+        <div class="admin-dialog-accent admin-dialog-accent--danger" aria-hidden="true"></div>
+        <div class="admin-dialog-body">
+            <div class="admin-dialog-header">
+                <span class="admin-dialog-icon admin-dialog-icon--danger" aria-hidden="true">
+                    <span class="ikona-mask ikona-trash"></span>
+                </span>
+                <h2 id="admin-room-status-dialog-title" class="admin-dialog-title"><?= htmlspecialchars($t('admin.rooms.deactivate_dialog_title'), ENT_QUOTES, 'UTF-8') ?></h2>
+            </div>
+            <p id="admin-room-status-dialog-message" class="admin-dialog-message"></p>
+            <div class="admin-dialog-actions">
+                <button type="button" class="ui-btn ui-btn--secondary" id="admin-room-status-cancel">
+                    <?= htmlspecialchars($t('admin.users.dialog_cancel'), ENT_QUOTES, 'UTF-8') ?>
+                </button>
+                <button type="button" class="admin-btn-danger" id="admin-room-status-confirm">
+                    <?= htmlspecialchars($t('admin.rooms.deactivate_dialog_confirm'), ENT_QUOTES, 'UTF-8') ?>
+                </button>
+            </div>
+        </div>
+    </dialog>
 
     <!-- Accessible Delete Booking Rule Confirmation Dialog -->
     <dialog
