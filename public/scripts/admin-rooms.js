@@ -48,17 +48,17 @@
 
   const getPhotoValidationError = (file, requireFile) => {
     if (!file) {
-      return requireFile ? (i18n.photoRequiredClient || 'No file was selected for upload.') : '';
+      return requireFile ? (i18n.photoRequiredClient || '') : '';
     }
     const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
     const rawMime = (file.type || '').toLowerCase();
     const isAllowedExt = ALLOWED_EXTENSIONS.has(ext);
     const isAllowedMime = rawMime === '' ? isAllowedExt : ALLOWED_MIME_TYPES.has(rawMime);
     if (!(isAllowedExt && isAllowedMime)) {
-      return i18n.photoTypeClient || 'JPEG, PNG, WebP only.';
+      return i18n.photoTypeClient || '';
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      return i18n.photoTooLargeClient || 'File exceeds 5 MB.';
+      return i18n.photoTooLargeClient || '';
     }
     return '';
   };
@@ -118,7 +118,7 @@
       }
 
       if (selectedEl) {
-        selectedEl.textContent = api.formatTemplate(i18n.photoSelectedTpl || ':name (:size)', {
+        selectedEl.textContent = api.formatTemplate(i18n.photoSelectedTpl || '', {
           name: file.name,
           size: formatFileSize(file.size),
         });
@@ -254,12 +254,46 @@
     syncBoolHelperButtons();
   };
 
+  const clearInactiveRuleRoomOptions = () => {
+    if (!ruleRoomSelect) {
+      return;
+    }
+    ruleRoomSelect.querySelectorAll('option[data-inactive-rule-room="1"]').forEach((opt) => {
+      opt.remove();
+    });
+  };
+
+  const selectRuleRoomValue = (roomId, roomLabel = '') => {
+    if (!ruleRoomSelect) {
+      return;
+    }
+
+    clearInactiveRuleRoomOptions();
+    const targetId = String(roomId || '');
+    if (targetId === '') {
+      ruleRoomSelect.value = '';
+      return;
+    }
+
+    const hasOption = Array.from(ruleRoomSelect.options).some((opt) => opt.value === targetId);
+    if (!hasOption) {
+      const inactiveOption = document.createElement('option');
+      inactiveOption.value = targetId;
+      inactiveOption.dataset.inactiveRuleRoom = '1';
+      inactiveOption.textContent = String(roomLabel || targetId);
+      ruleRoomSelect.appendChild(inactiveOption);
+    }
+
+    ruleRoomSelect.value = targetId;
+  };
+
   const resetRuleFormToCreate = () => {
     if (!ruleForm) {
       return;
     }
 
     clearRuleFormErrors();
+    clearInactiveRuleRoomOptions();
     if (ruleIdInput) ruleIdInput.value = '';
     if (ruleTargetType) ruleTargetType.value = 'category';
     if (ruleDormSelect && isGlobalAdmin) ruleDormSelect.value = 'all';
@@ -271,8 +305,8 @@
     if (ruleDescInput) ruleDescInput.value = '';
     if (ruleActiveCheckbox) ruleActiveCheckbox.checked = true;
 
-    if (ruleFormTitle) ruleFormTitle.textContent = i18n.ruleFormAddTitle || 'Add rule';
-    if (ruleSubmitBtn) ruleSubmitBtn.textContent = i18n.ruleSubmitAdd || 'Add rule';
+    if (ruleFormTitle) ruleFormTitle.textContent = i18n.ruleFormAddTitle || '';
+    if (ruleSubmitBtn) ruleSubmitBtn.textContent = i18n.ruleSubmitAdd || '';
     if (ruleCancelEdit) ruleCancelEdit.hidden = true;
 
     syncRuleTargetVisibility();
@@ -309,6 +343,17 @@
     ruleCancelEdit.addEventListener('click', (event) => {
       event.preventDefault();
       resetRuleFormToCreate();
+      if (window.history && typeof window.history.replaceState === 'function') {
+        const currentUrl = new URL(window.location.href);
+        if (currentUrl.searchParams.has('edit_rule')) {
+          currentUrl.searchParams.delete('edit_rule');
+          window.history.replaceState(
+            null,
+            '',
+            `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
+          );
+        }
+      }
       if (ruleTargetType) {
         ruleTargetType.focus();
       }
@@ -317,15 +362,8 @@
 
   document.querySelectorAll('a[data-action="edit-rule"]').forEach((editLink) => {
     editLink.addEventListener('click', (event) => {
-      const rawRule = editLink.dataset.rule;
-      if (!rawRule) {
-        return;
-      }
-
-      let rule;
-      try {
-        rule = JSON.parse(rawRule);
-      } catch {
+      const rule = api.readJsonDataset(editLink, 'rule', null);
+      if (!rule || typeof rule !== 'object') {
         return;
       }
 
@@ -340,8 +378,8 @@
       if (ruleCategorySelect && rule.category) {
         ruleCategorySelect.value = String(rule.category);
       }
-      if (ruleRoomSelect && rule.room_id) {
-        ruleRoomSelect.value = String(rule.room_id);
+      if (ruleRoomSelect) {
+        selectRuleRoomValue(rule.room_id || '', rule.room_label || '');
       }
       if (ruleKeySelect && rule.rule_key) {
         ruleKeySelect.value = String(rule.rule_key);
@@ -357,12 +395,12 @@
       }
 
       if (ruleFormTitle) {
-        ruleFormTitle.textContent = api.formatTemplate(i18n.ruleFormEditTitleTpl || 'Edit rule #:id', {
+        ruleFormTitle.textContent = api.formatTemplate(i18n.ruleFormEditTitleTpl || '', {
           id: rule.id || '',
         });
       }
       if (ruleSubmitBtn) {
-        ruleSubmitBtn.textContent = i18n.ruleSubmitSave || 'Save rule';
+        ruleSubmitBtn.textContent = i18n.ruleSubmitSave || '';
       }
       if (ruleCancelEdit) {
         ruleCancelEdit.hidden = false;
@@ -380,155 +418,126 @@
     });
   });
 
-  // Accessible delete booking rule confirmation dialog
-  const deleteDialog = document.getElementById('admin-rule-delete-dialog');
-  const deleteDialogMessage = document.getElementById('admin-rule-delete-dialog-message');
-  const deleteDialogCancel = document.getElementById('admin-rule-delete-cancel');
-  const deleteDialogConfirm = document.getElementById('admin-rule-delete-confirm');
+  // Shared accessible confirmation dialog wiring
+  const wireConfirmationDialog = ({ dialog, cancelBtn, confirmBtn, onConfirm = null }) => {
+    if (!dialog || typeof dialog.showModal !== 'function') {
+      return null;
+    }
 
-  let pendingDeleteForm = null;
-  let lastTriggerButton = null;
+    let pendingForm = null;
+    let lastTrigger = null;
 
-  document.querySelectorAll('form[data-rule-delete-form="1"]').forEach((formEl) => {
-    formEl.addEventListener('submit', (event) => {
-      if (!deleteDialog || typeof deleteDialog.showModal !== 'function') {
-        return;
-      }
-      if (formEl.dataset.confirmed === '1') {
-        return;
-      }
-
-      event.preventDefault();
-      pendingDeleteForm = formEl;
-      lastTriggerButton = formEl.querySelector('button[type="submit"]');
-
-      if (deleteDialogMessage) {
-        deleteDialogMessage.textContent = api.formatTemplate(i18n.ruleDeleteDialogMsgTpl || '', {
-          rule: formEl.dataset.ruleLabel || '',
-          scope: formEl.dataset.ruleScope || '',
-        });
-      }
-
-      deleteDialog.showModal();
-    });
-  });
-
-  if (deleteDialog) {
-    if (deleteDialogCancel) {
-      deleteDialogCancel.addEventListener('click', () => {
-        if (deleteDialog.open) {
-          deleteDialog.close();
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', () => {
+        if (dialog.open) {
+          dialog.close();
         }
       });
     }
 
-    if (deleteDialogConfirm) {
-      deleteDialogConfirm.addEventListener('click', () => {
-        if (pendingDeleteForm) {
-          const targetForm = pendingDeleteForm;
-          pendingDeleteForm = null;
-          lastTriggerButton = null;
-          targetForm.dataset.confirmed = '1';
-          deleteDialog.close();
-          targetForm.submit();
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', () => {
+        if (!pendingForm) {
+          return;
         }
+        const targetForm = pendingForm;
+        if (typeof onConfirm === 'function') {
+          onConfirm(targetForm);
+        }
+        pendingForm = null;
+        lastTrigger = null;
+        targetForm.dataset.confirmed = '1';
+        dialog.close();
+        targetForm.submit();
       });
     }
 
-    deleteDialog.addEventListener('close', () => {
-      const trigger = lastTriggerButton;
-      pendingDeleteForm = null;
-      lastTriggerButton = null;
+    dialog.addEventListener('close', () => {
+      const trigger = lastTrigger;
+      pendingForm = null;
+      lastTrigger = null;
       if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
         trigger.focus();
       }
+    });
+
+    return (formEl) => {
+      pendingForm = formEl;
+      lastTrigger = formEl.querySelector('button[type="submit"]');
+      dialog.showModal();
+    };
+  };
+
+  // Accessible delete booking rule confirmation dialog
+  const deleteDialogMessage = document.getElementById('admin-rule-delete-dialog-message');
+  const openDeleteDialog = wireConfirmationDialog({
+    dialog: document.getElementById('admin-rule-delete-dialog'),
+    cancelBtn: document.getElementById('admin-rule-delete-cancel'),
+    confirmBtn: document.getElementById('admin-rule-delete-confirm'),
+  });
+
+  if (openDeleteDialog) {
+    document.querySelectorAll('form[data-rule-delete-form="1"]').forEach((formEl) => {
+      formEl.addEventListener('submit', (event) => {
+        if (formEl.dataset.confirmed === '1') {
+          return;
+        }
+
+        event.preventDefault();
+        if (deleteDialogMessage) {
+          deleteDialogMessage.textContent = api.formatTemplate(i18n.ruleDeleteDialogMsgTpl || '', {
+            rule: formEl.dataset.ruleLabel || '',
+            scope: formEl.dataset.ruleScope || '',
+          });
+        }
+        openDeleteDialog(formEl);
+      });
     });
   }
 
   // Accessible room soft-deactivation confirmation dialog (ADM-02.3)
-  const roomStatusDialog = document.getElementById('admin-room-status-dialog');
   const roomStatusMessage = document.getElementById('admin-room-status-dialog-message');
-  const roomStatusCancel = document.getElementById('admin-room-status-cancel');
   const roomStatusConfirm = document.getElementById('admin-room-status-confirm');
-
-  let pendingStatusForm = null;
-  let lastStatusTrigger = null;
   const parseUpcomingCount = (formEl) => Math.max(0, Number.parseInt(formEl.dataset.upcomingCount || '0', 10) || 0);
 
-  document.querySelectorAll('form[data-room-status-form]').forEach((formEl) => {
-    formEl.addEventListener('submit', (event) => {
-      if (formEl.dataset.desiredActive !== '0' || formEl.dataset.confirmed === '1') {
-        return;
+  const openRoomStatusDialog = wireConfirmationDialog({
+    dialog: document.getElementById('admin-room-status-dialog'),
+    cancelBtn: document.getElementById('admin-room-status-cancel'),
+    confirmBtn: roomStatusConfirm,
+    onConfirm: (targetForm) => {
+      const upcomingCount = parseUpcomingCount(targetForm);
+      const confirmInput = targetForm.querySelector('input[name="confirm_cancel_bookings"]');
+      if (confirmInput) {
+        confirmInput.value = upcomingCount > 0 ? '1' : '0';
       }
-      if (!roomStatusDialog || typeof roomStatusDialog.showModal !== 'function') {
-        return;
-      }
-
-      event.preventDefault();
-      pendingStatusForm = formEl;
-      lastStatusTrigger = formEl.querySelector('button[type="submit"]');
-
-      const roomName = formEl.dataset.roomName || '';
-      const upcomingCount = parseUpcomingCount(formEl);
-
-      if (roomStatusMessage) {
-        if (upcomingCount > 0) {
-          roomStatusMessage.textContent = api.formatTemplate(
-            i18n.roomDeactivateDialogMsgBookingsTpl || '',
-            { room: roomName, count: upcomingCount },
-          );
-        } else {
-          roomStatusMessage.textContent = api.formatTemplate(
-            i18n.roomDeactivateDialogMsgTpl || '',
-            { room: roomName },
-          );
-        }
-      }
-
-      if (roomStatusConfirm) {
-        roomStatusConfirm.textContent = upcomingCount > 0
-          ? api.formatTemplate(i18n.roomDeactivateConfirmBookingsTpl || 'Deactivate (:count)', { count: upcomingCount })
-          : (i18n.roomDeactivateConfirm || 'Deactivate room');
-      }
-
-      roomStatusDialog.showModal();
-    });
+    },
   });
 
-  if (roomStatusDialog) {
-    if (roomStatusCancel) {
-      roomStatusCancel.addEventListener('click', () => {
-        if (roomStatusDialog.open) {
-          roomStatusDialog.close();
+  if (openRoomStatusDialog) {
+    document.querySelectorAll('form[data-room-status-form]').forEach((formEl) => {
+      formEl.addEventListener('submit', (event) => {
+        if (formEl.dataset.desiredActive !== '0' || formEl.dataset.confirmed === '1') {
+          return;
         }
-      });
-    }
 
-    if (roomStatusConfirm) {
-      roomStatusConfirm.addEventListener('click', () => {
-        if (pendingStatusForm) {
-          const targetForm = pendingStatusForm;
-          const upcomingCount = parseUpcomingCount(targetForm);
-          const confirmInput = targetForm.querySelector('input[name="confirm_cancel_bookings"]');
-          if (confirmInput) {
-            confirmInput.value = upcomingCount > 0 ? '1' : '0';
-          }
-          pendingStatusForm = null;
-          lastStatusTrigger = null;
-          targetForm.dataset.confirmed = '1';
-          roomStatusDialog.close();
-          targetForm.submit();
+        event.preventDefault();
+        const roomName = formEl.dataset.roomName || '';
+        const upcomingCount = parseUpcomingCount(formEl);
+
+        if (roomStatusMessage) {
+          roomStatusMessage.textContent = upcomingCount > 0
+            ? api.formatTemplate(i18n.roomDeactivateDialogMsgBookingsTpl || '', { room: roomName, count: upcomingCount })
+            : api.formatTemplate(i18n.roomDeactivateDialogMsgTpl || '', { room: roomName });
         }
-      });
-    }
 
-    roomStatusDialog.addEventListener('close', () => {
-      const trigger = lastStatusTrigger;
-      pendingStatusForm = null;
-      lastStatusTrigger = null;
-      if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
-        trigger.focus();
-      }
+        if (roomStatusConfirm) {
+          roomStatusConfirm.textContent = upcomingCount > 0
+            ? api.formatTemplate(i18n.roomDeactivateConfirmBookingsTpl || '', { count: upcomingCount })
+            : (i18n.roomDeactivateConfirm || '');
+        }
+
+        openRoomStatusDialog(formEl);
+      });
     });
   }
 })();
