@@ -24,7 +24,7 @@ Provides an authenticated self-service settings workspace at `/profile-settings`
 - Routes (`Routing::ACCESS_AUTHENTICATED`, default-on CSRF for `POST`):
   - `GET /profile-settings` -> `ProfileController::index` *(Exists, `PROF-01.1`)*
   - `POST /profile-settings/password` -> `ProfileController::changePassword` *(Exists, `PROF-02.1`)*
-  - `POST /profile-settings/delete` -> `ProfileController::deleteAccount` *(Planned — `PROF-02.2`; not yet registered in `public/index.php`)*
+  - `POST /profile-settings/delete` -> `ProfileController::deleteAccount` *(Exists, `PROF-02.2`)*
 
 ### Password Modification (`PROF-02.1`)
 1. `ProfileController::changePassword()` verifies CSRF (`403`), enforces `ACTION_PROFILE_MANAGE`, and reads `current_password`, `new_password`, `new_password_confirm` (capped for `D2`, never preserved in `$oldInput` or logs).
@@ -37,12 +37,13 @@ Provides an authenticated self-service settings workspace at `/profile-settings`
 
 ### Account Self-Deletion (`PROF-02.2`)
 1. `ProfileController::deleteAccount()` verifies CSRF (`403`), enforces `ACTION_PROFILE_MANAGE`, and requires `current_password` + explicit confirmation flag (`confirm_delete = '1'`).
-2. `ProfileService::deleteAccount(Caller $caller, string $currentPassword)`:
-   - Verifies `current_password` via `password_verify()` (`422` on mismatch).
-   - **Last-admin safeguard:** Inside a transaction (`FOR UPDATE` on `users WHERE role = 'admin' AND is_blocked = FALSE`), refuses self-deletion (`409` / localized `422` flash) if the caller is the **only active `admin`** in the system.
-   - Deletes the `users` row inside the transaction (PostgreSQL FKs cleanly cascade `reservations`/`notifications` and `SET NULL` on `announcements`/`cleaning_duties`/`maintenance_reports` per `schema.md`).
-   - Records `account_self_deleted` in `AuditLogRepository` and optionally sends a farewell confirmation e-mail via `MailService`.
-   - Calls `AuthService::destroySession()` (clears `$_SESSION`, expires `PHPSESSID`), starts a fresh flash session for the login notice (or query-free one-time flash), and redirects `303 /login`.
+2. `ProfileService::deleteAccount(Caller $caller, string $currentPassword, bool $confirmed, ...)`:
+   - Enforces NUL/UTF-8/`<= 128` caps before Argon2id (`422`), checks confirmation checkbox (`422`), and verifies `current_password` via `password_verify()` (`422` on mismatch, never echoing submitted password).
+   - **Last-admin safeguard:** Inside a transaction (`FOR UPDATE` on `users WHERE role = 'admin' AND is_blocked = FALSE AND email_verified_at IS NOT NULL ORDER BY id ASC`), refuses self-deletion (`409 Conflict`) if the caller is the **only active `admin`** in the system. All other accounts (`student`, `porter`, `administration`, and non-last `admin`) may self-delete.
+   - Deletes the `users` row inside the transaction (PostgreSQL FKs cleanly cascade `reservations`/`notifications` and `SET NULL` on `auth_audit_logs`/`users.blocked_by`/`reservations.cancelled_by` per `schema.md`).
+   - Records `account_self_deleted` in `AuditLogRepository` (with `NULL` `user_id`/`actor_user_id` and non-secret metadata) inside the transaction.
+   - Calls `AuthService::destroySession()` (clears `$_SESSION`, expires `PHPSESSID`) and sends a best-effort farewell confirmation e-mail via `MailService`.
+   - `ProfileController::deleteAccount()` starts a clean unauthenticated flash session (`session_start()` + `session_regenerate_id(true)`, preserving UI `locale` and issuing a fresh guest `csrf_token`) to carry the one-time PRG flash on `channel: 'login'` and redirects `303 /login`.
 
 ---
 
