@@ -55,7 +55,16 @@ final class ProfileController extends AppController
             $this->redirect('/profile-settings', 303);
         }
 
-        http_response_code(422);
+        if ($result['status'] === 'rate_limited') {
+            $retryAfter = max(1, $result['retryAfterSeconds']);
+            if (!headers_sent()) {
+                header('Retry-After: ' . $retryAfter);
+            }
+            http_response_code(429);
+        } else {
+            http_response_code(422);
+        }
+
         $errorMessage = $this->trans($result['errorKey'] ?? 'error.validation_failed', $result['errorParams']);
         $this->renderProfileView(
             user: $user,
@@ -98,7 +107,18 @@ final class ProfileController extends AppController
             $this->redirect('/login', 303);
         }
 
-        $statusCode = $result['status'] === 'last_admin' ? 409 : 422;
+        if ($result['status'] === 'rate_limited') {
+            $retryAfter = max(1, $result['retryAfterSeconds']);
+            if (!headers_sent()) {
+                header('Retry-After: ' . $retryAfter);
+            }
+            $statusCode = 429;
+        } elseif ($result['status'] === 'last_admin' || $result['status'] === 'delete_conflict') {
+            $statusCode = 409;
+        } else {
+            $statusCode = 422;
+        }
+
         http_response_code($statusCode);
         $errorMessage = $this->trans($result['errorKey'] ?? 'error.validation_failed', $result['errorParams']);
         $this->renderProfileView(
@@ -127,6 +147,7 @@ final class ProfileController extends AppController
         $this->render('profile-settings', [
             'pageTitle' => $this->trans('profile.page_title'),
             'metaDescription' => $this->trans('profile.meta_description'),
+            'currentPath' => '/profile-settings',
             'stylesheets' => ['/css/main.css', '/css/profile-settings.css'],
             'scripts' => ['/scripts/profile-settings.js'],
             'currentUser' => $viewUser,

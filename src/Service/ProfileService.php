@@ -13,6 +13,7 @@ use App\Support\CampusClock;
 use App\Support\LogSanitizer;
 use DateTimeImmutable;
 use PDO;
+use PDOException;
 use Throwable;
 
 /**
@@ -32,6 +33,7 @@ final class ProfileService
         private readonly ?Translator $translator = null,
         private readonly ?AuditLogRepository $auditLogRepository = null,
         ?CampusClock $clock = null,
+        private readonly ?RateLimiter $rateLimiter = null,
     ) {
         $this->resolvedClock = $clock ?? new CampusClock();
     }
@@ -46,7 +48,8 @@ final class ProfileService
      *     errorKey: ?string,
      *     errorParams: array<string, string>,
      *     invalidFields: list<string>,
-     *     sessionVersion: ?int
+     *     sessionVersion: ?int,
+     *     retryAfterSeconds: int
      * }
      */
     public function changePassword(
@@ -105,6 +108,18 @@ final class ProfileService
             return $this->validationError('auth.register.error.password_mismatch', [], ['new_password_confirm']);
         }
 
+        $rateLimited = $this->checkReauthRateLimit($caller->userId, $ipAddress, 'change_password');
+        if ($rateLimited !== null) {
+            return [
+                'status' => 'rate_limited',
+                'errorKey' => 'profile.error.rate_limited',
+                'errorParams' => ['minutes' => (string) (int) ceil($rateLimited / 60)],
+                'invalidFields' => ['current_password'],
+                'sessionVersion' => null,
+                'retryAfterSeconds' => $rateLimited,
+            ];
+        }
+
         $authUser = $this->userRepository->findForAuthenticationById($caller->userId);
         if ($authUser === null || $authUser->isBlocked() || !$authUser->isEmailVerified()) {
             $this->authService->destroySession();
@@ -112,6 +127,15 @@ final class ProfileService
         }
 
         if (!$authUser->verifyPassword($currentPassword)) {
+            $this->recordReauthFailure(
+                userId: $authUser->id(),
+                dormitoryId: $authUser->dormitoryId(),
+                identifier: $authUser->identifier(),
+                ipAddress: $ipAddress,
+                userAgent: $userAgent,
+                action: 'change_password',
+            );
+
             return $this->validationError('profile.security.err_current_wrong', [], ['current_password']);
         }
 
@@ -184,6 +208,7 @@ final class ProfileService
             'errorParams' => [],
             'invalidFields' => [],
             'sessionVersion' => $newSessionVersion,
+            'retryAfterSeconds' => 0,
         ];
     }
 
@@ -196,7 +221,8 @@ final class ProfileService
      *     status: string,
      *     errorKey: ?string,
      *     errorParams: array<string, string>,
-     *     invalidFields: list<string>
+     *     invalidFields: list<string>,
+     *     retryAfterSeconds: int
      * }
      */
     public function deleteAccount(
@@ -240,6 +266,17 @@ final class ProfileService
             return $this->deleteResult('validation_failed', 'profile.danger.err_confirm', [], ['confirm_delete']);
         }
 
+        $rateLimited = $this->checkReauthRateLimit($caller->userId, $ipAddress, 'delete_account');
+        if ($rateLimited !== null) {
+            return $this->deleteResult(
+                'rate_limited',
+                'profile.error.rate_limited',
+                ['minutes' => (string) (int) ceil($rateLimited / 60)],
+                ['current_password'],
+                $rateLimited,
+            );
+        }
+
         $authUser = $this->userRepository->findForAuthenticationById($caller->userId);
         if ($authUser === null || $authUser->isBlocked() || !$authUser->isEmailVerified()) {
             $this->authService->destroySession();
@@ -247,6 +284,15 @@ final class ProfileService
         }
 
         if (!$authUser->verifyPassword($currentPassword)) {
+            $this->recordReauthFailure(
+                userId: $authUser->id(),
+                dormitoryId: $authUser->dormitoryId(),
+                identifier: $authUser->identifier(),
+                ipAddress: $ipAddress,
+                userAgent: $userAgent,
+                action: 'delete_account',
+            );
+
             return $this->deleteResult('validation_failed', 'profile.danger.err_current_wrong', [], ['current_password']);
         }
 
@@ -293,6 +339,21 @@ final class ProfileService
             );
 
             $this->connection->commit();
+        } catch (PDOException $exception) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+
+            if ($this->isForeignKeyViolation($exception)) {
+                error_log(sprintf(
+                    '[Portal][Profile] event=account_delete_fk_conflict user_id=%d',
+                    $authUser->id(),
+                ));
+
+                return $this->deleteResult('delete_conflict', 'profile.danger.err_fk_conflict', [], []);
+            }
+
+            throw $exception;
         } catch (Throwable $exception) {
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
@@ -312,30 +373,7 @@ final class ProfileService
             'errorKey' => null,
             'errorParams' => [],
             'invalidFields' => [],
-        ];
-    }
-
-    /**
-     * @param array<string, string> $errorParams
-     * @param list<string> $invalidFields
-     * @return array{
-     *     status: string,
-     *     errorKey: string,
-     *     errorParams: array<string, string>,
-     *     invalidFields: list<string>
-     * }
-     */
-    private function deleteResult(
-        string $status,
-        string $errorKey,
-        array $errorParams,
-        array $invalidFields,
-    ): array {
-        return [
-            'status' => $status,
-            'errorKey' => $errorKey,
-            'errorParams' => $errorParams,
-            'invalidFields' => $invalidFields,
+            'retryAfterSeconds' => 0,
         ];
     }
 
@@ -347,7 +385,35 @@ final class ProfileService
      *     errorKey: string,
      *     errorParams: array<string, string>,
      *     invalidFields: list<string>,
-     *     sessionVersion: null
+     *     retryAfterSeconds: int
+     * }
+     */
+    private function deleteResult(
+        string $status,
+        string $errorKey,
+        array $errorParams,
+        array $invalidFields,
+        int $retryAfterSeconds = 0,
+    ): array {
+        return [
+            'status' => $status,
+            'errorKey' => $errorKey,
+            'errorParams' => $errorParams,
+            'invalidFields' => $invalidFields,
+            'retryAfterSeconds' => $retryAfterSeconds,
+        ];
+    }
+
+    /**
+     * @param array<string, string> $errorParams
+     * @param list<string> $invalidFields
+     * @return array{
+     *     status: string,
+     *     errorKey: string,
+     *     errorParams: array<string, string>,
+     *     invalidFields: list<string>,
+     *     sessionVersion: null,
+     *     retryAfterSeconds: int
      * }
      */
     private function validationError(string $errorKey, array $errorParams, array $invalidFields): array
@@ -358,7 +424,78 @@ final class ProfileService
             'errorParams' => $errorParams,
             'invalidFields' => $invalidFields,
             'sessionVersion' => null,
+            'retryAfterSeconds' => 0,
         ];
+    }
+
+    private function checkReauthRateLimit(int $userId, string $ipAddress, string $action): ?int
+    {
+        if ($this->rateLimiter === null) {
+            return null;
+        }
+
+        $limitState = $this->rateLimiter->checkReauthAttempt($userId, $ipAddress);
+        if ($limitState['allowed']) {
+            return null;
+        }
+
+        $retryAfter = max(1, $limitState['retry_after']);
+        $safeIp = LogSanitizer::sanitizeSingleLine($ipAddress, 45);
+        error_log(sprintf(
+            '[Portal][Profile] event=profile_reauth_rate_limited action=%s user_id=%d ip=%s scope=%s retry_after=%d',
+            $action,
+            $userId,
+            $safeIp !== '' ? $safeIp : 'unknown',
+            $limitState['scope'] ?? 'unknown',
+            $retryAfter,
+        ));
+
+        return $retryAfter;
+    }
+
+    private function recordReauthFailure(
+        int $userId,
+        int $dormitoryId,
+        string $identifier,
+        string $ipAddress,
+        string $userAgent,
+        string $action,
+    ): void {
+        $now = $this->resolvedClock->now();
+        try {
+            $this->auditLogRepository?->record(
+                eventType: AuditLogRepository::EVENT_PROFILE_REAUTH_FAILED,
+                ipAddress: $ipAddress,
+                userId: $userId,
+                actorUserId: $userId,
+                dormitoryId: $dormitoryId,
+                identifierAttempted: $identifier,
+                userAgent: $userAgent,
+                details: 'source=profile_settings;action=' . $action,
+                createdAt: $now,
+            );
+        } catch (Throwable $exception) {
+            error_log(sprintf(
+                '[Portal][Profile] event=profile_reauth_audit_failed user_id=%d error=%s',
+                $userId,
+                LogSanitizer::redactAndSanitize($exception->getMessage(), 200),
+            ));
+        }
+
+        $safeIp = LogSanitizer::sanitizeSingleLine($ipAddress, 45);
+        error_log(sprintf(
+            '[Portal][Profile] event=profile_reauth_failed action=%s user_id=%d ip=%s',
+            $action,
+            $userId,
+            $safeIp !== '' ? $safeIp : 'unknown',
+        ));
+    }
+
+    private function isForeignKeyViolation(PDOException $exception): bool
+    {
+        $sqlState = $exception->errorInfo[0] ?? $exception->getCode();
+
+        return (string) $sqlState === '23503';
     }
 
     private function sendPasswordChangedEmail(
@@ -441,7 +578,7 @@ final class ProfileService
             ],
             sprintf(
                 "Cześć %s,\n\nTwoje konto w Portalu Mieszkańca Domów Studenckich PK zostało trwale usunięte (%s).\n"
-                . "Wszystkie aktywne sesje zostały zakończone, a Twoje rezerwacje zostały usunięte.\n"
+                . "Wszystkie aktywne sesje zostały zakończone, a Twoje rezerwacje sal oraz powiązane dane konta zostały trwale usunięte.\n"
                 . "Jeśli to nie Ty usunąłeś konto, skontaktuj się niezwłocznie z administracją (akademiki@pk.edu.pl).\n",
                 $fullName,
                 $timestamp,
@@ -459,7 +596,7 @@ final class ProfileService
             sprintf(
                 '<p>Cześć <strong>%s</strong>,</p>'
                 . '<p>Twoje konto w Portalu Mieszkańca Domów Studenckich PK zostało trwale usunięte (%s).</p>'
-                . '<p>Wszystkie aktywne sesje zostały zakończone, a Twoje rezerwacje zostały usunięte.</p>'
+                . '<p>Wszystkie aktywne sesje zostały zakończone, a Twoje rezerwacje sal oraz powiązane dane konta zostały trwale usunięte.</p>'
                 . '<p>Jeśli to nie Ty usunąłeś konto, skontaktuj się niezwłocznie z administracją (akademiki@pk.edu.pl).</p>',
                 $escapedName,
                 $escapedTime,

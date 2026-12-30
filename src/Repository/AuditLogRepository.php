@@ -28,6 +28,7 @@ final class AuditLogRepository extends Repository
     public const EVENT_MAGIC_LOGIN_COMPLETED = 'magic_login_completed';
     public const EVENT_PASSWORD_CHANGED = 'password_changed';
     public const EVENT_ACCOUNT_SELF_DELETED = 'account_self_deleted';
+    public const EVENT_PROFILE_REAUTH_FAILED = 'profile_reauth_failed';
     public const EVENT_ADMIN_USER_BLOCKED = 'admin_user_blocked';
     public const EVENT_ADMIN_USER_UNBLOCKED = 'admin_user_unblocked';
     public const EVENT_ADMIN_USER_ROLE_CHANGED = 'admin_user_role_changed';
@@ -48,6 +49,7 @@ final class AuditLogRepository extends Repository
         self::EVENT_MAGIC_LOGIN_COMPLETED,
         self::EVENT_PASSWORD_CHANGED,
         self::EVENT_ACCOUNT_SELF_DELETED,
+        self::EVENT_PROFILE_REAUTH_FAILED,
         self::EVENT_ADMIN_USER_BLOCKED,
         self::EVENT_ADMIN_USER_UNBLOCKED,
         self::EVENT_ADMIN_USER_ROLE_CHANGED,
@@ -267,6 +269,128 @@ final class AuditLogRepository extends Repository
                 FROM auth_audit_logs
                 WHERE ip_address = :ip_address
                   AND event_type IN ('login_failed', 'login_blocked', 'login_unverified', 'login_input_rejected')
+                  AND created_at >= CAST(:window_start AS TIMESTAMPTZ)
+                ORDER BY created_at DESC, id DESC
+                LIMIT :limit_cap
+            )
+            SELECT
+                COUNT(*)::INT AS failure_count,
+                MIN(created_at) AS oldest_counted_at
+            FROM recent_failures",
+        );
+
+        $statement->bindValue(':ip_address', $safeIp, PDO::PARAM_STR);
+        $statement->bindValue(':window_start', $windowStartFormatted, PDO::PARAM_STR);
+        $statement->bindValue(':limit_cap', $limit, PDO::PARAM_INT);
+        $statement->execute();
+
+        $row = $statement->fetch();
+        if (!is_array($row)) {
+            return ['count' => 0, 'oldest_at' => null];
+        }
+
+        return [
+            'count' => (int) ($row['failure_count'] ?? 0),
+            'oldest_at' => isset($row['oldest_counted_at']) && $row['oldest_counted_at'] !== null
+                ? (string) $row['oldest_counted_at']
+                : null,
+        ];
+    }
+
+    /**
+     * Count recent failed password re-authentication attempts on profile-settings
+     * for a specific authenticated user after the latest successful password change
+     * or login in the active rolling window, plus the oldest counted failure timestamp.
+     *
+     * @return array{count: int, oldest_at: ?string}
+     */
+    public function getUserReauthFailureWindow(
+        int $userId,
+        DateTimeImmutable $windowStart,
+        int $limit,
+    ): array {
+        if ($userId <= 0 || $limit <= 0) {
+            return ['count' => 0, 'oldest_at' => null];
+        }
+
+        $windowStartFormatted = $windowStart->format('Y-m-d H:i:s.uP');
+
+        $statement = $this->connection->prepare(
+            "WITH last_reset AS (
+                SELECT created_at, id
+                FROM auth_audit_logs
+                WHERE user_id = :user_id_r
+                  AND event_type IN ('password_changed', 'login_success')
+                  AND created_at >= CAST(:window_start_r AS TIMESTAMPTZ)
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+            ),
+            recent_failures AS (
+                SELECT a.created_at
+                FROM auth_audit_logs a
+                LEFT JOIN last_reset lr ON TRUE
+                WHERE a.user_id = :user_id_f
+                  AND a.event_type = 'profile_reauth_failed'
+                  AND a.created_at >= CAST(:window_start_f AS TIMESTAMPTZ)
+                  AND (
+                      lr.id IS NULL
+                      OR (a.created_at, a.id) > (lr.created_at, lr.id)
+                  )
+                ORDER BY a.created_at DESC, a.id DESC
+                LIMIT :limit_cap
+            )
+            SELECT
+                COUNT(*)::INT AS failure_count,
+                MIN(created_at) AS oldest_counted_at
+            FROM recent_failures",
+        );
+
+        $statement->bindValue(':user_id_r', $userId, PDO::PARAM_INT);
+        $statement->bindValue(':window_start_r', $windowStartFormatted, PDO::PARAM_STR);
+        $statement->bindValue(':user_id_f', $userId, PDO::PARAM_INT);
+        $statement->bindValue(':window_start_f', $windowStartFormatted, PDO::PARAM_STR);
+        $statement->bindValue(':limit_cap', $limit, PDO::PARAM_INT);
+        $statement->execute();
+
+        $row = $statement->fetch();
+        if (!is_array($row)) {
+            return ['count' => 0, 'oldest_at' => null];
+        }
+
+        return [
+            'count' => (int) ($row['failure_count'] ?? 0),
+            'oldest_at' => isset($row['oldest_counted_at']) && $row['oldest_counted_at'] !== null
+                ? (string) $row['oldest_counted_at']
+                : null,
+        ];
+    }
+
+    /**
+     * Count recent failed profile password re-authentication attempts from an IP address
+     * in the active rolling window, plus the oldest counted failure timestamp.
+     *
+     * Not reset by single successful changes so multi-session brute force from one IP stays throttled.
+     *
+     * @return array{count: int, oldest_at: ?string}
+     */
+    public function getIpReauthFailureWindow(
+        string $ipAddress,
+        DateTimeImmutable $windowStart,
+        int $limit,
+    ): array {
+        if ($limit <= 0) {
+            return ['count' => 0, 'oldest_at' => null];
+        }
+
+        $safeIp = $this->normalizeIp($ipAddress);
+        $windowStartFormatted = $windowStart->format('Y-m-d H:i:s.uP');
+
+        $statement = $this->connection->prepare(
+            "WITH recent_failures AS (
+                SELECT created_at
+                FROM auth_audit_logs
+                WHERE ip_address = :ip_address
+                  AND event_type = 'profile_reauth_failed'
                   AND created_at >= CAST(:window_start AS TIMESTAMPTZ)
                 ORDER BY created_at DESC, id DESC
                 LIMIT :limit_cap
