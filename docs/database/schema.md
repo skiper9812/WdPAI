@@ -1,14 +1,14 @@
 # Database Schema & ERD — Portal Mieszkańca Domów Studenckich PK
 
 > **Engine:** PostgreSQL 18 (`postgres:18-alpine`, service `db`, port `5432` internal / `${POSTGRES_PORT:-5433}` host).
-> **Verified live schema (`database/migrations/0001..0011` + `schema_migrations`):** **8 tables** (`dormitories`, `users`, `common_rooms`, `room_booking_rules`, `reservations`, `cron_runs`, `auth_audit_logs`, `schema_migrations`) + 1 view (`v_active_reservations`) + `set_updated_at()` triggers + `excl_reservations_no_overlap` (`btree_gist`), Argon2id + reservations idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
+> **Verified live schema (`database/migrations/0001..0012` + `schema_migrations`):** **8 tables** (`dormitories`, `users`, `common_rooms`, `room_booking_rules`, `reservations`, `cron_runs`, `auth_audit_logs`, `schema_migrations`) + 1 view (`v_active_reservations`) + `set_updated_at()` triggers + `excl_reservations_no_overlap` (`btree_gist`), Argon2id + reservations idempotent `database/seed.sql`, OOP runner `src/Database/MigrationRunner.php` + CLI `bin/migrate.php`, and clean-import `database/dump.sql`.
 > **Planned MVP target:** **5 additional domain/ops tables** (13 total) + 1 view + transactional reservation lock.
 
 ---
 
-## 1. Verified existing schema (`database/migrations/0001..0011`, `docker/db/init/001..003`)
+## 1. Verified existing schema (`database/migrations/0001..0012`, `docker/db/init/001..003`)
 
-Verified line-by-line against `database/migrations/0001_init_dormitories.sql` through `0011_auth_audit_logs_profile_events.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
+Verified line-by-line against `database/migrations/0001_init_dormitories.sql` through `0012_auth_audit_logs_reauth_events.sql`, `src/Database/MigrationRunner.php`, `database/seed.sql`, `database/dump.sql`, and `docker/db/init/001..003`.
 
 ### `dormitories` (`0001_init_dormitories.sql` / `001_create_dormitories.sql`)
 Catalog of Politechnika Krakowska dormitories in the Czyżyny campus.
@@ -115,8 +115,8 @@ Time-slot bookings with `btree_gist` exclusion constraint `excl_reservations_no_
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Row creation time |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` | Maintained by `trg_reservations_set_updated_at` |
 
-### `auth_audit_logs` (`0010_init_auth_audit_logs.sql`, extended in `0011_auth_audit_logs_profile_events.sql`)
-Append-only secret-free security audit log powering DB-backed login rate limiting (`RateLimiter`, Security Bingo `A4`) and authentication / moderation auditing (`AuditLogRepository`, Security Bingo `E5`). Never stores passwords, password hashes, session IDs, or CSRF tokens.
+### `auth_audit_logs` (`0010_init_auth_audit_logs.sql`, extended in `0011_auth_audit_logs_profile_events.sql` and `0012_auth_audit_logs_reauth_events.sql`)
+Append-only secret-free security audit log powering DB-backed login & profile re-authentication rate limiting (`RateLimiter`, Security Bingo `A4`) and authentication / moderation auditing (`AuditLogRepository`, Security Bingo `E5`). Never stores passwords, password hashes, session IDs, or CSRF tokens.
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
@@ -124,7 +124,7 @@ Append-only secret-free security audit log powering DB-backed login rate limitin
 | `user_id` | `BIGINT` | `NULL`, `REFERENCES users(id) ON DELETE SET NULL` | Subject user (`NULL` for unknown account / pre-lookup failure); preserves audit trail if account is deleted |
 | `actor_user_id` | `BIGINT` | `NULL`, `REFERENCES users(id) ON DELETE SET NULL` | Optional admin/staff actor for moderation events (`ADM-01.1`) |
 | `dormitory_id` | `BIGINT` | `NULL`, `REFERENCES dormitories(id) ON DELETE SET NULL` | Dormitory scope (`NULL` if non-existent/deleted) |
-| `event_type` | `VARCHAR(40)` | `NOT NULL`, `CHECK (event_type IN (...))` | `login_success`, `login_failed`, `login_blocked`, `login_unverified`, `login_rate_limited`, `login_input_rejected`, `logout`, `password_reset_requested`, `password_reset_completed`, `magic_login_requested`, `magic_login_completed`, `password_changed`, `account_self_deleted`, `admin_user_blocked`, `admin_user_unblocked`, `admin_user_role_changed`, `admin_user_deleted` |
+| `event_type` | `VARCHAR(40)` | `NOT NULL`, `CHECK (event_type IN (...))` | `login_success`, `login_failed`, `login_blocked`, `login_unverified`, `login_rate_limited`, `login_input_rejected`, `logout`, `password_reset_requested`, `password_reset_completed`, `magic_login_requested`, `magic_login_completed`, `password_changed`, `account_self_deleted`, `profile_reauth_failed`, `admin_user_blocked`, `admin_user_unblocked`, `admin_user_role_changed`, `admin_user_deleted` |
 | `identifier_attempted` | `VARCHAR(64)` | `NULL`, `CHECK (identifier_attempted IS NULL OR btrim(identifier_attempted) <> '')` | Trimmed, UTF-8-scrubbed, redacted attempted identifier |
 | `ip_address` | `VARCHAR(45)` | `NOT NULL`, `CHECK (btrim(ip_address) <> '')` | Canonicalized IPv4/IPv6 client IP (`inet_pton`/`inet_ntop`, fallback `'unknown'`) |
 | `user_agent` | `VARCHAR(255)` | `NOT NULL`, `DEFAULT ''` | UTF-8-scrubbed, redacted single-line `User-Agent` |

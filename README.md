@@ -32,7 +32,9 @@ Projekt realizowany indywidualnie (solo developer):
   - Blokowanie kont (`users.is_blocked`) z natychmiastowym unieważnieniem aktywnej sesji przy kolejnym żądaniu (`403 account_blocked` na `/api/*`, `303 /login` na SSR).
 - **System ról i uprawnień RBAC (`Authorization` + `Caller`):**
   - 4 role w bazie danych: `student`, `porter`, `administration`, `admin`.
-  - Domyślnie blokująca (*default-deny*) macierz **24 akcji × 4 role** sprawdzana wyłącznie po stronie serwera wraz z weryfikacją właściciela zasobu i przynależności do akademika.
+  - Domyślnie blokująca (*default-deny*) macierz **25 akcji × 4 role** sprawdzana wyłącznie po stronie serwera wraz z weryfikacją właściciela zasobu i przynależności do akademika.
+- **Ustawienia profilu i zarządzanie własnym kontem (`PROF-01`–`PROF-02`):**
+  - Podstrona `/profile-settings` rozwijana z menu awatara (`#profile-menu`) z przeglądem danych konta (tylko odczyt), zmianą hasła (`POST /profile-settings/password` z re-autoryzacją, polityką `8–128` znaków, podbiciem `session_version`, rotacją sesji/CSRF i alertem Mailpit), bezpiecznym usunięciem własnego konta (`POST /profile-settings/delete` z transakcyjną ochroną ostatniego aktywnego `admin` i obsługą `SQLSTATE 23503` -> `409`), bazodanowym limitem prób ponownej weryfikacji hasła (`RateLimiter::checkReauthAttempt()`, `429` + `Retry-After` + audyt `profile_reauth_failed`) oraz rozszerzalną sekcją preferencji.
 - **Moduł rezerwacji sal wspólnych i pralni (`RES-01`–`RES-05` — SSR + Fetch API):**
   - Katalog **47 sal** across `DS-1`–`DS-4` (sale rekreacyjne/nauki + 10 pralni w każdym DS) z wyliczaniem dostępności na dany dzień (`available`, `full`, `maintenance`).
   - Konfigurowalne reguły rezerwacji (`room_booking_rules`), w tym limity czasowe oraz ograniczenie pralni do własnego akademika (`restrict_to_resident_dormitory`).
@@ -40,18 +42,16 @@ Projekt realizowany indywidualnie (solo developer):
   - Ochrona przed podwójną rezerwacją na poziomie transakcji (`SELECT ... FOR UPDATE`) oraz ograniczenia PostgreSQL `EXCLUDE USING gist` (`excl_reservations_no_overlap`).
   - Widok pracowniczy (`scope=dorm`) dla ról `porter`, `administration` i `admin`.
 - **Dwujęzyczny interfejs (`PL` / `EN`) i tryb ciemny/jasny (`INFRA-05`, `UI-01`–`UI-04`):**
-  - Centralny katalog tłumaczeń (`lang/pl.php`, `lang/en.php` — 564 kluczy w parytecie 1:1) obejmujący widoki, komunikaty walidacji, e-maile i błędy API, przełączany przez `POST /locale`.
+  - Centralny katalog tłumaczeń (`lang/pl.php`, `lang/en.php` — 650 kluczy w parytecie 1:1) obejmujący widoki, komunikaty walidacji, e-maile i błędy API, przełączany przez `POST /locale`.
   - Tryb ciemny i jasny oparty o `public/css/tokens.css`, `<html data-theme>`, `localStorage`, `prefers-color-scheme` oraz skrypt anty-FOUC (`theme-init.js`) ładowany przed CSS.
   - Stylowane strony błędów `403` / `404` oraz reużywalne partiale stanów (`flash`, `state-loading`, `state-empty`, `state-error`).
-- **Wysyłka e-mail (SMTP / Mailpit), idempotentny CRON i współdzielone narzędzia (`INFRA-06`):**
-  - Własny klient SMTP (`MailService`) z obsługą UTF-8, współdzielony harness CRON (`CronJobRunner`, `bin/cron-reservations.php`, `cron_runs`, `pg_try_advisory_lock`), `CampusClock`, `LogSanitizer` oraz klient Fetch/DOM `public/scripts/api-client.js` (`window.PortalApi`).
+- **Wysyłka e-mail (SMTP / Mailpit), idempotentny CRON, bezpieczny upload i współdzielone narzędzia (`INFRA-06`–`INFRA-07`):**
+  - Własny klient SMTP (`MailService`) z obsługą UTF-8, współdzielony harness CRON (`CronJobRunner`, `bin/cron-reservations.php`, `cron_runs`, `pg_try_advisory_lock`), bezpieczny serwis uploadu zdjęć (`UploadService` + wolumen `uploads-data` + utwardzony allowlist `/uploads/` w Nginx), `CampusClock`, `LogSanitizer` oraz klient Fetch/DOM `public/scripts/api-client.js` (`window.PortalApi`).
 
 ### Planowane w kolejnych etapach MVP (`docs/sections/`)
-- **Bezpieczny upload zdjęć (`INFRA-07.1`):** `UploadService` (walidacja `finfo`, losowe nazwy plików, wolumen `uploads-data`).
 - **Panel administracyjny (`ADM-01`–`ADM-02`):** zarządzanie użytkownikami i blokowaniem przez Fetch API (`/admin/users`, `/api/admin/users/*`), zarządzanie dostępnością i regułami sal (`/admin/rooms`), upload zdjęć sal (`ADM-02.2`) oraz wyłączanie sal (`ADM-02.3`).
 - **Harmonogram, ogłoszenia, usterki i żywy Dashboard (`SCH-01`–`SCH-05`):** katalog akademików (`/dormitories`), ogłoszenia (`/announcements`), dyżury sprzątania (`cleaning_duties`), zgłoszenia usterek ze zdjęciem (`/reports`) oraz dwuetapowe zasilenie głównego widoku `main.html.php` przez `DashboardService`.
 - **Powiadomienia i komunikacja personelu (`NOTIF-01`–`NOTIF-03`):** skrzynka powiadomień (`/notifications`), komunikacja zmianowa personelu (`/staff/messages`) i przypomnienia CRON o dyżurach.
-- **Ustawienia konta (`PROF-01`–`PROF-02`):** podstrona `/profile-settings` rozwijana spod awatara ze zmianą hasła, bezpiecznym usunięciem konta i miejscem na dalszy rozwój preferencji.
 
 ### Poza zakresem MVP
 Finanse i opłaty (*Finanse i Opłaty*), wnioski mieszkaniowe (*Wnioski i Formularze*), zewnętrzne SSO (Microsoft 365 PK / `login.gov.pl`) oraz WebSockety — istniejące elementy z makiety Figma pozostają nieaktywnymi placeholderami (`disabled`, `aria-disabled="true"`).
@@ -78,7 +78,7 @@ Nginx (docker/nginx/nginx.conf — pliki statyczne, blokada /views i /uploads/*.
 PHP 8.3-FPM (public/index.php — Front Controller, sesja, obsługa błędów)
   ├─ src/Container.php          Composition Root (współdzielone singletony DI)
   ├─ src/Routing.php            Router (GET/POST/PATCH/DELETE/HEAD, regex, {id}, strażnik RBAC & CSRF)
-  ├─ src/Auth/                  Caller + Authorization (czysta polityka default-deny 24×4)
+  ├─ src/Auth/                  Caller + Authorization (czysta polityka default-deny 25×4)
   ├─ src/Http/                  HttpException + ErrorHandler (Dual HTTP: SSR HTML vs JSON /api/*)
   ├─ src/controllers/           Cienkie kontrolery SSR i REST /api/* (dziedziczące po AppController)
   ├─ src/Service/               Logika domenowa (AuthService, ReservationService, MailService, Translator, CRON)
@@ -101,7 +101,7 @@ PostgreSQL 18 (serwis db)          Mailpit (dev :8025) / SMTP relay (prod)
 
 ## Diagram ERD bazy danych
 
-Diagram odzwierciedla **aktualny, zweryfikowany schemat PostgreSQL 18** (`database/migrations/0001..0011` + widok `v_active_reservations` + wyzwalacze `set_updated_at()` + ograniczenie wykluczające `excl_reservations_no_overlap` na `btree_gist`). Rozszerzenia planowane dla `SCH`/`NOTIF` są udokumentowane w [`docs/database/schema.md`](./docs/database/schema.md).
+Diagram odzwierciedla **aktualny, zweryfikowany schemat PostgreSQL 18** (`database/migrations/0001..0012` + widok `v_active_reservations` + wyzwalacze `set_updated_at()` + ograniczenie wykluczające `excl_reservations_no_overlap` na `btree_gist`). Rozszerzenia planowane dla `SCH`/`NOTIF` są udokumentowane w [`docs/database/schema.md`](./docs/database/schema.md).
 
 ```mermaid
 erDiagram
@@ -245,6 +245,9 @@ Aplikacja realizuje kontrakt **Dual HTTP** ([`docs/contracts/http-contract.md`](
 | Metoda | Ścieżka | Dostęp | Opis |
 | --- | --- | --- | --- |
 | `GET` (`HEAD`) | `/`, `/main` | Zalogowany (`dashboard.view`) | Główny widok portalu (`Cache-Control: no-store, private`) |
+| `GET` (`HEAD`) | `/profile-settings` | Zalogowany (`profile.manage`, self-only) | Ustawienia konta z przeglądem profilu, formularzem zmiany hasła, sekcją preferencji i strefą niebezpieczną (`Cache-Control: no-store, private`) |
+| `POST` | `/profile-settings/password` | Zalogowany (`profile.manage`, self-only) + CSRF | Zmiana hasła z re-autoryzacją, rate limitingiem (`429` + `Retry-After`), audytem (`profile_reauth_failed` / `password_changed`), podbiciem `session_version` i rotacją sesji/CSRF (`303 /profile-settings`) |
+| `POST` | `/profile-settings/delete` | Zalogowany (`profile.manage`, self-only) + CSRF | Trwałe usunięcie własnego konta z re-autoryzacją, rate limitingiem (`429` + `Retry-After`), ochroną ostatniego `admin` i `SQLSTATE 23503` (`409`), audytem i zniszczeniem sesji (`303 /login`) |
 | `GET` (`HEAD`) | `/reservations` | Zalogowany (`room.read`) | Panel rezerwacji sal i pralni (parametry `?dormitory=&category=&room=`) |
 | `GET` (`HEAD`) | `/rooms/{id}` | Zalogowany (`room.read`) | Walidacja numerycznego `{id}` (`400`/`404`) i przekierowanie `303 /reservations?room={id}` |
 | `GET` (`HEAD`) | `/api/rooms` | Zalogowany (`room.read`) | Katalog sal JSON (`?dormitory=&category=&search=&date=&availability=`) |
@@ -260,7 +263,7 @@ Aplikacja realizuje kontrakt **Dual HTTP** ([`docs/contracts/http-contract.md`](
 | `POST` | `/logout` | Zalogowany (`auth.logout`) + CSRF | Zniszczenie sesji, wygaszenie ciasteczka, `303 /login` (`GET` -> `405`) |
 | `POST` | `/locale` | Publiczny + CSRF | Zmiana języka interfejsu (`pl`/`en`) i bezpieczny powrót `303` (`GET` -> `405`) |
 
-*(Planowane trasy `/admin/users`, `/api/admin/users/*`, `/admin/rooms`, `/dormitories`, `/announcements`, `/duties/{id}/complete`, `/reports`, `/notifications`, `/staff/messages` oraz `/profile-settings` są opisane w [`docs/contracts/http-contract.md`](./docs/contracts/http-contract.md).)*
+*(Planowane trasy `/admin/users`, `/api/admin/users/*`, `/admin/rooms`, `/dormitories`, `/announcements`, `/duties/{id}/complete`, `/reports`, `/notifications` oraz `/staff/messages` są opisane w [`docs/contracts/http-contract.md`](./docs/contracts/http-contract.md).)*
 
 ---
 
@@ -406,15 +409,15 @@ Zestawienie wszystkich 25 pól oficjalnego **Lab 12 Security Bingo (`A1–E5`)**
 | **A2** | Login/rejestracja przyjmują dane tylko na `POST`, `GET` renderuje widok | **Zrobione** | Rozdział `GET` vs `POST` w `SecurityController`; nieobsługiwane metody zwracają `405 Method Not Allowed` z nagłówkiem `Allow` (`src/Routing.php`). |
 | **B2** | Token CSRF w formularzu logowania | **Zrobione** | Ukryte pole `csrf_token` w `login.html.php`, weryfikacja `hash_equals` (`403`) i rotacja tokenu po zalogowaniu. |
 | **C2** | Token CSRF w formularzu rejestracji | **Zrobione** | Ukryte pole `csrf_token` w `register.html.php` i walidacja serwerowa (`403`) w `SecurityController::register()`. |
-| **D2** | Limity długości danych wejściowych | **Zrobione** *(uploady w `INFRA-07.1`)* | Limity aktywne na `/login` (`<=64`/`<=128` + NUL/UTF-8 przed Argon2id, `AUTH-05.1`), `/register` (`2–120`, `<=255`, `3–64`, `8–128`), `queryString()` (`255`) i JSON body (`64 KiB` -> `413`); limity HTTP uploadów `8M`/`10M`. |
+| **D2** | Limity długości danych wejściowych | **Zrobione** | Limity aktywne na `/login` (`<=64`/`<=128` + NUL/UTF-8 przed Argon2id, `AUTH-05.1`), `/register` (`2–120`, `<=255`, `3–64`, `8–128`), `/profile-settings/*` (`<=128` + NUL/UTF-8), `queryString()` (`255`), JSON body (`64 KiB` -> `413`) i uploadach zdjęć (`UploadService`: `<=5 MiB`, `<=4096×4096 px`, `INFRA-07.1`). |
 | **E2** | Silne haszowanie haseł (`password_hash`) | **Zrobione** | `PASSWORD_ARGON2ID` (`AuthService::hashPassword()`), `password_verify()` oraz przezroczyste `password_needs_rehash()` we wszystkich kontach i seedach. |
 | **A3** | Hasła nigdy nie trafiają do logów i błędów | **Zrobione** | `zend.exception_ignore_args = On` w `docker/php/portal.ini`, współdzielony `LogSanitizer` (redakcja DSN, `Bearer`/`Basic`, hashy Argon2/bcrypt, par JSON/cytowanych i kluczy złożonych w `ErrorHandler`, `CronJobRunner`, `AuditLogRepository`, `AuthService`), usunięty `$debugPayload`. |
 | **B3** | Regeneracja ID sesji po zalogowaniu | **Zrobione** | `session_regenerate_id(true)` i rotacja `csrf_token` w `AuthService::establishSession()`. |
 | **C3** | Flaga `HttpOnly` w ciasteczku sesyjnym | **Zrobione** | `'httponly' => true` w `public/index.php` oraz `session.cookie_httponly = 1`, `use_strict_mode = 1` w `docker/php/portal.ini`. |
 | **D3** | Flaga `Secure` w ciasteczku sesyjnym | **Zrobione** | Dynamiczne `AppController::isHttpsRequest()` w `public/index.php` (obsługa bezpośredniego HTTPS, zaufanego proxy `X-Forwarded-Proto` i fail-closed dla `APP_ENV=production`). |
 | **E3** | Atrybut `SameSite` w ciasteczku sesyjnym | **Zrobione** | `'samesite' => 'Lax'` w `public/index.php` i `docker/php/portal.ini`. |
-| **A4** | Limit prób logowania / blokada czasowa | **Zrobione** | `RateLimiter` oparty o PostgreSQL `auth_audit_logs` (5 prób/konto, 20 prób/IP w oknie 15 min -> `429 Too Many Requests` + `Retry-After`, `AUTH-05.1`). |
-| **B4** | Walidacja złożoności hasła | **Zrobione** | Polityka `8–128` znaków (litera + cyfra) w `AuthService::registerStudent()` i przy resecie hasła. |
+| **A4** | Limit prób logowania / blokada czasowa | **Zrobione** | `RateLimiter` oparty o PostgreSQL `auth_audit_logs` (5 prób/konto lub user, 20 prób/IP w oknie 15 min -> `429 Too Many Requests` + `Retry-After` na `/login` oraz ponownej weryfikacji hasła w `/profile-settings/*`, `AUTH-05.1`, `PROF-02.3`). |
+| **B4** | Walidacja złożoności hasła | **Zrobione** | Polityka `8–128` znaków (litera + cyfra) w `AuthService::validateNewPasswordPolicy()` dla rejestracji, resetu hasła oraz `/profile-settings/password` (`PROF-02.1`). |
 | **C4** | Sprawdzanie unikalności e-mail bez zdradzania istnienia konta | **Zrobione** | Haszowanie Argon2id przed sprawdzeniem duplikatu, obsługa wyścigu `23505` i identyczny komunikat PRG `303 /register`. |
 | **D4** | Escapowanie danych w widokach (ochrona XSS) | **Zrobione** | `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')` w widokach PHP, zewnętrzne skrypty `defer` i bezpieczne budowanie DOM przez `textContent`/`createElement` (bez surowego `innerHTML`). |
 | **E4** | Brak stack trace i surowych błędów w produkcji | **Zrobione** | `display_errors = Off`, `expose_php = Off`, centralny `ErrorHandler` + `register_shutdown_function`, ogólne odpowiedzi `500` bez ścieżek ani SQL. |
@@ -422,7 +425,7 @@ Zestawienie wszystkich 25 pól oficjalnego **Lab 12 Security Bingo (`A1–E5`)**
 | **B5** | Hasło nigdy nie trafia do widoków / `echo` / `var_dump` | **Zrobione** | Brak przekazywania hasła w `$oldInput`, brak gettera dla `passwordHash`, zredagowane `User::__debugInfo()`, brak `password_hash` w sesji. |
 | **C5** | Pobieranie minimalnego zestawu kolumn użytkownika | **Zrobione** | Rozdzielone `UserRepository::findForAuthentication()` (tylko logowanie) i `findAuthPrincipalById()` (bez `password_hash` dla każdego żądania). |
 | **D5** | Poprawne wylogowanie (zniszczenie sesji i wygaszenie cookie) | **Zrobione** | `POST /logout` + CSRF -> bezwarunkowe `AuthService::destroySession()` przed audytem + `Cache-Control: no-store, private` + `303 /login`. |
-| **E5** | Audyt nieudanych logowań bez haseł | **Zrobione** | Tabela `auth_audit_logs` (`0010_init_auth_audit_logs.sql`), `AuditLogRepository` i `error_log` bez haseł/sekretów (`AUTH-05.1`). |
+| **E5** | Audyt nieudanych logowań bez haseł | **Zrobione** | Tabela `auth_audit_logs` (`0010`–`0012`), `AuditLogRepository` i `error_log` bez haseł/sekretów (logowanie, wylogowanie, `password_changed`, `account_self_deleted`, `profile_reauth_failed`, `AUTH-05.1`, `PROF-02.1`–`PROF-02.3`). |
 
 ---
 

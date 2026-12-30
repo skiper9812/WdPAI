@@ -17,8 +17,8 @@ Local rules for the authenticated user profile & account settings section (`/pro
 
 ## Owned paths
 
-- **Service:** `src/Service/ProfileService.php` *(exists: `PROF-02.1` `changePassword()`, `PROF-02.2` `deleteAccount()`; collaborates with `AuthService`, `UserRepository`, `MailService`, and `AuditLogRepository`)*
-- **Controller:** `src/controllers/ProfileController.php` *(exists: `PROF-01.1` `GET /profile-settings`, `PROF-02.1` `POST /profile-settings/password`, `PROF-02.2` `POST /profile-settings/delete`)*
+- **Service:** `src/Service/ProfileService.php` *(exists: `PROF-02.1` `changePassword()`, `PROF-02.2` `deleteAccount()`, `PROF-02.3` re-auth rate limiting + `SQLSTATE 23503` -> `409`; collaborates with `AuthService`, `UserRepository`, `RateLimiter`, `MailService`, and `AuditLogRepository`)*
+- **Controller:** `src/controllers/ProfileController.php` *(exists: `PROF-01.1` `GET /profile-settings`, `PROF-02.1` `POST /profile-settings/password`, `PROF-02.2` `POST /profile-settings/delete`, `PROF-02.3` `429` + `Retry-After` & `currentPath => '/profile-settings'`)*
 - **Views, CSS & JS:** `public/views/profile-settings.html.php` *(exists, `PROF-01.1`–`PROF-02.2`)*, `public/css/profile-settings.css` *(exists, `PROF-01.1`)*, `public/scripts/profile-settings.js` *(exists, `PROF-01.1`–`PROF-02.2`; navigation entry link in `public/views/partials/navigation.php`)*
 
 ## Section rules
