@@ -6,7 +6,7 @@ Provides staff administration workflows for `administration` (scoped to assigned
 
 ---
 
-## 1. Modules & Layering (`ADM-01.1`, `ADM-02.1`, `ADM-02.2` implemented; `ADM-02.3` planned)
+## 1. Modules & Layering (`ADM-01.1`, `ADM-02.1`, `ADM-02.2`, `ADM-02.3` implemented)
 
 ### User Management (`ADM-01.1`)
 - **Service (`src/Service/AdminUserService.php`):**
