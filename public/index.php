@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use App\Auth\Authorization;
+use App\Auth\Caller;
 use App\Container;
+use App\Controller\AdminController;
+use App\Controller\ApiAdminController;
 use App\Controller\ApiReservationController;
 use App\Controller\AppController;
 use App\Controller\DashboardController;
@@ -120,6 +123,26 @@ try {
     $routing->get('/api/reservations', ApiReservationController::class, 'listReservations', Routing::ACCESS_AUTHENTICATED);
     $routing->post('/api/reservations', ApiReservationController::class, 'createReservation', Routing::ACCESS_AUTHENTICATED);
     $routing->delete('/api/reservations/{id}', ApiReservationController::class, 'cancelReservation', Routing::ACCESS_AUTHENTICATED);
+    $routing->get('/admin/users', AdminController::class, 'users', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->get('/api/admin/users', ApiAdminController::class, 'listUsers', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->patch('/api/admin/users/{id}/block', ApiAdminController::class, 'blockUser', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMINISTRATION, Caller::ROLE_ADMIN],
+    ]);
+    $routing->patch('/api/admin/users/{id}/role', ApiAdminController::class, 'changeRole', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMIN],
+    ]);
+    $routing->delete('/api/admin/users/{id}', ApiAdminController::class, 'deleteUser', [
+        'mode' => Routing::ACCESS_AUTHENTICATED,
+        'roles' => [Caller::ROLE_ADMIN],
+    ]);
     $routing->get('/login', SecurityController::class, 'login', Routing::ACCESS_PUBLIC);
     $routing->post('/login', SecurityController::class, 'login', [
         'mode' => Routing::ACCESS_PUBLIC,

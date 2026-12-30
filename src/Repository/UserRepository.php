@@ -504,6 +504,281 @@ final class UserRepository extends Repository
     }
 
     /**
+     * List users for the administration panel with optional filters and pagination.
+     * Strictly omits password_hash and all auth token hashes (Security Bingo C5).
+     *
+     * @return list<User>
+     */
+    public function listForAdmin(
+        ?int $dormitoryId,
+        ?string $role,
+        ?bool $isBlocked,
+        ?string $search,
+        int $limit,
+        int $offset,
+    ): array {
+        [$whereSql, $bindings] = $this->buildAdminFilterClause($dormitoryId, $role, $isBlocked, $search);
+
+        $statement = $this->connection->prepare(
+            'SELECT
+                users.id,
+                users.dormitory_id,
+                users.identifier,
+                users.email,
+                users.full_name,
+                users.room_number,
+                users.role,
+                users.is_blocked,
+                users.blocked_at,
+                users.blocked_by,
+                users.blocked_reason,
+                users.email_verified_at,
+                dormitories.code AS dormitory_code,
+                dormitories.name AS dormitory_name,
+                dormitories.campus AS dormitory_campus
+             FROM users
+             INNER JOIN dormitories ON dormitories.id = users.dormitory_id'
+            . $whereSql
+            . ' ORDER BY users.id DESC
+                LIMIT :limit OFFSET :offset',
+        );
+
+        foreach ($bindings as $placeholder => [$value, $type]) {
+            $statement->bindValue($placeholder, $value, $type);
+        }
+        $statement->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
+        $statement->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $statement->execute();
+
+        $users = [];
+        foreach ($statement->fetchAll() as $row) {
+            $users[] = $this->mapUser($row, includePasswordHash: false);
+        }
+
+        return $users;
+    }
+
+    /**
+     * Count users matching the given administration filter criteria.
+     */
+    public function countFilteredForAdmin(
+        ?int $dormitoryId,
+        ?string $role,
+        ?bool $isBlocked,
+        ?string $search,
+    ): int {
+        [$whereSql, $bindings] = $this->buildAdminFilterClause($dormitoryId, $role, $isBlocked, $search);
+
+        $statement = $this->connection->prepare(
+            'SELECT COUNT(*)::INT
+             FROM users
+             INNER JOIN dormitories ON dormitories.id = users.dormitory_id'
+            . $whereSql,
+        );
+
+        foreach ($bindings as $placeholder => [$value, $type]) {
+            $statement->bindValue($placeholder, $value, $type);
+        }
+        $statement->execute();
+
+        return (int) $statement->fetchColumn();
+    }
+
+    /**
+     * Return scoped summary counts (total, active, blocked) for the admin hero counters.
+     *
+     * @return array{total: int, active: int, blocked: int}
+     */
+    public function getAdminSummaryCounts(?int $dormitoryId, ?string $role): array
+    {
+        [$whereSql, $bindings] = $this->buildAdminFilterClause($dormitoryId, $role, null, null);
+
+        $statement = $this->connection->prepare(
+            'SELECT
+                COUNT(*)::INT AS total_count,
+                COUNT(*) FILTER (WHERE users.is_blocked = FALSE)::INT AS active_count,
+                COUNT(*) FILTER (WHERE users.is_blocked = TRUE)::INT AS blocked_count
+             FROM users
+             INNER JOIN dormitories ON dormitories.id = users.dormitory_id'
+            . $whereSql,
+        );
+
+        foreach ($bindings as $placeholder => [$value, $type]) {
+            $statement->bindValue($placeholder, $value, $type);
+        }
+        $statement->execute();
+
+        $row = $statement->fetch();
+        if (!is_array($row)) {
+            return ['total' => 0, 'active' => 0, 'blocked' => 0];
+        }
+
+        return [
+            'total' => (int) ($row['total_count'] ?? 0),
+            'active' => (int) ($row['active_count'] ?? 0),
+            'blocked' => (int) ($row['blocked_count'] ?? 0),
+        ];
+    }
+
+    /**
+     * Fetch a single user projection for admin moderation without password_hash or token hashes.
+     */
+    public function findForAdminById(int $id, bool $forUpdate = false): ?User
+    {
+        $lockClause = $forUpdate ? ' FOR UPDATE OF users' : '';
+
+        $statement = $this->connection->prepare(
+            'SELECT
+                users.id,
+                users.dormitory_id,
+                users.identifier,
+                users.email,
+                users.full_name,
+                users.room_number,
+                users.role,
+                users.is_blocked,
+                users.blocked_at,
+                users.blocked_by,
+                users.blocked_reason,
+                users.email_verified_at,
+                users.session_version,
+                dormitories.code AS dormitory_code,
+                dormitories.name AS dormitory_name,
+                dormitories.campus AS dormitory_campus
+             FROM users
+             INNER JOIN dormitories ON dormitories.id = users.dormitory_id
+             WHERE users.id = :id
+             LIMIT 1' . $lockClause,
+        );
+        $statement->bindValue(':id', $id, PDO::PARAM_INT);
+        $statement->execute();
+
+        $row = $statement->fetch();
+
+        return $row === false ? null : $this->mapUser($row, includePasswordHash: false);
+    }
+
+    /**
+     * Block or unblock an account and bump session_version so active sessions revoke immediately.
+     */
+    public function setBlockedState(
+        int $id,
+        bool $isBlocked,
+        ?int $blockedBy,
+        ?string $blockedReason,
+    ): ?User {
+        if ($isBlocked) {
+            $statement = $this->connection->prepare(
+                'UPDATE users
+                 SET is_blocked = TRUE,
+                     blocked_at = CURRENT_TIMESTAMP,
+                     blocked_by = :blocked_by,
+                     blocked_reason = :blocked_reason,
+                     session_version = session_version + 1
+                 WHERE id = :id',
+            );
+            $statement->bindValue(
+                ':blocked_by',
+                $blockedBy,
+                $blockedBy === null ? PDO::PARAM_NULL : PDO::PARAM_INT,
+            );
+            $statement->bindValue(
+                ':blocked_reason',
+                $blockedReason,
+                $blockedReason === null ? PDO::PARAM_NULL : PDO::PARAM_STR,
+            );
+        } else {
+            $statement = $this->connection->prepare(
+                'UPDATE users
+                 SET is_blocked = FALSE,
+                     blocked_at = NULL,
+                     blocked_by = NULL,
+                     blocked_reason = NULL,
+                     session_version = session_version + 1
+                 WHERE id = :id',
+            );
+        }
+
+        $statement->bindValue(':id', $id, PDO::PARAM_INT);
+        $statement->execute();
+
+        if ($statement->rowCount() === 0) {
+            return null;
+        }
+
+        return $this->findForAdminById($id);
+    }
+
+    /**
+     * Update a user's canonical role and increment session_version to force clean session revalidation.
+     */
+    public function updateRoleById(int $id, string $role): ?User
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE users
+             SET role = :role,
+                 session_version = session_version + 1
+             WHERE id = :id',
+        );
+        $statement->bindValue(':role', $role, PDO::PARAM_STR);
+        $statement->bindValue(':id', $id, PDO::PARAM_INT);
+        $statement->execute();
+
+        if ($statement->rowCount() === 0) {
+            return null;
+        }
+
+        return $this->findForAdminById($id);
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, array{0: mixed, 1: int}>}
+     */
+    private function buildAdminFilterClause(
+        ?int $dormitoryId,
+        ?string $role,
+        ?bool $isBlocked,
+        ?string $search,
+    ): array {
+        $conditions = [];
+        $bindings = [];
+
+        if ($dormitoryId !== null && $dormitoryId > 0) {
+            $conditions[] = 'users.dormitory_id = :dormitory_id';
+            $bindings[':dormitory_id'] = [$dormitoryId, PDO::PARAM_INT];
+        }
+
+        if ($role !== null && $role !== '') {
+            $conditions[] = 'users.role = :role';
+            $bindings[':role'] = [$role, PDO::PARAM_STR];
+        }
+
+        if ($isBlocked !== null) {
+            $conditions[] = 'users.is_blocked = :is_blocked';
+            $bindings[':is_blocked'] = [$isBlocked, PDO::PARAM_BOOL];
+        }
+
+        if ($search !== null && trim($search) !== '') {
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim($search));
+            $pattern = '%' . $escaped . '%';
+            $conditions[] = "(
+                users.full_name ILIKE :search_name ESCAPE '!'
+                OR COALESCE(users.email, '') ILIKE :search_email ESCAPE '!'
+                OR users.identifier ILIKE :search_identifier ESCAPE '!'
+                OR CAST(users.id AS TEXT) ILIKE :search_id ESCAPE '!'
+            )";
+            $bindings[':search_name'] = [$pattern, PDO::PARAM_STR];
+            $bindings[':search_email'] = [$pattern, PDO::PARAM_STR];
+            $bindings[':search_identifier'] = [$pattern, PDO::PARAM_STR];
+            $bindings[':search_id'] = [$pattern, PDO::PARAM_STR];
+        }
+
+        $whereSql = $conditions === [] ? '' : (' WHERE ' . implode(' AND ', $conditions));
+
+        return [$whereSql, $bindings];
+    }
+
+    /**
      * @param array<string, mixed> $row
      */
     private function mapUser(array $row, bool $includePasswordHash): User

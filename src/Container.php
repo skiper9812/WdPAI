@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App;
 
 use App\Auth\Authorization;
+use App\Controller\AdminController;
+use App\Controller\ApiAdminController;
 use App\Controller\ApiReservationController;
 use App\Controller\DashboardController;
 use App\Controller\DefaultController;
@@ -19,6 +21,7 @@ use App\Repository\CommonRoomRepository;
 use App\Repository\DormitoryRepository;
 use App\Repository\ReservationRepository;
 use App\Repository\UserRepository;
+use App\Service\AdminUserService;
 use App\Service\AuthService;
 use App\Service\CronJobRunner;
 use App\Service\MailService;
@@ -172,6 +175,36 @@ final class Container
                 $c->get(Authorization::class),
                 $c->get(Translator::class),
                 $c->get(CampusClock::class),
+            ),
+        );
+
+        $container->singleton(
+            AdminUserService::class,
+            static fn (self $c): AdminUserService => new AdminUserService(
+                $c->get(PDO::class),
+                $c->get(UserRepository::class),
+                $c->get(DormitoryRepository::class),
+                $c->get(Authorization::class),
+                $c->get(Translator::class),
+                $c->get(AuditLogRepository::class),
+            ),
+        );
+
+        $container->singleton(
+            AdminController::class,
+            static fn (self $c): AdminController => new AdminController(
+                $c->get(AuthService::class),
+                $c->get(AdminUserService::class),
+                $c->get(Translator::class),
+                $c->get(Authorization::class),
+            ),
+        );
+        $container->singleton(
+            ApiAdminController::class,
+            static fn (self $c): ApiAdminController => new ApiAdminController(
+                $c->get(AdminUserService::class),
+                $c->get(Translator::class),
+                $c->get(Authorization::class),
             ),
         );
 

@@ -40,6 +40,22 @@ final class DormitoryRepository extends Repository
         return $row === false ? null : $this->mapDormitory($row);
     }
 
+    public function findByCode(string $code): ?Dormitory
+    {
+        $statement = $this->connection->prepare(
+            'SELECT id, code, name, campus, address, description
+             FROM dormitories
+             WHERE UPPER(code) = UPPER(:code)
+             LIMIT 1',
+        );
+        $statement->bindValue(':code', trim($code), PDO::PARAM_STR);
+        $statement->execute();
+
+        $row = $statement->fetch();
+
+        return $row === false ? null : $this->mapDormitory($row);
+    }
+
     private function mapDormitory(array $row): Dormitory
     {
         return new Dormitory(
