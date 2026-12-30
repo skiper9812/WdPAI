@@ -28,7 +28,7 @@
     });
   }
 
-  // Room photo preview & client-side file validation (ADM-02.2)
+  // Room photo preview & client-side file validation (ADM-02.2, ADM-03.4)
   const previewObjectUrls = new Map();
 
   const formatFileSize = (bytes) => {
@@ -38,6 +38,50 @@
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   };
 
+  const revokePreviewUrl = (roomId) => {
+    const prevUrl = previewObjectUrls.get(roomId);
+    if (prevUrl) {
+      URL.revokeObjectURL(prevUrl);
+      previewObjectUrls.delete(roomId);
+    }
+  };
+
+  const getPhotoValidationError = (file, requireFile) => {
+    if (!file) {
+      return requireFile ? (i18n.photoRequiredClient || 'No file was selected for upload.') : '';
+    }
+    const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
+    const rawMime = (file.type || '').toLowerCase();
+    const isAllowedExt = ALLOWED_EXTENSIONS.has(ext);
+    const isAllowedMime = rawMime === '' ? isAllowedExt : ALLOWED_MIME_TYPES.has(rawMime);
+    if (!(isAllowedExt && isAllowedMime)) {
+      return i18n.photoTypeClient || 'JPEG, PNG, WebP only.';
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      return i18n.photoTooLargeClient || 'File exceeds 5 MB.';
+    }
+    return '';
+  };
+
+  const setPhotoFieldError = (roomId, inputEl, errorEl, message) => {
+    if (message !== '') {
+      if (errorEl) {
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+      }
+      inputEl.setAttribute('aria-invalid', 'true');
+      inputEl.setAttribute('aria-describedby', `room-photo-hint-${roomId} room-photo-error-${roomId}`);
+      return;
+    }
+
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+    }
+    inputEl.removeAttribute('aria-invalid');
+    inputEl.setAttribute('aria-describedby', `room-photo-hint-${roomId}`);
+  };
+
   document.querySelectorAll('input[data-room-photo-input]').forEach((inputEl) => {
     inputEl.addEventListener('change', () => {
       const roomId = inputEl.dataset.roomPhotoInput || '';
@@ -45,18 +89,8 @@
       const selectedEl = document.getElementById(`room-photo-selected-${roomId}`);
       const errorEl = document.getElementById(`room-photo-error-${roomId}`);
 
-      const prevUrl = previewObjectUrls.get(roomId);
-      if (prevUrl) {
-        URL.revokeObjectURL(prevUrl);
-        previewObjectUrls.delete(roomId);
-      }
-
-      if (errorEl) {
-        errorEl.hidden = true;
-        errorEl.textContent = '';
-      }
-      inputEl.removeAttribute('aria-invalid');
-      inputEl.setAttribute('aria-describedby', `room-photo-hint-${roomId}`);
+      revokePreviewUrl(roomId);
+      setPhotoFieldError(roomId, inputEl, errorEl, '');
 
       const file = inputEl.files && inputEl.files[0] ? inputEl.files[0] : null;
       if (!file) {
@@ -70,25 +104,9 @@
         return;
       }
 
-      const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
-      const rawMime = (file.type || '').toLowerCase();
-      const isAllowedExt = ALLOWED_EXTENSIONS.has(ext);
-      const isAllowedMime = rawMime === '' ? isAllowedExt : ALLOWED_MIME_TYPES.has(rawMime);
-      const isAllowedType = isAllowedExt && isAllowedMime;
-      let clientError = '';
-      if (!isAllowedType) {
-        clientError = i18n.photoTypeClient || 'JPEG, PNG, WebP only.';
-      } else if (file.size > MAX_IMAGE_BYTES) {
-        clientError = i18n.photoTooLargeClient || 'File exceeds 5 MB.';
-      }
-
+      const clientError = getPhotoValidationError(file, false);
       if (clientError !== '') {
-        if (errorEl) {
-          errorEl.textContent = clientError;
-          errorEl.hidden = false;
-        }
-        inputEl.setAttribute('aria-invalid', 'true');
-        inputEl.setAttribute('aria-describedby', `room-photo-hint-${roomId} room-photo-error-${roomId}`);
+        setPhotoFieldError(roomId, inputEl, errorEl, clientError);
         if (selectedEl) {
           selectedEl.hidden = true;
           selectedEl.textContent = '';
@@ -113,6 +131,38 @@
         previewImg.src = objectUrl;
       }
     });
+  });
+
+  document.querySelectorAll('form[data-room-photo-form]').forEach((formEl) => {
+    formEl.addEventListener('submit', (event) => {
+      const roomId = formEl.dataset.roomPhotoForm || '';
+      const inputEl = formEl.querySelector('input[data-room-photo-input]');
+      if (!inputEl || inputEl.disabled) {
+        return;
+      }
+
+      const errorEl = document.getElementById(`room-photo-error-${roomId}`);
+      const file = inputEl.files && inputEl.files[0] ? inputEl.files[0] : null;
+      const clientError = getPhotoValidationError(file, true);
+
+      if (clientError !== '') {
+        event.preventDefault();
+        setPhotoFieldError(roomId, inputEl, errorEl, clientError);
+        if (typeof inputEl.focus === 'function') {
+          inputEl.focus();
+        }
+        return;
+      }
+
+      setPhotoFieldError(roomId, inputEl, errorEl, '');
+    });
+  });
+
+  window.addEventListener('pagehide', () => {
+    previewObjectUrls.forEach((url) => {
+      URL.revokeObjectURL(url);
+    });
+    previewObjectUrls.clear();
   });
 
   // Booking rules form state & edit prefill

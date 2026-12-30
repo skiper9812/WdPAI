@@ -228,6 +228,7 @@ $i18nPayload = [
     'ruleSubmitSave' => $t('admin.rooms.rule_submit_save'),
     'ruleHints' => $ruleHints,
     'photoSelectedTpl' => $t('admin.rooms.photo_selected'),
+    'photoRequiredClient' => $t('upload.error.no_file'),
     'photoTooLargeClient' => $t('admin.rooms.error.photo_too_large_client', ['max_mb' => 5]),
     'photoTypeClient' => $t('admin.rooms.error.photo_type_client'),
     'ruleDeleteDialogMsgTpl' => $t('admin.rooms.rule_delete_dialog_message'),

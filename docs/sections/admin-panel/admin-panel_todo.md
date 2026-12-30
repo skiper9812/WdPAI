@@ -3,7 +3,7 @@
 Section: `admin-panel` (`ADM`) · Archive: [`history.md`](./history.md) *(contains completed `ADM-01.1`–`ADM-02.3` & handoffs)*.
 
 ## Current state
-Task completed: ADM-03.3 · Branch: `docs/adm-03-sync-docs` (completed on this branch as requested; commit the 5 updated view/script/CSS files + `admin-panel_todo.md` and merge via **Create a merge commit**) · Next step: `ADM-03.4` (client-side photo upload form submission guard on `fix/adm-03-photo-upload-validation`), followed by optional `ADM-03.5`–`ADM-03.6`.
+Task completed: ADM-03.4 · Branch: `docs/adm-03-sync-docs` (implemented on this branch as requested; commit `public/scripts/admin-rooms.js`, `public/views/admin-rooms.html.php`, and `docs/sections/admin-panel/admin-panel_todo.md`, then merge via **Create a merge commit**) · Next step: optional `ADM-03.5` (backend hardening) or `ADM-03.6` (frontend DRY refactor).
 
 ## Steps
 
@@ -34,7 +34,7 @@ Task completed: ADM-03.3 · Branch: `docs/adm-03-sync-docs` (completed on this b
   - Files: `public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`, `public/scripts/admin-users.js`, `public/css/admin.css`, `public/css/globals.css`
   - Done when: both admin views pass browser checks at `375px`/`768px`/`1280px+` in Dark/Light modes and `PL`/`EN`, keyboard-only navigation preserves focus, and HTML `<dl>` / form checks are clean
   - Depends on: `ADM-02.3`
-- [ ] ADM-03.4 **(SHOULD-FIX)** Enforce client-side photo upload form submission guard on `/admin/rooms` (`fix/adm-03-photo-upload-validation`)
+- [x] ADM-03.4 **(SHOULD-FIX)** Enforce client-side photo upload form submission guard on `/admin/rooms` (`fix/adm-03-photo-upload-validation`)
   - Wire a `submit` handler on `form[data-room-photo-form]` in `public/scripts/admin-rooms.js` to block missing, unsupported-type, or `> 5 MiB` uploads with localized inline error in `#room-photo-error-{id}`, `aria-invalid="true"`, and focus on the file input (preventing raw Nginx `413` responses on `> 10 MiB` files)
   - Revoke created `previewObjectUrls` on `pagehide`
   - Files: `public/scripts/admin-rooms.js`
@@ -58,6 +58,10 @@ Task completed: ADM-03.3 · Branch: `docs/adm-03-sync-docs` (completed on this b
 - [x] **Upcoming reservations when deactivating a room (`ADM-02.3`):** Resolved — returns `409 Conflict` (`room_has_upcoming_reservations`) unless `confirm_cancel_bookings=1` is explicitly confirmed (via `<dialog>` or inline `409` fallback form), then atomically cancels upcoming `confirmed` bookings and notifies affected residents via `MailService`.
 
 ## Handoff log
+### 2026-12-30 · ADM-03.4
+- Done: Added `submit` validation guard on `form[data-room-photo-form]` in `public/scripts/admin-rooms.js` (reusing shared `getPhotoValidationError()` and `setPhotoFieldError()` helpers across `change` and `submit`) to block missing files, unsupported types, and `> 5 MiB` files with localized inline errors in `#room-photo-error-{id}`, `aria-invalid="true"`, `aria-describedby` updates, and focus on the file input; added `photoRequiredClient` (`upload.error.no_file`) to `$i18nPayload` in `public/views/admin-rooms.html.php`; added `pagehide` listener to revoke all `previewObjectUrls`. Verified via `node .agents/scripts/verify-dod.mjs` (`GREEN`), `docker compose exec -T php php -l public/views/admin-rooms.html.php`, and live browser checks on `http://localhost:8080/admin/rooms` (empty submit, `.gif`, `> 5 MiB` blocked with localized errors & focus; valid PNG clears error and passes submit guard; 0 JS console errors).
+- Next conversation needs to know: `ADM-03.4` was implemented on branch `docs/adm-03-sync-docs` per user request. Commit `public/scripts/admin-rooms.js`, `public/views/admin-rooms.html.php`, and `docs/sections/admin-panel/admin-panel_todo.md`, merge into `main` via **Create a merge commit**, and optionally proceed to `ADM-03.5` or `ADM-03.6`.
+
 ### 2026-12-30 · ADM-03.3
 - Done: Removed invalid `.admin-summary-divider` children from `<dl class="admin-summary-box">` in `public/views/admin-users.html.php` and `public/views/admin-rooms.html.php` (rendered via CSS `::before` in `public/css/admin.css`); added `.admin-summary-box--rooms` (`520px` desktop width, 2×2 grid on `<= 860px` mobile with centered wrapping labels); added `id="admin-user-role-{id}"` and `name="role"` to inline role `<select>` in `admin-users.html.php` and `public/scripts/admin-users.js`; made `.admin-dialog` scrollable (`max-height: calc(100dvh - 24px); overflow-y: auto`); restored keyboard focus in `admin-users.js` after role change, filter reset, error retry, and pagination clicks; added initial SSR `hidden`/`disabled` attributes on `#rule-dormitory-group`, `#rule-category-group`, and `#rule-room-group` in `admin-rooms.html.php`; added `:disabled` and `:not(:disabled):hover` guards on `.admin-file-input` and `.ui-btn` (`public/css/globals.css`); added `id="room-title-{id}"` + `aria-labelledby` on room `<article>` cards and contextual `.sr-only` names on repeated per-card/per-row action buttons. Verified via `node .agents/scripts/verify-dod.mjs` (`GREEN`) and live browser checks on `/admin/users` and `/admin/rooms` (`375px`/`768px`/`1280px`, Dark/Light, `PL`/`EN`, 0 console errors, focus restoration & SSR state verified).
 - Next conversation needs to know: `ADM-03.3` was implemented on branch `docs/adm-03-sync-docs` per user request. Commit the updated files (`public/views/admin-users.html.php`, `public/views/admin-rooms.html.php`, `public/scripts/admin-users.js`, `public/css/admin.css`, `public/css/globals.css`, `docs/sections/admin-panel/admin-panel_todo.md`), merge into `main` via **Create a merge commit**, and proceed to `ADM-03.4` (`fix/adm-03-photo-upload-validation`).
