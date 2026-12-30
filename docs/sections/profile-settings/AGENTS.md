@@ -17,8 +17,8 @@ Local rules for the authenticated user profile & account settings section (`/pro
 
 ## Owned paths
 
-- **Service:** `src/Service/ProfileService.php` *(planned for `PROF-02.1`–`PROF-02.2`; collaborates with `AuthService`, `UserRepository`, `MailService`, and `AuditLogRepository`)*
-- **Controller:** `src/controllers/ProfileController.php` *(exists: `PROF-01.1` `GET /profile-settings` shell; `POST` mutations planned for `PROF-02.1`–`PROF-02.2`)*
+- **Service:** `src/Service/ProfileService.php` *(exists: `PROF-02.1` `changePassword()`; collaborates with `AuthService`, `UserRepository`, `MailService`, and `AuditLogRepository`; `deleteAccount()` planned for `PROF-02.2`)*
+- **Controller:** `src/controllers/ProfileController.php` *(exists: `PROF-01.1` `GET /profile-settings` & `PROF-02.1` `POST /profile-settings/password`; `POST /profile-settings/delete` planned for `PROF-02.2`)*
 - **Views, CSS & JS:** `public/views/profile-settings.html.php` *(exists, `PROF-01.1`)*, `public/css/profile-settings.css` *(exists, `PROF-01.1`)*, `public/scripts/profile-settings.js` *(exists, `PROF-01.1`; navigation entry link in `public/views/partials/navigation.php`)*
 
 ## Section rules

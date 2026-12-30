@@ -101,7 +101,7 @@ PostgreSQL 18 (serwis db)          Mailpit (dev :8025) / SMTP relay (prod)
 
 ## Diagram ERD bazy danych
 
-Diagram odzwierciedla **aktualny, zweryfikowany schemat PostgreSQL 18** (`database/migrations/0001..0010` + widok `v_active_reservations` + wyzwalacze `set_updated_at()` + ograniczenie wykluczające `excl_reservations_no_overlap` na `btree_gist`). Rozszerzenia planowane dla `SCH`/`NOTIF` są udokumentowane w [`docs/database/schema.md`](./docs/database/schema.md).
+Diagram odzwierciedla **aktualny, zweryfikowany schemat PostgreSQL 18** (`database/migrations/0001..0011` + widok `v_active_reservations` + wyzwalacze `set_updated_at()` + ograniczenie wykluczające `excl_reservations_no_overlap` na `btree_gist`). Rozszerzenia planowane dla `SCH`/`NOTIF` są udokumentowane w [`docs/database/schema.md`](./docs/database/schema.md).
 
 ```mermaid
 erDiagram
