@@ -410,7 +410,7 @@ final class ReservationRepository extends Repository
                 WITH cancelled AS (
                     UPDATE reservations
                     SET status = :cancelled_status,
-                        cancelled_at = CURRENT_TIMESTAMP,
+                        cancelled_at = :now::timestamptz,
                         cancelled_by = :cancelled_by
                     WHERE room_id = :room_id
                       AND status = :confirmed_status

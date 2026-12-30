@@ -966,4 +966,5 @@ return [
     'admin.rooms.error.upcoming_reservations_confirm' => 'Room ":room" has :count upcoming confirmed reservation(s). Confirm deactivation to cancel them safely and notify affected residents.',
     'admin.rooms.mail_deactivated_subject' => 'Reservation cancelled — :room has been deactivated',
     'admin.rooms.mail_deactivated_body' => "Hello :name,\n\nYour upcoming reservation for \":room\" (:dorm) on :date (:time) was cancelled by dormitory administration because the room has been temporarily deactivated.\n\nBest regards,\nPK Dormitory Resident Portal",
+    'admin.rooms.flash_availability_maintenance_upcoming' => 'Status of ":room" changed to: :status. Note: :count upcoming confirmed reservation(s) remain active and were not automatically cancelled.',
 ];
